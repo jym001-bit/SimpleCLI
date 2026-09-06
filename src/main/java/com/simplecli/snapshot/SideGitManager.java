@@ -28,7 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 
 public class SideGitManager {
-    private static final PersonIdent SNAPSHOT_IDENT = new PersonIdent("SimpleCLI Snapshot", "snapshot@simplecli.local");
+    private static final PersonIdent SNAPSHOT_IDENT = new PersonIdent("Simple CLI Snapshot", "snapshot@simplecli.local");
 
     private final Path projectRoot;
     private final SnapshotConfig config;
@@ -194,7 +194,7 @@ public class SideGitManager {
     private void writeExcludeFile() throws IOException {
         Path info = gitDir.resolve("info");
         Files.createDirectories(info);
-        StringBuilder sb = new StringBuilder("# Managed by SimpleCLI side-history snapshots\n");
+        StringBuilder sb = new StringBuilder("# Managed by Simple CLI side-history snapshots\n");
         for (String exclude : config.excludes()) {
             sb.append(exclude).append('\n');
         }

@@ -71,7 +71,7 @@ final class SimpleCliCompleter implements Completer {
             candidates.add(new Candidate(
                     value,
                     hint.display(),
-                    "SimpleCLI 命令",
+                    "Simple CLI 命令",
                     hint.description(),
                     null,
                     null,
