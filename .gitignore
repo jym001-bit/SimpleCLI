@@ -3,6 +3,10 @@
 .simplecli/*
 !.simplecli/
 !.simplecli/SIMPLECLI.md
+!.simplecli/skills/
+.simplecli/skills/*
+!.simplecli/skills/notion-knowledge-organizer/
+!.simplecli/skills/notion-knowledge-organizer/**
 PAI.local.md
 
 # 编译输出
