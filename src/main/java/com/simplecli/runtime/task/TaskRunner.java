@@ -1,6 +1,8 @@
 package com.simplecli.runtime.task;
 
+import com.simplecli.agent.ExecutionOutcome;
+
 @FunctionalInterface
 public interface TaskRunner {
-    String run(String prompt) throws Exception;
+    ExecutionOutcome run(String prompt) throws Exception;
 }
