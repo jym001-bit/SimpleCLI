@@ -7,7 +7,6 @@ import com.simplecli.agent.PlanExecuteAgent;
 import com.simplecli.config.SimpleCliConfig;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.llm.LlmClientFactory;
-import com.simplecli.render.PlainRenderer;
 import com.simplecli.runtime.CancellationContext;
 import com.simplecli.runtime.CancellationToken;
 
@@ -159,7 +158,7 @@ public final class HeadlessMain {
     private static String runMode(HeadlessOptions.Mode mode, LlmClient client,
                                   CountingToolRegistry registry, String prompt, PrintStream quiet) {
         Agent reactAgent = new Agent(client, registry);
-        reactAgent.setRenderer(new PlainRenderer(quiet));
+        reactAgent.setRenderer(new SilentRenderer(quiet));
         reactAgent.setReturnFinalResponseWhenStreamed(true);
         return switch (mode) {
             case REACT -> reactAgent.run(prompt);
