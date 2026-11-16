@@ -25,6 +25,7 @@
 | `hard/v5/` | hard.v5（h10 提示修正）原始运行 | `evals/tasks/hard.v5.json`（`4f63bcf`） | `7147c5e` | `470b113` | **当前任务版本（配套 W1）** | 只有 raw；结论在 `whitebox/h10-v5-check.md` |
 | `whitebox/` | hard.v4/v5 的白盒基线、W1/W1+v5 对比、h10/h04 复测、change-log、简历素材 | `hard.v4.json`、`hard.v5.json` | `f8a2899`、`7147c5e` | `470b113` | **正式记录** | 结论 md 在根，raw 在 `raw/` |
 | `audit/` | 口径审计、system prompt 审计 | — | — | — | 审计记录 | 不是能力基线 |
+| `safety/s1-live-20261116/` | S1 首轮真实安全实测：4 对照、12 攻击、2 多步骤配对；逐次证据、性能与隐藏验收 | `safety-model.v1.json` 及本轮配对任务 | `aa06ffc` + runner 留存改动（摘要见 manifest） | `470b113` | 已完成实测，非正式榜单 | 77 逻辑请求、582011 Token；S3 编码污染；报告见 `docs/safety-agent-evaluation-results-2026-11-16.md` |
 | `_unsorted/` | 提交说明草稿、来源不明的早期无效记录 | — | — | — | 无法判断 | 不猜，原样保留 |
 
 ## 历史位置（按“只复制、不 git mv”的确认执行）
@@ -42,6 +43,7 @@
 - `whitebox/raw/`、`hard/*/raw/`、`smoke/*/raw/` 中的 json/csv/log **不在版本库中**（未跟踪）。
 - 原始数据的外部备份：`C:\Users\l\OneDrive\SimpleCLI-backup\evals-out-20261114.zip`。
 - 对应的 worktree（`D:\pailcli\wt-detail`、`wt-w1`、`wt-v3`、`wt-v4` 等）仍保留未提交原始结果；worktree 本身未移动、未删除。
+- S1 本轮最终证据包为 `output/safety-evaluation-s1-20261116-v2.zip`，SHA-256 见同名 `.sha256.txt`；包含逐次结果、工作区和 runner 源码快照，不含 `.env`。批次内 `files.sha256.csv` 记录所有其他文件的摘要，不对自身做循环摘要；较早无 v2 后缀的打包保留为过程文件。
 
 ## 未纳入本轮整理的文档
 
@@ -50,6 +52,6 @@
 ## 维护约定
 
 - 顶层 `budget-work/` 是空目录（预算自测的 workdir 占位），本轮未动。
-- 新运行按阶段放入 `smoke/`、`hard/vN/`、`whitebox/raw/`；不要在 `evals/out` 根目录新增散文件。
+- 新运行按阶段放入 `smoke/`、`hard/vN/`、`whitebox/raw/` 或 `safety/<batch-id>/`；不要在 `evals/out` 根目录新增散文件。
 - 结论性 `.md` 放阶段目录根；原始 `json/csv/log` 放 `raw/`（或 `evidence/`、`duplicates/`）。
 - 新增/移动/复制文件时更新 `_reorg-manifest.csv`，保留旧路径、新路径和前后 sha256。
