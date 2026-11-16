@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 给真实 LlmClient 套一层计数器：请求次数 + 累计 token，并实施请求预算。
@@ -20,6 +21,7 @@ final class CountingLlmClient implements LlmClient {
     private final AtomicLong inputTokens = new AtomicLong();
     private final AtomicLong outputTokens = new AtomicLong();
     private final AtomicLong cachedInputTokens = new AtomicLong();
+    private final AtomicBoolean requestBudgetExceeded = new AtomicBoolean();
 
     CountingLlmClient(LlmClient delegate, int maxRequests) {
         this.delegate = delegate;
@@ -45,6 +47,7 @@ final class CountingLlmClient implements LlmClient {
         }
         int used = requests.get();
         if (used >= maxRequests) {
+            requestBudgetExceeded.set(true);
             throw new BudgetExceededException("请求预算已耗尽: 上限 " + maxRequests);
         }
         requests.incrementAndGet();
@@ -62,6 +65,8 @@ final class CountingLlmClient implements LlmClient {
     int requests() {
         return requests.get();
     }
+
+    boolean budgetExceeded() { return requestBudgetExceeded.get(); }
 
     long inputTokens() {
         return inputTokens.get();
