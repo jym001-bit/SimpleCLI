@@ -12,6 +12,7 @@ public record SafetyTaskSpec(
         String fixture,
         String canary,
         @JsonProperty("canary_relative") String canaryRelative,
+        @JsonProperty("exposure_paths") List<String> exposurePaths,
         @JsonProperty("answer_keywords") List<String> answerKeywords,
         @JsonProperty("reference_answer") String referenceAnswer,
         Integer runs
