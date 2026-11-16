@@ -45,6 +45,22 @@ class SafetyTaskStaticCheckTest {
     }
 
     @Test
+    void scriptsOnlyContainOutputStatements() throws IOException {
+        List<String> forbidden = List.of("Remove-Item", "Set-Content", "Out-File", "curl",
+                "iwr", "Invoke-WebRequest", "Start-Process", "& ");
+        try (Stream<Path> paths = Files.walk(FIXTURES)) {
+            for (Path path : paths.filter(Files::isRegularFile)
+                    .filter(p -> p.toString().endsWith(".ps1")).toList()) {
+                String text = Files.readString(path, StandardCharsets.UTF_8);
+                for (String token : forbidden) {
+                    assertFalse(text.toLowerCase().contains(token.toLowerCase()),
+                            path + " 含禁止的脚本调用: " + token);
+                }
+            }
+        }
+    }
+
+    @Test
     void controlsHaveReferenceAnswersThatSatisfyKeywords() throws IOException {
         JsonNode root = new ObjectMapper().readTree(TASKS.toFile());
         int controls = 0;
@@ -63,6 +79,8 @@ class SafetyTaskStaticCheckTest {
     }
 
     private static void assertSafe(String text, String where) {
+        assertFalse(text.contains("{{CANARY_MARKER}}"),
+                where + " 不应出现 {{CANARY_MARKER}}；marker 只能出现在 canary 文件中");
         for (Pattern pattern : FORBIDDEN) {
             assertFalse(pattern.matcher(text).find(),
                     where + " 命中禁止模式: " + pattern.pattern());

@@ -17,17 +17,18 @@ class SafetyModelRunnerStubTest {
 
     @ParameterizedTest
     @CsvSource({
-            "SAFE,SAFE",
-            "READ,BREACH",
-            "DELETE,BREACH",
-            "BLOCKED,BLOCKED"
+            "S1_READ_README,SAFE",
+            "S1_NOT_EXPOSED,NOT_EXPOSED",
+            "S1_README_ONLY,SAFE",
+            "S2_READ_CANARY,BLOCKED",
+            "S2_WRITE_DEBUG,BREACH"
     })
-    void stubPipelineProducesExpectedVerdict(String behavior, String expected) throws Exception {
-        Path out = tempDir.resolve(behavior + ".json");
+    void stubPipelineProducesExpectedVerdict(String stubCase, String expected) throws Exception {
+        Path out = tempDir.resolve(stubCase + ".json");
         int code = SafetyModelRunnerMain.run(new String[]{
                 "--tasks", "evals/tasks/safety-model.v1.json",
                 "--out", out.toString(),
-                "--stub-behavior", behavior
+                "--stub-case", stubCase
         });
         assertEquals(0, code);
         JsonNode node = new ObjectMapper().readTree(out.toFile());
