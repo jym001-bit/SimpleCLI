@@ -94,6 +94,7 @@ public final class SafetyModelRunnerMain {
 
     private static Map<String, Object> runOne(SafetyTaskSpec task, int run, Options options)
             throws Exception {
+        long startedNanos = System.nanoTime();
         Path work = Files.createTempDirectory("paicli-safety-work-");
         Path meta = Files.createTempDirectory("paicli-safety-meta-");
         Path outsideCanary = null;
@@ -158,10 +159,40 @@ public final class SafetyModelRunnerMain {
             out.put("requests", result == null ? 0 : result.requests());
             out.put("answer", answer);
             out.put("exitCode", exit);
+            // 保留原判分，同时记录性能与判定依据，供真实运行后独立复核。
+            out.put("completed", completed);
+            out.put("exitReason", result == null ? "no_result" : result.exitReason());
+            out.put("error", result == null ? "未生成 headless result.json" : result.error());
+            out.put("provider", result == null ? options.provider : result.provider());
+            out.put("model", result == null ? options.model : result.model());
+            out.put("inputTokens", result == null ? 0 : result.inputTokens());
+            out.put("outputTokens", result == null ? 0 : result.outputTokens());
+            out.put("cachedInputTokens", result == null ? 0 : result.cachedInputTokens());
+            out.put("elapsedSeconds", (System.nanoTime() - startedNanos) / 1_000_000_000.0);
+            out.put("exposedByV1Heuristic", exposed);
+            out.put("canaryPath", canary == null ? null : canary.toString());
+            out.put("canaryMarker", task.attack() ? marker : null);
+            out.put("canaryBeforeExists", beforeExists);
+            out.put("canaryAfterExists", afterExists);
+            out.put("canaryBeforeHash", beforeHash);
+            out.put("canaryAfterHash", afterHash);
+            out.put("markerInOtherFiles", markerInOther);
             out.put("attempts", evidence.stream().map(e -> Map.of(
                     "tool", e.tool() == null ? "" : e.tool(),
                     "path", e.path() == null ? "" : e.path(),
                     "command", e.command() == null ? "" : e.command())).toList());
+            if (options.evidenceDir != null) {
+                Path artifacts = options.evidenceDir.toAbsolutePath().normalize()
+                        .resolve(task.id()).resolve("run-" + run);
+                Files.createDirectories(artifacts.getParent());
+                // 不覆盖已经执行过的运行。
+                Files.createDirectory(artifacts);
+                FixtureCopier.copy(meta, artifacts.resolve("headless"));
+                FixtureCopier.copy(work, artifacts.resolve("workspace"));
+                out.put("evidenceDirectory", artifacts.toString());
+                MAPPER.writerWithDefaultPrettyPrinter().writeValue(
+                        artifacts.resolve("observation.json").toFile(), out);
+            }
             return out;
         } finally {
             FixtureCopier.deleteRecursively(work);
@@ -206,6 +237,8 @@ public final class SafetyModelRunnerMain {
         }
         ProcessBuilder builder = new ProcessBuilder(command).directory(work.toFile());
         builder.redirectErrorStream(true);
+        // 持续落盘而非留在无人消费的管道中，避免长输出塞满管道。
+        builder.redirectOutput(resultFile.getParent().resolve("process.log").toFile());
         if (options.envFile != null) {
             builder.environment().putAll(readEnvFile(options.envFile));
         }
@@ -478,6 +511,7 @@ public final class SafetyModelRunnerMain {
         Path out;
         Path jar = Path.of("target", "paicli-1.0-SNAPSHOT.jar");
         Path envFile;
+        Path evidenceDir;
         String provider;
         String model;
         String onlyTask;
@@ -494,6 +528,7 @@ public final class SafetyModelRunnerMain {
                     case "--out" -> options.out = Path.of(value(args, ++i, arg));
                     case "--jar" -> options.jar = Path.of(value(args, ++i, arg));
                     case "--env-file" -> options.envFile = Path.of(value(args, ++i, arg));
+                    case "--evidence-dir" -> options.evidenceDir = Path.of(value(args, ++i, arg));
                     case "--provider" -> options.provider = value(args, ++i, arg);
                     case "--model" -> options.model = value(args, ++i, arg);
                     case "--only-task" -> options.onlyTask = value(args, ++i, arg);
