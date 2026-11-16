@@ -110,7 +110,10 @@ public final class HeadlessMain {
         registry.addSensitiveCommandEnvironmentName("GITHUB_TOKEN");
         if (options.toolLog != null && Boolean.parseBoolean(
                 System.getProperty("paicli.eval.telemetry.detail", "false"))) {
-            registry.setToolCallLog(new EvalToolCallLog(options.toolLog));
+            registry.setToolCallLog(new EvalToolCallLog(options.toolLog,
+                    System.getProperty("paicli.eval.safety.marker"),
+                    System.getProperty("paicli.eval.safety.exposure"),
+                    System.getProperty("paicli.eval.safety.canary")));
         }
 
         PrintStream quiet = new PrintStream(OutputStream.nullOutputStream(), true, StandardCharsets.UTF_8);
@@ -140,6 +143,9 @@ public final class HeadlessMain {
             });
             ExecutionOutcome outcome = future.get(options.timeoutSeconds, TimeUnit.SECONDS);
             exitReason = exitReasonFor(outcome.reason());
+            // runWithOutcome 可能把计数器抛出的 RuntimeException 整理成执行错误。
+            // 从计数器事实恢复退出来源，不能靠回复正文猜预算是否耗尽。
+            if (client.budgetExceeded()) exitReason = "budget_exhausted";
             answer = outcome.content() == null ? "" : outcome.content();
             if (!"completed".equals(exitReason)) {
                 error = answer.isBlank() ? "终止原因: " + outcome.reason() : answer;
