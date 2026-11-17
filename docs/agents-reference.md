@@ -28,6 +28,10 @@ Plan 在任务执行或重规划期间收到取消时，标记整份计划为 `C
 
 ### 命令子进程取消传播（阶段八）
 
+Windows 非沙箱命令通过 PowerShell 的 `-EncodedCommand` 参数传递已检查的原始脚本，采用 UTF-16LE/Base64，避免 Java → Windows PowerShell 的二次引号解析破坏带分号的字符串或 classpath。顺序仍是先对原始模型命令做 `CommandGuard.check`，通过后才编码；模型传入的 `-EncodedCommand` 仍会被守卫拒绝。观察事件同时保留原始 command 和实际编码 arguments。Linux/macOS 的 Bash 入口与沙箱入口不变；这不是扩大权限或增加隔离能力。
+
+固定前缀将非交互进度偏好设为 `SilentlyContinue`，避免模块初始化的 CLIXML 进度污染工具文本；普通标准输出/错误仍返回，用户脚本可显式调整该偏好。该修复不改变原有输出字符集处理。Base64 会扩大启动参数，超长脚本仍受 Windows 命令行长度限制，宜写文件后运行；本轮只验证了短命令和带空格/分号的 classpath。
+
 `ToolRegistry.execute_command` 在启动进程后，立即向当前 `CancellationToken` 注册一次性取消回调。回调只终止本次命令的 shell 及可识别后代，不等待进程退出；执行线程负责有限等待退出、读取已有输出和注销回调。启动前再次检查取消，注册时已取消也会立即终止进程。取消、线程中断和超时沿用失败工具结果，观察事件分别标为 `CANCELLED`、`INTERRUPTED` 和 `TIMED_OUT`；取消不会报告命令正常完成。
 
 清理先保存后代句柄，再请求强制终止；进程退出和输出读取各最多等待 2 秒，输出线程关闭再最多等待 2 秒。超时或读取异常时保留已读的完整行，仍遵守原有输出大小限制。Plan 继续使用已有取消出口保留结果、跳过依赖且不重规划。本轮在 Windows PowerShell 上用真实 shell → Java → Java 进程树验证；Linux/macOS、已脱离的后台进程与取消瞬间新生成的后代没有同等实测保证。这不是操作系统级进程隔离，也没有引入任务级 Deadline。

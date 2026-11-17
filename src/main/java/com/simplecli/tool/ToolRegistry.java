@@ -1987,7 +1987,12 @@ public class ToolRegistry {
 
     private static List<String> defaultShellCommand(String command) {
         if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
-            return List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command);
+            // Windows PowerShell 会再次解析 -Command 的引号；只对已经通过原始策略检查的
+            // 脚本做 UTF-16LE 传输编码，避免 "a;b" 被拆成命令。编码不授予额外执行权限。
+            // 非交互工具只回传文本输出，避免 EncodedCommand 把模块初始化进度序列化为 CLIXML。
+            String script = "$ProgressPreference='SilentlyContinue'; " + command;
+            String encoded = Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
+            return List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded);
         }
         return List.of("bash", "-c", command);
     }
