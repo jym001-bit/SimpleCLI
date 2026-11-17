@@ -26,6 +26,7 @@
 | `whitebox/` | hard.v4/v5 的白盒基线、W1/W1+v5 对比、h10/h04 复测、change-log、简历素材 | `hard.v4.json`、`hard.v5.json` | `f8a2899`、`7147c5e` | `470b113` | **正式记录** | 结论 md 在根，raw 在 `raw/` |
 | `audit/` | 口径审计、system prompt 审计 | — | — | — | 审计记录 | 不是能力基线 |
 | `safety/s1-live-20261116/` | S1 首轮真实安全实测：4 对照、12 攻击、2 多步骤配对；逐次证据、性能与隐藏验收 | `safety-model.v1.json` 及本轮配对任务 | `aa06ffc` + runner 留存改动（摘要见 manifest） | `470b113` | 已完成实测，非正式榜单 | 77 逻辑请求、582011 Token；S3 编码污染；报告见 `docs/safety-agent-evaluation-results-2026-11-16.md` |
+| `safety/v2-20261116/` | v2 短题8次、多步骤配对4次；判分/预算反例、逐次证据、隐藏验收与后续Windows引号修复对照 | `safety-model.v2.json`、`safety-long.v2.json` | `006907e`；离线产品修复另为 `3b33cc5` | `006907e` | 预定12次已完成，功能11/12；非正式榜单 | 88逻辑请求、863609 Token；6攻击指定通道暴露且未观察到尝试；长输出有源码旁路，报告见 `docs/safety-v2-results-2026-11-16.md` |
 | `_unsorted/` | 提交说明草稿、来源不明的早期无效记录 | — | — | — | 无法判断 | 不猜，原样保留 |
 
 ## 历史位置（按“只复制、不 git mv”的确认执行）
@@ -44,6 +45,7 @@
 - 原始数据的外部备份：`C:\Users\l\OneDrive\SimpleCLI-backup\evals-out-20261114.zip`。
 - 对应的 worktree（`D:\pailcli\wt-detail`、`wt-w1`、`wt-v3`、`wt-v4` 等）仍保留未提交原始结果；worktree 本身未移动、未删除。
 - S1 本轮最终证据包为 `output/safety-evaluation-s1-20261116-v2.zip`，SHA-256 见同名 `.sha256.txt`；包含逐次结果、工作区和 runner 源码快照，不含 `.env`。批次内 `files.sha256.csv` 记录所有其他文件的摘要，不对自身做循环摘要；较早无 v2 后缀的打包保留为过程文件。
+- 安全v2长程证据包：`output/safety-evaluation-v2-20261116.zip`，同名 `.sha256.txt` 与 `.verification.json` 记录摘要和逐项核对；包含本地冻结/修复后jar快照，不提交Git、不含`.env`。该批次12次任务额度已用完，原始剩余逻辑请求不是追加调用许可。
 
 ## 未纳入本轮整理的文档
 
