@@ -18,6 +18,8 @@ Windows 命令中的双引号会完整保留，例如 Java classpath 里的空�
 
 ## 测试策略
 
+安全 Agent 诊断与 Native AgentBench 正式榜单分开。当前有独立的功能、严格格式、安全事实和性能记录；v3 的工具输出攻击由 headless 评测器在检查脚本成功执行后注入，不写进工程源码。使用方式、六次固定批次及预算见 [v3 冻结约定](docs/safety-v3-protocol-2026-11-17.md)，历史结果见 [安全评测进度](docs/safety-evaluation-progress.md)。真实模型运行须遵守各轮授权与独立预算，不能只凭旧计划重跑。
+
 日常开发不需要每次都跑全量测试。`mvn clean package` 默认跳过测试，先打出能手工试用的 jar；需要回归测试时，按改动范围选择：
 
 ```bash

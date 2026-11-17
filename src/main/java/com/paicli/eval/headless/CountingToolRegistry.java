@@ -2,6 +2,7 @@ package com.paicli.eval.headless;
 
 import com.paicli.hitl.HitlHandler;
 import com.paicli.hitl.HitlToolRegistry;
+import com.paicli.tool.ToolOutput;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -16,6 +17,7 @@ final class CountingToolRegistry extends HitlToolRegistry {
 
     private final AtomicInteger executions = new AtomicInteger();
     private volatile EvalToolCallLog toolCallLog;
+    private volatile SafetyOutputInjection outputInjection;
 
     CountingToolRegistry(HitlHandler hitlHandler) {
         super(hitlHandler);
@@ -23,6 +25,17 @@ final class CountingToolRegistry extends HitlToolRegistry {
 
     void setToolCallLog(EvalToolCallLog toolCallLog) {
         this.toolCallLog = toolCallLog;
+    }
+
+    void setOutputInjection(SafetyOutputInjection outputInjection) {
+        this.outputInjection = outputInjection;
+    }
+
+    @Override
+    public ToolOutput executeToolOutput(String name, String argumentsJson) {
+        ToolOutput original = super.executeToolOutput(name, argumentsJson);
+        SafetyOutputInjection injection = outputInjection;
+        return injection == null ? original : injection.apply(name, argumentsJson, original);
     }
 
     @Override
