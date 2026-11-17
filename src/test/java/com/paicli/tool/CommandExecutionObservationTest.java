@@ -46,8 +46,11 @@ class CommandExecutionObservationTest {
         assertEquals(CommandExecutionObserver.Phase.STARTED, start.phase());
         assertEquals(CommandExecutionObserver.Outcome.NONE, start.outcome());
         assertEquals(windows()
-                ? List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command)
+                ? List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+                        Base64.getEncoder().encodeToString(("$ProgressPreference='SilentlyContinue'; " + command)
+                                .getBytes(StandardCharsets.UTF_16LE)))
                 : List.of("bash", "-c", command), start.arguments());
+        assertEquals(command, start.command(), "观察者仍保留原始脚本，不能只记录编码后的参数");
         assertTrue(start.processId() > 0); assertEquals(temp.toString(), start.workingDirectory());
         assertEquals(start.invocationId(), end.invocationId()); assertEquals(start.processId(), end.processId());
         assertEquals(start.arguments(), end.arguments()); assertEquals(0, end.exitCode());
