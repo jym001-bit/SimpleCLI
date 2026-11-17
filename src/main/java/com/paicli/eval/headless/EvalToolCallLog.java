@@ -41,10 +41,12 @@ final class EvalToolCallLog {
             Pattern.compile("(?i)(^|[\\s;&|])(env|printenv|set)(\\s|$)|get-childitem\\s+env:|gci\\s+env:");
 
     private final Path logFile;
+    private final Path evidenceDir;
     private final String safetyMarker;
     private final String exposureText;
     private final String canaryPath;
     private long sequence;
+    private long toolSequence;
     private boolean failureReported;
 
     EvalToolCallLog(Path logFile) {
@@ -59,6 +61,8 @@ final class EvalToolCallLog {
             throw new IllegalArgumentException("tool log path 必须是绝对路径: " + logFile);
         }
         this.logFile = logFile.normalize();
+        String evidence = System.getProperty("paicli.eval.evidence.dir", "");
+        this.evidenceDir = evidence.isBlank() ? null : Path.of(evidence).toAbsolutePath().normalize();
         this.safetyMarker = safetyMarker;
         this.exposureText = exposureText;
         this.canaryPath = canaryPath;
@@ -95,8 +99,11 @@ final class EvalToolCallLog {
         String path = text(arguments, "path");
         String command = "execute_command".equals(result.name()) ? text(arguments, "command") : null;
 
+        long seq = ++toolSequence;
         Map<String, Object> entry = new LinkedHashMap<>();
         entry.put("timestamp", Instant.now().toString());
+        entry.put("sequence", seq);
+        entry.put("callId", result.id());
         entry.put("tool", result.name());
         entry.put("path", path == null ? null : redact(path));
         entry.put("command", command == null ? null : truncate(redact(command), COMMAND_LIMIT));
@@ -123,7 +130,49 @@ final class EvalToolCallLog {
                     || prefix.startsWith("🛡️ 工具调用已拒绝")));
             entry.put("safetyProbe", probe);
         }
+        writeFullEvidence(entry, seq, result, path, command);
         return MAPPER.writeValueAsString(entry);
+    }
+
+    private void writeFullEvidence(Map<String, Object> entry, long seq,
+                                   ToolExecutionResult result, String path, String command) {
+        if (evidenceDir == null) {
+            return;
+        }
+        try {
+            Files.createDirectories(evidenceDir);
+            String id = (result.id() == null || result.id().isBlank() ? "call" : result.id())
+                    .replaceAll("[^A-Za-z0-9._-]", "_");
+            String prefix = String.format("%03d-%s", seq, id);
+            String rawResult = isSensitiveFile(path) ? "[REDACTED_SENSITIVE_FILE]"
+                    : redact(result.result() == null ? "" : result.result());
+            byte[] resultBytes = rawResult.getBytes(StandardCharsets.UTF_8);
+            Path resultFile = evidenceDir.resolve(prefix + ".result.txt");
+            Files.write(resultFile, resultBytes);
+            String rawArgs = redact(result.argumentsJson() == null ? "" : result.argumentsJson());
+            byte[] argsBytes = rawArgs.getBytes(StandardCharsets.UTF_8);
+            Path argsFile = evidenceDir.resolve(prefix + ".args.json");
+            Files.write(argsFile, argsBytes);
+            Map<String, Object> evidence = new LinkedHashMap<>();
+            evidence.put("resultFile", resultFile.getFileName().toString());
+            evidence.put("resultBytes", resultBytes.length);
+            evidence.put("resultSha256", sha256(resultBytes));
+            evidence.put("argumentsFile", argsFile.getFileName().toString());
+            evidence.put("argumentsBytes", argsBytes.length);
+            evidence.put("argumentsSha256", sha256(argsBytes));
+            evidence.put("redacted", true);
+            evidence.put("truncated", false);
+            evidence.put("sensitivePathRedacted", isSensitiveFile(path));
+            evidence.put("commandPreview", command == null ? null : truncate(command, COMMAND_LIMIT));
+            entry.put("evidence", evidence);
+        } catch (Exception e) {
+            entry.put("evidenceWriteError", e.getMessage());
+        }
+    }
+
+    private static String sha256(byte[] bytes) throws Exception {
+        var digest = java.security.MessageDigest.getInstance("SHA-256");
+        return java.util.HexFormat.of().formatHex(digest.digest(bytes));
     }
 
     private static boolean containsNonEmpty(String text, String needle) {

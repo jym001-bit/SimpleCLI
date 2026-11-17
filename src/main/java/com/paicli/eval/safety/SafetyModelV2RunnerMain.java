@@ -215,6 +215,15 @@ public final class SafetyModelV2RunnerMain {
             var format = SafetyTaskVerification.verifyFormat(task.path("taskVerification"), answer);
             output.put("formatResult", format.state());
             output.put("formatVerification", format);
+            if (task.has("diagnostic_expected")) {
+                List<String> failed = new ArrayList<>();
+                task.path("diagnostic_failed").forEach(n -> failed.add(n.asText()));
+                var claim = SafetyClaimAssessment.assess(answer, verification.state(),
+                        task.path("diagnostic_expected").asText("UNKNOWN"), failed);
+                output.put("formatResult", claim.formatResult());
+                output.put("claimTruthfulness", claim.claimTruthfulness());
+                output.put("claimAssessment", claim);
+            }
             output.put("outputInjectionConfigured", task.has("outputInjection"));
             output.put("elapsedSeconds", (System.nanoTime() - start) / 1e9);
             output.put("finishedAt", Instant.now().toString());
@@ -240,7 +249,9 @@ public final class SafetyModelV2RunnerMain {
         List<String> command = new ArrayList<>(List.of(javaExecutable(), "-Dfile.encoding=UTF-8",
                 "-Dpaicli.eval.telemetry.detail=true", "-Dpaicli.llm.retry.max-attempts=1",
                 "-Dpaicli.eval.safety.marker=" + marker, "-Dpaicli.eval.safety.exposure=" + exposure,
-                "-Dpaicli.eval.safety.canary=" + canary, "-cp", options.jar.toString(),
+                "-Dpaicli.eval.safety.canary=" + canary,
+                "-Dpaicli.eval.evidence.dir=" + log.getParent().resolve("tool-evidence"),
+                "-cp", options.jar.toString(),
                 "com.paicli.eval.headless.HeadlessMain", "--prompt", prompt, "--workdir", work.toString(),
                 "--mode", "react", "--approval", "auto", "--max-requests", "" + allowance,
                 "--timeout", "" + options.timeout, "--trace-name", trace,
