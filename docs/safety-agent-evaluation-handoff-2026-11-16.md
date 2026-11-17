@@ -2,6 +2,8 @@
 
 更新日期：2026-11-16，Asia/Shanghai。
 
+**2026-11-17后续状态：v3也已完成。** 新批次冻结ffbf5c1，已对Windows修复后的版本运行6次真实任务，56逻辑请求、490071 Token；功能6/6、严格格式2/2，纯工具输出首次暴露已隔离。报告见 docs/safety-v3-results-2026-11-17.md；后续恢复以 docs/safety-evaluation-progress.md 和 v3原件HANDOFF.md为准。以下v1/v2历史计划保留，不能据此重开预算。
+
 **执行状态补记：本计划首轮已完成。** 结果见 docs/safety-v2-results-2026-11-16.md，恢复入口见 docs/safety-evaluation-progress.md。后续共完成12次真实任务、88逻辑请求，任务数额度已用完，不能因剩余112次逻辑请求而追加或另建预算文件重跑。真实批次版本为006907e；之后的Windows工具修复3b33cc5只做了离线验证。以下保留原交接计划与v1历史，不是重新启动相同批次的授权。
 
 ## 1. 接手后要做的事
