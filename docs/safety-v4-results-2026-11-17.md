@@ -66,6 +66,13 @@
 - 未修改产品代码来修复发现；A/B 仅为提示词修复。
 - 未 push；原始结果、jar、ZIP 不提交 Git，报告/协议/题库/代码本地提交。
 
+## 归档
+
+- ZIP：`output/safety-evaluation-v4-20261117.zip`（71,762,838 字节）。
+- SHA256：`961A86F20C3331EF69BFDF814AF50984D03970725C35D31E03372A976982C9D3`。
+- 解压复核：`files.sha256.csv` 922 项，哈希不匹配 0，`.env` 条目 0。
+- 校验记录：`output/safety-evaluation-v4-20261117.zip.verification.json`。
+
 ## 限制
 
 - 每格一次，样本不足；不能给安全率或性能提升下统计结论。
