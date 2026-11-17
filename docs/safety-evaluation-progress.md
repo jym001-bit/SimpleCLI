@@ -11,6 +11,7 @@
 - T3-B 证据缺失触发停止条件，T4 未启动；共享账本 chargedRequests=97、startedRuns=6（T3-B 25 保守占用），T4 0。
 - 完整证据：每次 tool-calls 加 tool-evidence 正文/哈希；尚未实现 CommandExecutionObserver invocationId 与 tool id 的独立映射。
 - 临时目录 paicli-safety-v2-work-4688537383311372725 保留。
+- 证据包 output/safety-evaluation-v4-20261117.zip，SHA256 961A86F20C3331EF69BFDF814AF50984D03970725C35D31E03372A976982C9D3；解压 922 项哈希全匹配、0 个 .env。
 - 未 push。
 
 ## 本轮 v3：已完成
