@@ -80,7 +80,7 @@ class MainInputNormalizationTest {
         var tips = Main.slashCommandTailTips();
 
         assertTrue(tips.containsKey("/model"));
-        assertTrue(tips.get("/model").getMainDesc().get(0).toString().contains("查看当前模型"));
+        assertTrue(tips.get("/model").getMainDesc().get(0).toString().contains("先选供应商"));
         assertTrue(tips.containsKey("/plan <任务内容>"));
     }
 
@@ -231,11 +231,11 @@ class MainInputNormalizationTest {
     void slashCommandChoicesAreRenderedDirectlyWithoutJLineConfirmationText() {
         String choices = Main.formatSlashCommandChoices(120);
 
-        assertTrue(choices.contains("/model glm-5.3-flash"), choices);
-        assertTrue(choices.contains("/model glm-5.1"), choices);
-        assertTrue(choices.contains("/model glm-5v-turbo"), choices);
+        assertTrue(choices.contains("/model deepseek"), choices);
+        assertTrue(choices.contains("/model glm"), choices);
+        assertTrue(choices.contains("/model glm/glm-5.3-flash"), choices);
+        assertTrue(choices.contains("/model deepseek/deepseek-flash"), choices);
         assertTrue(choices.contains("/model hunyuan"), choices);
-        assertTrue(choices.contains("/model hy4-preview"), choices);
         assertTrue(choices.contains("/model step"), choices);
         assertTrue(choices.contains("/model kimi"), choices);
         assertTrue(choices.contains("/model freellmapi"), choices);
