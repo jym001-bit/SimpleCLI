@@ -125,6 +125,11 @@ final class PaiCliCompleter implements Completer {
                 option("freellmapi", "查看本地 FreeLLMAPI 的模型列表"),
                 option("xfyun", "查看讯飞星辰 MaaS 的模型列表"),
                 option("agnes", "查看 Agnes 的模型列表"),
+                option("deepseek-flash", "切换到 DeepSeek V4.1 Flash，默认模型，支持图片"),
+                option("hy4-preview", "切换到混元 Hy4 preview"),
+                option("glm-5.3-flash", "切换到 GLM-5.3-Flash 1M 长上下文"),
+                option("glm-5.1", "切换到 GLM-5.1 长上下文"),
+                option("glm-5v-turbo", "切换到 GLM-5V 多模态"),
                 option("deepseek/deepseek-flash", "切换到 DeepSeek V4.1 Flash，默认模型，支持图片"),
                 option("glm/glm-5.3-flash", "切换到 GLM-5.3-Flash"));
         return true;
