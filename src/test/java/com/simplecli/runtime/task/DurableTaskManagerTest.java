@@ -34,16 +34,68 @@ class DurableTaskManagerTest {
         }
     }
 
+    /**
+     * P1 回归：第二个管理器启动时不得把第一个管理器仍在执行的任务重新领走重跑。
+     * 修复前 recoverRunningTasks 把所有 RUNNING 一律重置回 ENQUEUED，第二个管理器立刻重复执行。
+     */
     @Test
-    void recoversRunningTasksAsEnqueued(@TempDir Path tempDir) throws Exception {
+    void secondManagerDoesNotReclaimActiveTask(@TempDir Path tempDir) throws Exception {
         Path db = tempDir.resolve("tasks.db");
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger executions = new java.util.concurrent.atomic.AtomicInteger();
+        try (DurableTaskManager first = new DurableTaskManager(db, prompt -> {
+            executions.incrementAndGet();
+            entered.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            return ExecutionOutcome.completed("from first manager");
+        }, 1)) {
+            first.start();
+            DurableTask task = first.enqueue("shared");
+            assertTrue(entered.await(5, TimeUnit.SECONDS), "第一个管理器应领取任务");
+
+            try (DurableTaskManager second = new DurableTaskManager(db, prompt -> {
+                executions.incrementAndGet();
+                return ExecutionOutcome.completed("from second manager");
+            }, 1)) {
+                second.start();
+                // 给第二个管理器留出足以错误领取的窗口（其领取轮询为 300ms）
+                Thread.sleep(1200);
+                assertEquals(1, executions.get(), "任务仍在第一个管理器执行中，第二个管理器不得重复领取重跑");
+
+                release.countDown();
+                DurableTask completed = waitForTerminal(first, task.id());
+                assertEquals(TaskStatus.COMPLETED, completed.status());
+                assertEquals("from first manager", completed.result());
+            }
+        } finally {
+            release.countDown();
+        }
+    }
+
+    /**
+     * P1 回归：旧版本崩溃遗留的 RUNNING 行（无租约信息）启动时不得被自动重置重跑，
+     * 必须保持 RUNNING 等待人工确认归属。取代旧断言 recoversRunningTasksAsEnqueued——
+     * 那个"一律重置"正是重复领取缺陷的行为。
+     */
+    @Test
+    void legacyRunningRowIsNotAutoRecovered(@TempDir Path tempDir) throws Exception {
+        Path db = tempDir.resolve("tasks.db");
+        String taskId;
         try (DurableTaskManager manager = new DurableTaskManager(db, prompt -> ExecutionOutcome.completed("never"), 1)) {
-            DurableTask task = manager.enqueue("resume me");
-            markRunning(manager, task.id());
+            DurableTask task = manager.enqueue("legacy running");
+            taskId = task.id();
+            markRunning(manager, taskId);
         }
 
-        try (DurableTaskManager recovered = new DurableTaskManager(db, prompt -> ExecutionOutcome.completed("ok"), 1)) {
-            assertEquals(TaskStatus.ENQUEUED, recovered.find(recovered.list(1).get(0).id()).orElseThrow().status());
+        try (DurableTaskManager successor = new DurableTaskManager(db,
+                prompt -> ExecutionOutcome.completed("replayed"), 1)) {
+            successor.start();
+            // 若被错误恢复，successor 会在数百毫秒内领取并跑完
+            Thread.sleep(800);
+            DurableTask row = successor.find(taskId).orElseThrow();
+            assertEquals(TaskStatus.RUNNING, row.status(), "旧记录无法确认是否仍在别处执行，必须暂停领取等人工确认");
+            assertFalse(row.terminal());
         }
     }
 
