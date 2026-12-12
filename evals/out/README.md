@@ -16,6 +16,7 @@
 | `smoke/baseline-v3/` | 冒烟集 30 格基线原始记录（json/csv/log） | `evals/tasks/tasks.json` | `02750c8` | `31cc6cb` | **正式基线（原始记录，旧格式）** | 与 `evals/baseline/baseline-opencode-go-v3.csv` 同源 |
 | `smoke/modes-3b/` | 3b ReAct/Plan 初版对照（10 任务 × 2 模式 × 1 次）；report + raw + Team 证据 + 重复原始 | `evals/tasks/tasks.json` | `5f9dce8`（report 记 `e82f9c6`） | `470b113` | 已被取代（Team 未参与） | Team 失败证据在 `evidence/` |
 | `smoke/selftest/` | runner 自测、valid 判定、LLM 错误、预算自测 | `evals/selftest/*`、`tasks.json` | `68d70db`（validity） | `68d70db` | 调试残留 | 无长期结论 |
+| `progress-recovery-20261118/` | 中断留档和正常判定的对照 | 本地固定回答任务、`evals/selftest/validity-tasks.json` | 基于 `2cdc0a2` 的工作区 | 同上 | 离线自测 | [执行报告](../../docs/eval-runner-interruption-2026-11-18.md)，未调用真实模型 |
 | `smoke/t07/` | t07 单任务重跑与重试 | `tasks.json`、t07 任务副本 | 未记录 | 未记录 | 调试残留 | — |
 | `smoke/smoke-runs/` | 早期 smoke 单任务运行 | `tasks.json` | `470b113` | `470b113` | 调试残留 | — |
 | `hard/v1-3d/` | hard.json v1 第一轮（15 格 ×1，6/15） | `evals/tasks/hard.json` | `5bde89d` | `470b113` | 能力结论无效（提示/验收口径过松） | report 在目录根，raw 在 `raw/` |
