@@ -47,6 +47,7 @@ public final class EvalRunnerMain {
               --only-task <id>    只跑指定任务（用于补跑单格）
               --only-run <N>      只跑第 N 次，配合 --only-task 使用
               --keep-temp         保留临时目录
+              --progress          保存每次尝试的进度 JSON，须使用新的 --out 路径
               --telemetry-detail  评测详细记录：记录工具路径、命令（≤300 字符）与返回摘要（≤200 字符），默认关闭
 
             退出码: 0 全部通过 / 1 存在失败 / 2 参数错误 / 3 运行异常
@@ -95,11 +96,21 @@ public final class EvalRunnerMain {
         Path invalidCsv = options.invalidCsv != null
                 ? options.invalidCsv.toAbsolutePath().normalize()
                 : defaultInvalidCsv(out);
+        Path csv = options.csv == null ? null : options.csv.toAbsolutePath().normalize();
 
         long startNanos = System.nanoTime();
         RetryPolicy retryPolicy = new RetryPolicy(options.maxRetries, options.timeoutRetries);
         String agentCommit = options.agentCommit != null ? options.agentCommit : detectAgentCommit();
         String evalRulesCommit = options.evalRulesCommit;
+        String startedAt = Instant.now().toString();
+        RunProgress progress = null;
+        if (options.progress) {
+            int plannedRuns = taskFile.tasks().stream()
+                    .mapToInt(task -> modesFor(task, options).size() * selectedRuns(task, options).size())
+                    .sum();
+            progress = RunProgress.open(MAPPER, out, csv, invalidCsv, new RunProgress.Batch(
+                    tasksFile.toString(), jar.toString(), agentCommit, evalRulesCommit, startedAt, plannedRuns));
+        }
         System.out.printf(Locale.ROOT, "[runner] agent_commit=%s eval_rules_commit=%s%n",
                 agentCommit, evalRulesCommit);
         List<RunResult> results = new ArrayList<>();
@@ -112,6 +123,10 @@ public final class EvalRunnerMain {
                     int timeoutRetries = 0;
                     int attempt = 1;
                     while (true) {
+                        if (progress != null) {
+                            progress.save(invalidAttempts, new RunProgress.PendingAttempt(task.id(), mode, run, attempt),
+                                    results);
+                        }
                         RunResult result = runOnce(task, mode, run, attempt, jar, options, environment);
                         finalResult = result;
                         if (result.valid()) {
@@ -128,6 +143,9 @@ public final class EvalRunnerMain {
                         if (!canRetry) {
                             break;
                         }
+                        if (progress != null) {
+                            progress.save(invalidAttempts, null, results);
+                        }
                         if (timeout) {
                             timeoutRetries++;
                         } else {
@@ -136,6 +154,9 @@ public final class EvalRunnerMain {
                         attempt++;
                     }
                     results.add(finalResult);
+                    if (progress != null) {
+                        progress.save(invalidAttempts, null, results);
+                    }
                     System.out.printf(Locale.ROOT,
                             "[runner] %s[%s]#%d passed=%s valid=%s outcome=%s exit=%d reason=%s requests=%d tokens=%d/%d toolCalls=%d elapsed=%.2fs trace=%s%s%n",
                             finalResult.taskId(), finalResult.mode(), finalResult.run(),
@@ -159,7 +180,7 @@ public final class EvalRunnerMain {
                 jar.toString(),
                 agentCommit,
                 evalRulesCommit,
-                Instant.now().toString(),
+                startedAt,
                 duration,
                 results.size(),
                 passed,
@@ -167,11 +188,15 @@ public final class EvalRunnerMain {
                 invalid,
                 results
         );
-        MAPPER.writerWithDefaultPrettyPrinter().writeValue(out.toFile(), summary);
-        if (options.csv != null) {
-            Path csv = options.csv.toAbsolutePath().normalize();
+        if (progress == null) {
+            MAPPER.writerWithDefaultPrettyPrinter().writeValue(out.toFile(), summary);
+        }
+        if (csv != null) {
             createParent(csv);
             writeCsv(csv, results);
+        }
+        if (progress != null) {
+            progress.finish(out, summary);
         }
         System.out.printf(Locale.ROOT,
                 "[runner] 共 %d 格，通过 %d，失败 %d，无效 %d（重试无效尝试 %d 次），耗时 %.2fs，结果: %s%n",
@@ -568,6 +593,7 @@ public final class EvalRunnerMain {
         private Integer onlyRun;
         private boolean keepTemp;
         private boolean telemetryDetail;
+        private boolean progress;
 
         static Options parse(String[] args) {
             Options options = new Options();
@@ -593,6 +619,7 @@ public final class EvalRunnerMain {
                     case "--only-run" -> options.onlyRun = intValue(args, ++i, arg);
                     case "--keep-temp" -> options.keepTemp = true;
                     case "--telemetry-detail" -> options.telemetryDetail = true;
+                    case "--progress" -> options.progress = true;
                     default -> throw new IllegalArgumentException("未知参数: " + arg);
                 }
             }
