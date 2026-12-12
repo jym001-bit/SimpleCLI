@@ -49,6 +49,103 @@ final class ModelCommands {
         };
     }
 
+    /** /model <供应商> 里认的别名，和 resolveModelSelection 的供应商别名保持一致。 */
+    private static final Map<String, String> PROVIDER_ALIASES = Map.ofEntries(
+            Map.entry("hy4", "hunyuan"),
+            Map.entry("tokenhub", "hunyuan"),
+            Map.entry("tencent-hunyuan", "hunyuan"),
+            Map.entry("tencent_hunyuan", "hunyuan"),
+            Map.entry("stepfun", "step"),
+            Map.entry("step-fun", "step"),
+            Map.entry("moonshot", "kimi"),
+            Map.entry("moonshotai", "kimi"),
+            Map.entry("moonshot-ai", "kimi"),
+            Map.entry("free-llm-api", "freellmapi"),
+            Map.entry("free_llm_api", "freellmapi"),
+            Map.entry("freellm", "freellmapi"),
+            Map.entry("free-llm", "freellmapi"),
+            Map.entry("xfyun-maas", "xfyun"),
+            Map.entry("xfyun_maas", "xfyun"),
+            Map.entry("iflytek", "xfyun"),
+            Map.entry("iflytek-maas", "xfyun"),
+            Map.entry("iflytek_maas", "xfyun"),
+            Map.entry("maas", "xfyun"),
+            Map.entry("agnes-ai", "agnes"),
+            Map.entry("agnes_ai", "agnes"),
+            Map.entry("sapiens", "agnes"),
+            Map.entry("sapiens-ai", "agnes"),
+            Map.entry("sapiens_ai", "agnes"));
+
+    /** 裸 /model 的供应商总览：先选供应商，再用 /model <供应商>/<模型ID> 选模型。 */
+    static String providers(PaiCliConfig config, LlmClient current) {
+        int columns = TerminalTable.columns();
+        List<List<String>> rows = new ArrayList<>();
+        for (String provider : ModelCatalog.BUILTINS.keySet()) {
+            var entries = ModelCatalog.entries(config, provider);
+            boolean selected = current != null && provider.equals(current.getProviderName());
+            if (selected) entries.putIfAbsent(current.getModelName(), null);
+            long aliases = entries.keySet().stream().filter(id -> ModelCatalog.aliasTarget(provider, id) != null).count();
+            String apiKey = config.getApiKey(provider);
+            String model = selected ? current.getModelName()
+                    : config.getModel(provider) != null ? config.getModel(provider)
+                    : ModelCatalog.BUILTINS.get(provider).get(0);
+            String name = (selected ? "● " : "  ") + providerName(provider);
+            if (selected) name = AnsiStyle.section(name);
+            rows.add(List.of(name, model, String.valueOf(entries.size() - aliases),
+                    apiKey == null || apiKey.isBlank() ? AnsiStyle.codeLabel("未配置") : "已配置"));
+        }
+        StringBuilder out = new StringBuilder(TerminalTable.render(
+                List.of("  供应商", "当前/默认模型", "模型", "Key"), rows, columns)).append("\n\n");
+        if (current != null) out.append(AnsiStyle.subtle("● 当前选择")).append("\n\n");
+        out.append(TerminalTable.wrap("""
+                查看模型：/model <供应商>（如 /model deepseek、/model glm）
+                切换：/model <供应商>/<模型ID>，或直接 /model <模型ID>
+                管理：/model list · /model info <模型ID> · /model refresh <供应商> · /model add""", columns));
+        return out.toString().stripTrailing();
+    }
+
+    /** /model <供应商>：展示该供应商的模型列表，返回 null 表示输入不是单纯的供应商名，走原切换逻辑。 */
+    static String providerBrowse(String raw, PaiCliConfig config, LlmClient current) {
+        if (raw == null || raw.isBlank() || raw.contains("/")) return null;
+        String token = raw.trim().toLowerCase(Locale.ROOT);
+        String provider = ModelCatalog.BUILTINS.containsKey(token) ? token : PROVIDER_ALIASES.get(token);
+        return provider == null ? null : list(config, current, provider);
+    }
+
+    /** 交互选择面板用：供应商 → 显示文案，按 BUILTINS 顺序；Main 按同样的顺序取回选中的供应商。 */
+    static Map<String, String> providerPaletteItems(PaiCliConfig config, LlmClient current) {
+        Map<String, String> items = new LinkedHashMap<>();
+        for (String provider : ModelCatalog.BUILTINS.keySet()) {
+            boolean selected = current != null && provider.equals(current.getProviderName());
+            var entries = ModelCatalog.entries(config, provider);
+            long aliases = entries.keySet().stream().filter(id -> ModelCatalog.aliasTarget(provider, id) != null).count();
+            String apiKey = config.getApiKey(provider);
+            String model = selected ? current.getModelName()
+                    : config.getModel(provider) != null ? config.getModel(provider)
+                    : ModelCatalog.BUILTINS.get(provider).get(0);
+            items.put(provider, (selected ? "● " : "  ") + providerName(provider) + " · " + model
+                    + " · " + (entries.size() - aliases) + " 个模型 · Key "
+                    + (apiKey == null || apiKey.isBlank() ? "未配置" : "已配置"));
+        }
+        return items;
+    }
+
+    /** 交互选择面板用：模型 → 显示文案，按目录顺序；Main 按同样的顺序取回选中的模型。 */
+    static Map<String, String> modelPaletteItems(PaiCliConfig config, String provider, LlmClient current) {
+        Map<String, String> items = new LinkedHashMap<>();
+        boolean currentProvider = current != null && provider.equals(current.getProviderName());
+        for (var entry : ModelCatalog.entries(config, provider).entrySet()) {
+            String model = entry.getKey();
+            LlmClient preview = ModelCatalog.preview(config, provider, model);
+            String extra = ModelCatalog.aliasTarget(provider, model) != null ? " · 兼容旧名"
+                    : entry.getValue() != null && "discovered".equals(entry.getValue().source()) ? " · 待配置" : "";
+            items.put(model, (currentProvider && model.equals(current.getModelName()) ? "● " : "  ") + model
+                    + " · 上下文 " + compactTokens(preview.maxContextWindow())
+                    + (preview.supportsImageInput() ? " · 文本·图片" : " · 文本") + extra);
+        }
+        return items;
+    }
+
     private static String list(PaiCliConfig config, LlmClient current, String onlyProvider) {
         if (onlyProvider != null) ModelCatalog.requireProvider(onlyProvider);
         int columns = TerminalTable.columns();
@@ -82,7 +179,7 @@ final class ModelCommands {
         if (currentVisible) out.append(AnsiStyle.subtle("● 当前选择")).append('\n');
         String hint = !currentVisible ? "" : aliasHint(current.getProviderName(), current.getModelName());
         if (!hint.isEmpty()) out.append(TerminalTable.wrap(hint.stripLeading(), columns));
-        else out.append(TerminalTable.wrap("切换：/model <模型ID>\n详情：/model info <模型ID>", columns));
+        else out.append(TerminalTable.wrap("切换：/model <模型ID> 或 /model <供应商>/<模型ID>\n详情：/model info <模型ID>", columns));
         return out.toString().stripTrailing();
     }
 
@@ -227,6 +324,9 @@ final class ModelCommands {
     static String usage() {
         return """
                 用法:
+                  /model                        供应商总览，先选供应商再看模型
+                  /model <供应商>               查看该供应商的模型列表（支持别名，如 moonshot、maas）
+                  /model <供应商>/<模型ID>      切换模型（也可直接 /model <模型ID>）
                   /model list [provider]
                   /model info [模型ID]
                   /model refresh <provider>
@@ -234,7 +334,6 @@ final class ModelCommands {
                     [--context <tokens>] [--vision true|false] [--max-output <tokens>]
                     [--thinking auto|enabled|disabled] [--effort auto|low|medium|high|max]
                     [--reasoning-history true|false] [--dsml true|false]
-                  /model <provider>/<模型ID>
                 未指定模板的新模型默认按 128k 文本处理；auto 沿用供应商/模板设置。
                 添加和刷新不会切换模型，也不会执行推理测试。
                 """.stripTrailing();

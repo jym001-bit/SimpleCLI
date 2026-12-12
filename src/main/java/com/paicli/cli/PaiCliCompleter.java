@@ -116,19 +116,17 @@ final class PaiCliCompleter implements Completer {
                 option("list", "查看模型列表与能力"),
                 option("refresh ", "手动刷新模型列表"),
                 option("add ", "添加或更新模型能力"),
-                option("deepseek-flash", "DeepSeek V4.1 Flash，默认模型，支持图片"),
-                option("glm-5.3-flash", "GLM-5.3-Flash 1M 长上下文"),
-                option("glm-5.1", "GLM-5.1 长上下文"),
-                option("glm-5v-turbo", "GLM-5V 多模态"),
-                option("deepseek", "DeepSeek，读取配置模型"),
-                option("hunyuan", "混元，读取配置模型"),
-                option("hy4-preview", "混元 Hy4 preview"),
-                option("step", "StepFun，读取配置模型"),
-                option("kimi", "Kimi/Moonshot，读取配置模型"),
-                option("opencode-go", "OpenCode Go 套餐 DeepSeek"),
-                option("freellmapi", "本地 FreeLLMAPI，读取配置模型"),
-                option("xfyun", "讯飞星辰 MaaS，读取配置模型"),
-                option("agnes", "Agnes 2.0 Flash，读取配置模型"));
+                option("deepseek", "查看 DeepSeek 的模型列表"),
+                option("glm", "查看 GLM 的模型列表"),
+                option("hunyuan", "查看混元的模型列表"),
+                option("step", "查看 StepFun 的模型列表"),
+                option("kimi", "查看 Kimi 的模型列表"),
+                option("opencode-go", "查看 OpenCode Go 的模型列表"),
+                option("freellmapi", "查看本地 FreeLLMAPI 的模型列表"),
+                option("xfyun", "查看讯飞星辰 MaaS 的模型列表"),
+                option("agnes", "查看 Agnes 的模型列表"),
+                option("deepseek/deepseek-flash", "切换到 DeepSeek V4.1 Flash，默认模型，支持图片"),
+                option("glm/glm-5.3-flash", "切换到 GLM-5.3-Flash"));
         return true;
     }
 

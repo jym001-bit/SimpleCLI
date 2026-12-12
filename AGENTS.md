@@ -63,7 +63,7 @@ src/main/java/com/paicli/
 - MCP 配置合并 `~/.paicli/mcp.json` 和项目里的 `.paicli/mcp.json`；检测到 `STEP_API_KEY` 时自动加上 `step_search`。项目级 server（包括覆盖用户级的同名 server）要 `/mcp trust` 确认后才启动，确认绑定配置内容指纹；stdio 子进程只继承 `McpChildEnvironment` 白名单里的环境变量，不要改回继承全部
 - stdio server 意外退出或连续 2 次 ping 不回（判定卡死）时，移除工具、结束整棵进程树，按 1s/2s/4s 自动重启，连续 3 次没救回来就停下等用户 `/mcp restart`；提示攒在 `McpServerManager.drainNotices()`，等下一个输入框前打印，不在后台线程直接输出。ping 只发给本地 stdio server，server 正在处理请求时跳过
 - 思考模型（DeepSeek Flash / V4 Pro、GLM-5.3、混元 Hy4、Kimi thinking）返回的思考内容 `reasoning_content` 必须在下一轮请求里带回去；各家接口差异和重试策略见 `docs/agents-reference.md`
-- 手动管理模型：`/model list [provider]`、`/model refresh <provider>`、`/model add <provider> <id> [--like <同供应商模型>]`；模型支持什么能力保存在 `providers.<provider>.models`。刷新只新增不删除，添加后不自动切换，不知道能力的模型按 128k 纯文本处理；用户主动切换后才生效，保存失败时保留原来的选择；不靠实际调用模型来探测它支持什么
+- 手动管理模型（两步交互选择）：裸 `/model` 弹出供应商选择面板，选中后再弹该供应商的模型列表，选中即切换；ESC 取消时打印总览表格兜底。命令行写法：`/model <供应商>`（含 moonshot、maas 等别名）显示该供应商的模型列表，`/model <供应商>/<模型ID>` 切换，无歧义时 `/model <模型ID>` 也可直接切换。其余：`/model list [provider]`、`/model refresh <provider>`、`/model add <provider> <id> [--like <同供应商模型>]`；模型支持什么能力保存在 `providers.<provider>.models`。刷新只新增不删除，添加后不自动切换，不知道能力的模型按 128k 纯文本处理；用户主动切换后才生效，保存失败时保留原来的选择；不靠实际调用模型来探测它支持什么
 - DeepSeek 是默认供应商（`PaiCliConfig.defaultProvider`，多个 Key 都有时优先用 DeepSeek），默认模型 DeepSeek V4.1 Flash（模型 ID `deepseek-flash`），支持图片。官方旧名 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 现在也由 V4.1 Flash 提供服务，同样支持图片；它们只写成兼容说明，不作为单独的内置模型，刷新时也不新增，用户已有的选择和手动配置保留并注明对应关系。`deepseek-v4-pro` 仍然只支持文本。以前评测记录里写的模型标识不跟着改
 - 模型、MCP、Skill 列表统一用 `TerminalTable` 显示：按实际显示宽度处理中文和颜色控制符；窗口窄时把最后一列挪到下一行，或改成一条一条竖着显示，不截断模型 ID。列表只放用来比较的字段，单个模型的详细配置用 `/model info` 看
 - 启动时用哪个模型：环境变量 → 项目 `.env` → 用户 `.env` → 上次保存的模型 → 默认值（`getStartupModel`）；会话里用 `/model` 主动选的优先。显示名只用在启动画面和状态栏，不能影响 API 请求、工具策略和评测记录里的模型 ID
@@ -181,7 +181,7 @@ src/main/java/com/paicli/
 
 ## OpenCode Go
 
-新增供应商 `opencode-go`，使用 `OPENCODE_GO_API_KEY`、可选 `OPENCODE_GO_BASE_URL` 和 `OPENCODE_GO_MODEL`。默认 DeepSeek V4.1 Flash，`/model opencode-go` 切换。复用 DeepSeek 请求与工具协议，通过客户端实例稳定的 `x-opencode-session` 和 SimpleCLI User-Agent 接入 Go。原官方模型 ID 有歧义时优先保留 deepseek 归属，Go Pro 使用供应商前缀选择。
+新增供应商 `opencode-go`，使用 `OPENCODE_GO_API_KEY`、可选 `OPENCODE_GO_BASE_URL` 和 `OPENCODE_GO_MODEL`。默认 DeepSeek V4.1 Flash，`/model opencode-go/deepseek-v4.1-flash` 切换（`/model opencode-go` 只显示模型列表）。复用 DeepSeek 请求与工具协议，通过客户端实例稳定的 `x-opencode-session` 和 SimpleCLI User-Agent 接入 Go。原官方模型 ID 有歧义时优先保留 deepseek 归属，Go Pro 使用供应商前缀选择。
 
 ## 维护约定
 

@@ -229,10 +229,62 @@ class ModelCommandsTest {
     }
 
     @Test
+    void paletteItemsPickProviderThenModel() {
+        LocalConfig config = new LocalConfig();
+        config.getProviders().put("deepseek", new PaiCliConfig.ProviderConfig("key", null, "deepseek-v4-pro"));
+        var client = LlmClientFactory.create("deepseek", config);
+        int saves = config.saves;
+        var providers = ModelCommands.providerPaletteItems(config, client);
+        assertEquals(List.copyOf(ModelCatalog.BUILTINS.keySet()), List.copyOf(providers.keySet()));
+        assertTrue(providers.get("deepseek").startsWith("● DeepSeek · deepseek-v4-pro"));
+        assertTrue(providers.get("deepseek").endsWith("Key 已配置"));
+        assertTrue(providers.get("glm").contains("Key 未配置"));
+
+        var models = ModelCommands.modelPaletteItems(config, "deepseek", client);
+        assertEquals(List.of("deepseek-flash", "deepseek-v4-pro"), List.copyOf(models.keySet()));
+        assertTrue(models.get("deepseek-v4-pro").startsWith("● deepseek-v4-pro · 上下文 "));
+        assertTrue(models.get("deepseek-v4-pro").contains(" · 文本"));
+        var glmModels = ModelCommands.modelPaletteItems(config, "glm", client);
+        assertTrue(glmModels.get("glm-5.1").startsWith("  glm-5.1"));
+        assertEquals("deepseek-v4-pro", client.getModelName(), "面板不能改写请求 ID");
+        assertEquals(saves, config.saves);
+    }
+
+    @Test
     void commandParserSeparatesManagementFromSwitching() {
         for (String command : List.of("/model list", "/model info", "/model info deepseek-flash", "/model list deepseek", "/model REFRESH deepseek", "/model add deepseek next")) {
             assertEquals(CliCommandParser.CommandType.MODEL_MANAGE, CliCommandParser.parse(command).type(), command);
         }
         assertEquals(CliCommandParser.CommandType.SWITCH_MODEL, CliCommandParser.parse("/model deepseek-flash").type());
+    }
+
+    @Test
+    void providerOverviewAndBrowsePickProviderBeforeModel() {
+        LocalConfig config = new LocalConfig();
+        config.getProviders().put("deepseek", new PaiCliConfig.ProviderConfig("key", null, "deepseek-v4-pro"));
+        var client = LlmClientFactory.create("deepseek", config);
+        int saves = config.saves;
+        String overview = ModelCommands.providers(config, client);
+        assertTrue(overview.contains("● DeepSeek"));
+        assertTrue(overview.contains("deepseek-v4-pro"));
+        assertTrue(overview.contains("glm"));
+        assertTrue(overview.contains("未配置"));
+        assertTrue(overview.contains("查看模型：/model <供应商>"));
+        assertTrue(overview.contains("切换：/model <供应商>/<模型ID>"));
+        assertEquals("deepseek-v4-pro", client.getModelName(), "总览不能改写请求 ID");
+        assertEquals(saves, config.saves);
+
+        String browse = ModelCommands.providerBrowse("DeepSeek", config, client);
+        assertTrue(browse.contains("DeepSeek · 2 个模型"));
+        assertTrue(browse.contains("● deepseek-v4-pro"));
+        assertTrue(browse.contains("/model <供应商>/<模型ID>"));
+        assertTrue(ModelCommands.providerBrowse("moonshot", config, client).contains("kimi · "));
+        assertTrue(ModelCommands.providerBrowse("maas", config, client).contains("xfyun ·"));
+
+        assertNull(ModelCommands.providerBrowse("deepseek-flash", config, client));
+        assertNull(ModelCommands.providerBrowse("deepseek/deepseek-flash", config, client));
+        assertNull(ModelCommands.providerBrowse("step-custom-model", config, client));
+        assertNull(ModelCommands.providerBrowse(null, config, client));
+        assertEquals(saves, config.saves);
     }
 }

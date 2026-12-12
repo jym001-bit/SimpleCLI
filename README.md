@@ -107,7 +107,7 @@ Plan 的自动重规划现在先经过恢复策略：模型客户端已负责 HT
 
 - `LlmClient` 接口抽象 + `AbstractOpenAiCompatibleClient` 模板基类
 - 内置 `GLMClient`、`DeepSeekClient`、`HunyuanClient`、`StepClient`、`KimiClient`、`FreeLlmApiClient`、`XfyunMaaSClient`、`AgnesClient` 八个轻量实现
-- `/model glm-5.3-flash` / `/model glm-5.1` / `/model glm-5v-turbo` 明确切 GLM 模型；`/model hy4-preview` 明确切混元 Hy4；`/model deepseek` / `/model hunyuan` / `/model step` / `/model kimi` / `/model freellmapi` / `/model xfyun` / `/model agnes` 切 provider 并读取配置里的具体模型
+- `/model` 弹出选择面板：先列出全部供应商（当前/默认模型、模型数、Key 状态），选中后再列出该供应商的模型，选中即切换；ESC 取消时会打印供应商总览表格作为参考。`/model <供应商>` 显示该供应商的模型列表，`/model <供应商>/<模型ID>` 一步切换；`/model <模型ID>`（如 `/model glm-5.3-flash`、`/model hy4-preview`）仍可直接切换
 - 配置持久化到 `~/.paicli/config.json`，API Key 可从配置、环境变量或 `.env` 读取
 - DeepSeek V4.1 Flash / V4 Pro 使用 `thinking.type=enabled`、`reasoning_effort=max`、`temperature=1`、`top_p=0.95`（DeepSeek 思考模式会忽略 temperature，传它只是为了兼容）；GLM-5.3 还启用持续思考、流式工具与 usage；混元 Hy4 使用 `reasoning_effort=high` 并请求流式 usage。三者在 thinking tool-call 续轮都会带回 assistant `reasoning_content`
 - DeepSeek 是默认 provider：未保存默认 provider 时优先使用，找不到 Key 时按 deepseek → glm → hunyuan → step → kimi → freellmapi → xfyun → agnes 顺序回退。默认模型 DeepSeek V4.1 Flash（模型 ID `deepseek-flash`），支持图片输入；旧名 `deepseek-v4-flash` / `deepseek-v4-flash-vision-exp` 的请求由官方转给新版，同样启用图片能力。`deepseek-v4-pro` 仍按文本模型处理。想把已有配置升级到新名字，可执行 `/model deepseek-flash`。启动时选模型的顺序是：环境变量 → 项目 `.env` → 用户 `.env` → 已保存模型 → 客户端默认值。会话内显式执行 `/model <模型ID>` 立即生效并保存；下次启动时如果环境里仍有配置，以环境配置为准。启动页与底部状态栏把 `deepseek-flash` 显示为 `DeepSeek V4.1 Flash`，请求仍使用原始模型 ID。
@@ -117,6 +117,8 @@ Plan 的自动重规划现在先经过恢复策略：模型客户端已负责 HT
 - OpenAI-compatible provider 共用有次数上限的重试：`408` / `429` / 可恢复的 `5xx` 和瞬时连接故障，默认总共尝试 3 次，用指数退避加随机抖动，并读取 `Retry-After`；重试也没用的 `4xx` 直接失败。SSE 还没输出内容时可以安全重发；已经流式输出到终端的半截内容不会自动重放
 
 #### 手动维护模型
+
+选择模型分两步：`/model` 弹出供应商选择面板（`●` 标记当前选择，未配置 Key 的也列出并标明），选中后弹出该供应商的模型列表（上下文、输入能力、兼容旧名标记），再选中即切换；ESC 取消时打印供应商总览表格。命令行写法 `/model <供应商>`（含 `moonshot`、`maas` 这类别名）展示同样的模型列表，切换用 `/model <供应商>/<模型ID>`；不带供应商前缀的 `/model <模型ID>` 在无歧义时照常直接切换。
 
 `/model list [provider]` 按供应商分组，用终端表格展示模型、上下文、输入能力和状态；`●` 标记当前选择，上下文简写为 `1M` / `128k`。`/model info [模型ID]` 查看精确上下文和手动配置的模板、思考模式、推理强度等字段，不带 ID 时查看当前模型。`/model refresh <provider>` 使用该供应商当前 API 地址和凭证请求模型列表，只追加新 ID，保留已有配置和当前选择；不会发送对话或执行推理测试。供应商没有模型列表接口时，可以手动添加：
 
@@ -130,7 +132,7 @@ Plan 的自动重规划现在先经过恢复策略：模型客户端已负责 HT
 
 `--like` 仅接受同供应商已登记的模型，沿用其协议处理与能力配置，例如思考内容回传、DSML 工具调用和图片格式。还可以覆盖 `--context <tokens>`、`--vision true|false`、`--max-output <tokens>`、`--thinking auto|enabled|disabled`、`--effort auto|low|medium|high|max`、`--reasoning-history true|false`；`--dsml true|false` 仅用于 DeepSeek 的兼容处理。`auto` 表示沿用供应商/模板设置，不是自动探测。只有协议兼容的新模型适合复用模板；新的 API 协议仍需更新客户端代码。
 
-配置保存在 `~/.paicli/config.json` 的 `providers.<provider>.models`，重复 `add` 只更新显式指定的能力项；使用 `--like` 会重新以该模板为基础。添加、更新和刷新均不切换当前会话，即使正在使用同名模型，也需再次 `/model` 才应用修改。切换成功后同步更新上下文预算并保留对话；配置写入磁盘失败则保留原选择。模型 ID 有歧义或不含厂商前缀时，可以使用 `/model <provider>/<模型ID>`；`/model deepseek-flash` 和 `/model deepseek` 这类写法照常可用。
+配置保存在 `~/.paicli/config.json` 的 `providers.<provider>.models`，重复 `add` 只更新显式指定的能力项；使用 `--like` 会重新以该模板为基础。添加、更新和刷新均不切换当前会话，即使正在使用同名模型，也需再次 `/model` 才应用修改。切换成功后同步更新上下文预算并保留对话；配置写入磁盘失败则保留原选择。模型 ID 有歧义或不含厂商前缀时，使用 `/model <provider>/<模型ID>`；`/model deepseek-flash` 这类模型 ID 写法照常可用，`/model deepseek` 这类只写供应商名的命令则改为展示该供应商的模型列表。
 
 新发现或未指定模板的新模型默认按 **128k、仅文本** 保守处理，列表标注发现条目的能力待配置；这不代表供应商实际能力已核实。刷新失败不删除旧条目，也不会猜测哪个模型是“最新版”。
 
@@ -483,7 +485,7 @@ Plan/FILE_ONLY 配置；题面、两份 CSV、runtime 和逐题评测约定由�
 
 ### 第八期
 
-- 🔄 GLM-5.3-Flash、GLM-5.1、GLM-5V-Turbo、DeepSeek V4.1 Flash / V4 Pro、混元 Hy4 preview、阶跃星辰 StepFun、Kimi K2.6、FreeLLMAPI、讯飞星辰 MaaS 与 Agnes 2.0 Flash 多模型；支持 `/model glm-5.3-flash`、`/model deepseek-flash`、`/model hy4-preview` 明确切模型，也支持 `/model deepseek|hunyuan|step|kimi|freellmapi|xfyun|agnes` 读取 provider 配置模型
+- 🔄 GLM-5.3-Flash、GLM-5.1、GLM-5V-Turbo、DeepSeek V4.1 Flash / V4 Pro、混元 Hy4 preview、阶跃星辰 StepFun、Kimi K2.6、FreeLLMAPI、讯飞星辰 MaaS 与 Agnes 2.0 Flash 多模型；`/model` 弹出面板先选供应商再选模型，`/model <供应商>/<模型ID>` 一步切换，`/model <模型ID>` 也可直接切换
 - 🧱 `LlmClient` 接口 + 模板方法基类，新增 provider 只需 ~20 行
 - 💾 默认模型持久化到 `~/.paicli/config.json`
 
@@ -550,9 +552,9 @@ export AGNES_BASE_URL=https://apihub.agnes-ai.com/v1
 /config provider hunyuan --base-url https://tokenhub.tencentmaas.com/v1 --api-key <key> --model hy4-preview --default
 /model hy4-preview
 /config provider freellmapi --base-url http://localhost:5173/v1 --api-key <key> --model auto
-/model freellmapi
+/model freellmapi/auto
 /config provider agnes --api-key <key> --model agnes-2.0-flash --default
-/model agnes
+/model agnes/agnes-2.0-flash
 ```
 
 长期记忆默认保存在用户目录下的 `~/.paicli/memory/long_term_memory.json`。ReAct / Plan / Team 各自的记忆实例和多个 PaiCLI 进程可以同时读写这个文件：每次写入都在进程内锁 + `long_term_memory.json.lock` 文件锁下先重读磁盘上的最新内容再修改，写入时先写临时文件、再原子改名保存；读取前会检测文件变化并刷新。文件解析失败时会另存为 `long_term_memory.json.corrupt-<时间戳>`，并保留内存中已有记忆，不会被空列表覆盖。
@@ -999,6 +1001,6 @@ src/main/java/com/paicli
 
 ### OpenCode Go 套餐 DeepSeek
 
-在本地 `.env` 配置 `OPENCODE_GO_API_KEY`，可选 `OPENCODE_GO_BASE_URL` 和 `OPENCODE_GO_MODEL`。默认地址为 `https://opencode.ai/inference/go/openai/v1`，默认模型为 `deepseek-v4.1-flash`。运行 `/model opencode-go` 切换，`/model deepseek` 切回官方入口。也支持 `/model opencode-go/deepseek-v4-pro` 和 `/model list opencode-go`。目前此供应商适配 DeepSeek 模型。
+在本地 `.env` 配置 `OPENCODE_GO_API_KEY`，可选 `OPENCODE_GO_BASE_URL` 和 `OPENCODE_GO_MODEL`。默认地址为 `https://opencode.ai/inference/go/openai/v1`，默认模型为 `deepseek-v4.1-flash`。运行 `/model opencode-go` 查看套餐模型列表，`/model opencode-go/deepseek-v4.1-flash` 切换，`/model deepseek/deepseek-flash` 切回官方入口。也支持 `/model opencode-go/deepseek-v4-pro` 和 `/model list opencode-go`。目前此供应商适配 DeepSeek 模型。
 
 客户端复用 DeepSeek 思考历史和 DSML 工具处理，发送 `User-Agent` 与客户端实例内稳定的 `x-opencode-session`。重建客户端会产生新 ID。额度由 OpenCode 工作区共享，订阅 Key 从 Go 工作区创建。

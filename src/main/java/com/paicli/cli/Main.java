@@ -102,6 +102,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
@@ -668,26 +669,33 @@ public class Main {
                     case SWITCH_MODEL -> {
                         String selection = command.payload();
                         if (selection == null || selection.isEmpty()) {
-                            ui.println("🤖 当前模型: " + ModelCatalog.displayName(llmClient.getProviderName(), llmClient.getModelName()) + " (" + llmClient.getProviderName() + ")");
-                            ui.println("   管理模型: /model list / /model info / /model refresh <provider> / /model add");
-                            ui.println("   明确模型：");
-                            ui.println("   /model deepseek-flash - 切换到 DeepSeek V4.1 Flash（默认，支持图片）");
-                            ui.println("   /model glm-5.3-flash - 切换到 GLM-5.3-Flash");
-                            ui.println("   /model glm-5.1       - 切换到 GLM-5.1");
-                            ui.println("   /model glm-5v-turbo  - 切换到 GLM-5V-Turbo 多模态");
-                            ui.println("   其它 provider 使用你配置里的具体模型：");
-                            ui.println("   /model deepseek      - 切换到 DeepSeek（读取配置模型）");
-                            ui.println("   /model hunyuan       - 切换到混元（读取配置模型）");
-                            ui.println("   /model hy4-preview   - 切换到混元 Hy4 preview");
-                            ui.println("   /model step          - 切换到 StepFun（读取配置模型）");
-                            ui.println("   /model kimi          - 切换到 Kimi（读取配置模型）");
-                            ui.println("   /model opencode-go   - 切换到 OpenCode Go 套餐 DeepSeek");
-                            ui.println("   /model freellmapi    - 切换到本地 FreeLLMAPI（读取配置模型）");
-                            ui.println("   /model xfyun         - 切换到讯飞星辰 MaaS（读取配置模型）");
-                            ui.println("   /model agnes         - 切换到 Agnes 2.0 Flash（读取配置模型）\n");
-                        } else {
+                            ui.println("🤖 当前模型: " + ModelCatalog.displayName(llmClient.getProviderName(), llmClient.getModelName())
+                                    + " (" + llmClient.getProviderName() + ")");
+                            ui.println();
+                            Map<String, String> providerItems = ModelCommands.providerPaletteItems(config, llmClient);
+                            int providerIdx = renderer.openPalette("选择供应商 / provider", new ArrayList<>(providerItems.values()));
+                            if (providerIdx < 0) {
+                                // 取消选择时仍给出总览，方便用命令行的方式查看
+                                ui.println(ModelCommands.providers(config, llmClient));
+                                ui.println();
+                                continue;
+                            }
+                            String provider = new ArrayList<>(providerItems.keySet()).get(providerIdx);
+                            String apiKey = config.getApiKey(provider);
+                            if (apiKey == null || apiKey.isBlank()) {
+                                ui.println("❌ 未配置 " + provider + " 的 API Key，先用 /config provider " + provider
+                                        + " --api-key <key> 配置\n");
+                                continue;
+                            }
+                            Map<String, String> modelItems = ModelCommands.modelPaletteItems(config, provider, llmClient);
+                            int modelIdx = renderer.openPalette("选择模型 / " + provider, new ArrayList<>(modelItems.values()));
+                            if (modelIdx < 0) {
+                                ui.println("(已取消)\n");
+                                continue;
+                            }
+                            String model = new ArrayList<>(modelItems.keySet()).get(modelIdx);
                             try {
-                                ModelSelection target = resolveModelSelection(selection, config);
+                                ModelSelection target = new ModelSelection(provider, model, true);
                                 LlmClient newClient = RootTaskLlmClient.wrap(ModelCommands.switchModel(config, target));
                                 llmClient = newClient;
                                 llmClientRef.set(newClient);
@@ -697,6 +705,25 @@ public class Main {
                                 renderer.updateStatus(statusInfo(reactAgent, mcpServerManager, skillRegistry, "idle"));
                             } catch (IOException | IllegalArgumentException e) {
                                 ui.println("❌ 切换失败: " + e.getMessage());
+                            }
+                        } else {
+                            String browse = ModelCommands.providerBrowse(selection, config, llmClient);
+                            if (browse != null) {
+                                ui.println(browse);
+                                ui.println();
+                            } else {
+                                try {
+                                    ModelSelection target = resolveModelSelection(selection, config);
+                                    LlmClient newClient = RootTaskLlmClient.wrap(ModelCommands.switchModel(config, target));
+                                    llmClient = newClient;
+                                    llmClientRef.set(newClient);
+                                    reactAgent.setLlmClient(llmClient);
+                                    ui.println(ModelCommands.switchSummary(llmClient));
+                                    ui.println();
+                                    renderer.updateStatus(statusInfo(reactAgent, mcpServerManager, skillRegistry, "idle"));
+                                } catch (IOException | IllegalArgumentException e) {
+                                    ui.println("❌ 切换失败: " + e.getMessage());
+                                }
                             }
                         }
                         continue;
@@ -1896,24 +1923,22 @@ public class Main {
 
     static List<SlashCommandHint> slashCommandHints() {
         return List.of(
-                new SlashCommandHint("/model", "/model", "查看当前模型"),
+                new SlashCommandHint("/model", "/model", "弹出面板：先选供应商，再选模型"),
                 new SlashCommandHint("/model list", "/model list", "查看模型列表与能力"),
                 new SlashCommandHint("/model info ", "/model info [模型ID]", "查看模型详细配置"),
                 new SlashCommandHint("/model refresh ", "/model refresh <provider>", "手动刷新模型列表"),
                 new SlashCommandHint("/model add ", "/model add <provider> <模型ID>", "添加或更新模型能力"),
-                new SlashCommandHint("/model deepseek-flash", "/model deepseek-flash", "切换到 DeepSeek V4.1 Flash（默认，支持图片）"),
-                new SlashCommandHint("/model glm-5.3-flash", "/model glm-5.3-flash", "切换到 GLM-5.3-Flash"),
-                new SlashCommandHint("/model glm-5.1", "/model glm-5.1", "切换到 GLM-5.1"),
-                new SlashCommandHint("/model glm-5v-turbo", "/model glm-5v-turbo", "切换到 GLM-5V-Turbo 多模态"),
-                new SlashCommandHint("/model deepseek", "/model deepseek", "切换到 DeepSeek（读取配置模型）"),
-                new SlashCommandHint("/model hunyuan", "/model hunyuan", "切换到混元（读取配置模型）"),
-                new SlashCommandHint("/model hy4-preview", "/model hy4-preview", "切换到混元 Hy4 preview"),
-                new SlashCommandHint("/model step", "/model step", "切换到 StepFun（读取配置模型）"),
-                new SlashCommandHint("/model kimi", "/model kimi", "切换到 Kimi（读取配置模型）"),
-                new SlashCommandHint("/model opencode-go", "/model opencode-go", "切换 OpenCode Go 套餐"),
-                new SlashCommandHint("/model freellmapi", "/model freellmapi", "切换到本地 FreeLLMAPI（读取配置模型）"),
-                new SlashCommandHint("/model xfyun", "/model xfyun", "切换到讯飞星辰 MaaS（读取配置模型）"),
-                new SlashCommandHint("/model agnes", "/model agnes", "切换到 Agnes 2.0 Flash（读取配置模型）"),
+                new SlashCommandHint("/model deepseek", "/model deepseek", "查看 DeepSeek 的模型列表"),
+                new SlashCommandHint("/model glm", "/model glm", "查看 GLM 的模型列表"),
+                new SlashCommandHint("/model hunyuan", "/model hunyuan", "查看混元的模型列表"),
+                new SlashCommandHint("/model step", "/model step", "查看 StepFun 的模型列表"),
+                new SlashCommandHint("/model kimi", "/model kimi", "查看 Kimi 的模型列表"),
+                new SlashCommandHint("/model opencode-go", "/model opencode-go", "查看 OpenCode Go 的模型列表"),
+                new SlashCommandHint("/model freellmapi", "/model freellmapi", "查看本地 FreeLLMAPI 的模型列表"),
+                new SlashCommandHint("/model xfyun", "/model xfyun", "查看讯飞星辰 MaaS 的模型列表"),
+                new SlashCommandHint("/model agnes", "/model agnes", "查看 Agnes 的模型列表"),
+                new SlashCommandHint("/model deepseek/deepseek-flash", "/model deepseek/deepseek-flash", "切换到 DeepSeek V4.1 Flash（默认，支持图片）"),
+                new SlashCommandHint("/model glm/glm-5.3-flash", "/model glm/glm-5.3-flash", "切换到 GLM-5.3-Flash"),
                 new SlashCommandHint("/config provider freellmapi ", "/config provider freellmapi <选项>", "配置本地 FreeLLMAPI provider"),
                 new SlashCommandHint("/config provider hunyuan ", "/config provider hunyuan <选项>", "配置混元 provider"),
                 new SlashCommandHint("/config provider xfyun ", "/config provider xfyun <选项>", "配置讯飞星辰 MaaS provider"),
@@ -2179,7 +2204,7 @@ public class Main {
             return;
         }
         String hint = switch (selected) {
-            case 0, 1 -> "💡 GLM: /model glm-5.3-flash / /model glm-5.1 / /model glm-5v-turbo；其它: /model deepseek|hunyuan|step|kimi|freellmapi|xfyun|agnes 读取配置模型";
+            case 0, 1 -> "💡 先看供应商: /model；查看模型: /model <供应商>；切换: /model <供应商>/<模型ID>（如 /model glm/glm-5.3-flash）";
             case 2 -> "💡 切换 HITL: /hitl on / /hitl off";
             case 3 -> "💡 管理 Skill: /skill list / /skill on <name> / /skill off <name>";
             case 4 -> "💡 切换渲染器（重启后生效）: PAICLI_RENDERER=inline|lanterna|plain";
