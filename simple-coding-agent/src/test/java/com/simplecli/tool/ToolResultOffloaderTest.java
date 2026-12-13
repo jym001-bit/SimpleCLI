@@ -105,20 +105,33 @@ class ToolResultOffloaderTest {
     }
 
     @Test
-    void largeCommandOutputIsRecoverableInsteadOfTruncated() throws Exception {
-        ToolRegistry registry = new ToolRegistry();
+    void largeCommandOutputRemainsRawUntilThePolicyBuildsTheContextView() throws Exception {
+        var evidence = new java.util.ArrayList<ToolExecutionResult>();
+        ToolRegistry registry = new ToolRegistry() {
+            @Override public void onPolicyToolResults(List<ToolExecutionResult> results) {
+                assertFalse(Files.exists(projectRoot.resolve(ToolResultOffloader.OUTPUT_DIR)),
+                        "context offloading must not run before evidence is recorded");
+                evidence.addAll(results);
+            }
+        };
         registry.setProjectPath(projectRoot.toString());
         registry.setToolResultOffloader(new ToolResultOffloader(projectRoot, true, 32_000));
 
         boolean windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
         String command = windows ? "1..20000" : "seq 1 20000";
-        String result = registry.executeTool("execute_command", "{\"command\":\"" + command + "\"}");
+        var call = new ToolInvocation("c1", "execute_command", "{\"command\":\"" + command + "\"}");
+        TurnToolPolicy policy = TurnToolPolicy.fromUserInput("打印数字 1 到 20000");
+        ToolExecutionResult view = policy.execute(registry, List.of(call), policy.expose(registry.getToolDefinitions())).get(0);
 
-        assertTrue(result.contains("[工具输出过大"), result.substring(0, Math.min(300, result.length())));
-        assertFalse(result.contains("输出已截断"));
-        String saved = Files.readString(projectRoot.resolve(filePath(result)));
-        assertTrue(saved.startsWith("1\n2\n"));
-        assertTrue(saved.contains("\n20000\n"), "完整命令输出应写入会话文件");
+        assertEquals(1, evidence.size());
+        String raw = evidence.get(0).result();
+        String header = "命令执行完成 (exit code: 0)\n";
+        assertTrue(raw.startsWith(header + "1\n2\n"));
+        assertTrue(raw.endsWith("\n20000\n"));
+        assertTrue(view.successful());
+        assertTrue(view.result().startsWith(header + "[工具输出过大"));
+        String saved = Files.readString(projectRoot.resolve(filePath(view.result())));
+        assertEquals(raw.substring(header.length()), saved, "卸载只改变给模型看的文本，保存的命令输出不丢行");
     }
 
     private static String filePath(String summary) {

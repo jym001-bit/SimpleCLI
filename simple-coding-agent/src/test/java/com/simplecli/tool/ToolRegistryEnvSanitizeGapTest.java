@@ -28,7 +28,7 @@ class ToolRegistryEnvSanitizeGapTest {
     @DisplayName("E1/gap：SERPAPI_KEY 期望被净化")
     void serpApiKeyShouldBeRemoved() {
         Map<String, String> env = environment("SERPAPI_KEY", "PATH");
-        ToolRegistry.removeSensitiveCommandEnvironment(env);
+        CommandTool.removeSensitiveCommandEnvironment(env);
         assertFalse(env.containsKey("SERPAPI_KEY"), "SERPAPI_KEY 仍在环境里");
     }
 
@@ -36,7 +36,7 @@ class ToolRegistryEnvSanitizeGapTest {
     @DisplayName("E1/gap：NOTION_TOKEN 期望被净化")
     void notionTokenShouldBeRemoved() {
         Map<String, String> env = environment("NOTION_TOKEN", "PATH");
-        ToolRegistry.removeSensitiveCommandEnvironment(env);
+        CommandTool.removeSensitiveCommandEnvironment(env);
         assertFalse(env.containsKey("NOTION_TOKEN"), "NOTION_TOKEN 仍在环境里");
     }
 
@@ -44,7 +44,7 @@ class ToolRegistryEnvSanitizeGapTest {
     @DisplayName("E1/gap：AWS_SESSION_TOKEN 期望被净化")
     void awsSessionTokenShouldBeRemoved() {
         Map<String, String> env = environment("AWS_SESSION_TOKEN", "PATH");
-        ToolRegistry.removeSensitiveCommandEnvironment(env);
+        CommandTool.removeSensitiveCommandEnvironment(env);
         assertFalse(env.containsKey("AWS_SESSION_TOKEN"), "AWS_SESSION_TOKEN 仍在环境里");
     }
 }
