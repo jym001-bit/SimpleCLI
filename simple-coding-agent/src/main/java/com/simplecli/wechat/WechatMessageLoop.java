@@ -22,11 +22,11 @@ public class WechatMessageLoop {
     private final WechatAccountStore store;
     private final Renderer localRenderer;
     private WechatAccount account;
-    private WechatAgentSession session;
+    private volatile WechatAgentSession session;
     private final Queue<WechatMessage> queue = new ArrayDeque<>();
     private final Set<String> seenMessageIds = new HashSet<>();
     private boolean paused;
-    private boolean stopped;
+    private volatile boolean stopped;
     private volatile String activeContextToken = "";
     private long lastTypingNanos;
 
@@ -154,7 +154,8 @@ public class WechatMessageLoop {
     }
 
     private void drainQueue() throws IOException {
-        if (paused || session == null || session.isRunning()) {
+        // 任务已完成但回复还未发送时，也不能切换 activeContextToken。
+        if (paused || session == null || session.hasPendingRun()) {
             return;
         }
         WechatMessage message = queue.poll();

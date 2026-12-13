@@ -272,6 +272,9 @@ public class Agent {
                     loop.budget, log, "react", loop);
         } catch (IOException failure) {
             return loop.modelIoFailure(failure);
+        } catch (RootTaskScope.RootRequestBudgetExceededException budgetStop) {
+            if (!retainStreamedContent) throw budgetStop; // 旧字符串接口仍按原约定抛出。
+            return loop.rootBudgetExhausted();
         } catch (RuntimeException failure) {
             return loop.executionError(failure);
         }
@@ -404,6 +407,20 @@ public class Agent {
             return incompleteOutcome(isRunCancelled() ? ExecutionOutcome.Reason.CANCELLED
                             : ExecutionOutcome.Reason.MODEL_ERROR,
                     isRunCancelled() ? "⏹️ 已取消当前任务。" : "❌ 调用 LLM 失败: " + failure.getMessage(),
+                    partialToolResults, streamRenderer);
+        }
+
+        private ExecutionOutcome rootBudgetExhausted() {
+            if (isRunCancelled()) {
+                return cancelledDuringModelTurn();
+            }
+            RootTaskScope root = RootTaskScope.current();
+            boolean tokenBudget = root != null && root.admissionBlocked() && !root.requestLimitReached();
+            streamRenderer.finish();
+            pushStatus(budget, startNanos, "idle");
+            return incompleteOutcome(tokenBudget ? ExecutionOutcome.Reason.TOKEN_BUDGET_EXCEEDED
+                            : ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED,
+                    tokenBudget ? "⚠️ 根任务 Token 预算已耗尽。" : "⚠️ 根任务模型请求预算已耗尽。",
                     partialToolResults, streamRenderer);
         }
 
