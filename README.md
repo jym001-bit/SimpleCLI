@@ -214,6 +214,7 @@ DeepSeek 的当前内置列表按[官方文档](https://api-docs.deepseek.com/zh
 - 项目级 Skill 信任：未信任时不生成注入消息，SKILL.md 正文只放在 untrusted 工具结果里作为参考数据；`/skill show` 确认后 `/skill trust <name>` 信任，信任绑定 SKILL.md 路径和 SKILL.md 正文 SHA-256，正文改动后需重新信任；内置和用户级 Skill 不需要
 - `save_skill_reference(name, file, content, overwrite)`：把新验证的站点经验写回用户级补充目录，只能写 `references/` 下的 `.md`，拒绝 `..`、隐藏段和符号链接，单次 ≤ 8000 字符、单文件 ≤ 64KB；默认追加，`overwrite=true` 只替换用户级补充文件，内置缓存不动。不经过也不放宽 PathGuard；与 `write_file` 同档：auto 直接执行，`/hitl on` 需确认，写入审计、按顺序串行
 - 内置 web-access skill：决策手册（浏览哲学四步法 + 工具选择表 + 浏览器优先级 + Jina 备用方案说明）+ 6 个站点经验文件（mp.weixin / zhuanlan.zhihu / x.com / xiaohongshu / github / juejin）+ cdp-cheatsheet
+- 另外内置 `frontend-design`（前端界面设计指引，随包保留原许可证）和 `better-harness`（工作流程检查）。
 - frontmatter 走手写 YAML 子集解析，不引 SnakeYAML；解析失败 stderr 警告但不阻塞启动
 - CLI 命令：`/skill list` / `/skill show <name>` / `/skill on <name>` / `/skill off <name>` / `/skill trust <name>` / `/skill reload`
 - 状态持久化：`~/.paicli/skills.json` 的 `disabled` 列表（默认全启用）和 `trustedProjectSkills` 信任记录
@@ -886,7 +887,7 @@ I
 - `/resume` - 列出当前项目可以恢复的历史会话（最近 10 个，按最后使用时间排序）；`/resume <序号>` 恢复其中一个，接着那次对话继续提问。恢复的是普通对话（ReAct）的内容，会替换当前对话；最后一轮没跑完的部分不恢复，system prompt 按当前项目重新生成。只支持默认的 inline 命令行界面，只能恢复支持该命令的版本之后开始的会话
 - `/better-harness [quick|normal] [--inline]` - 审查当前项目的 AI 编码工作流；默认在 `.paicli/better-harness/` 生成 Markdown、HTML 和 findings JSON
 - `/index [路径]` - 索引代码库（默认当前目录）；增量进行，只重新处理内容变了的文件，删掉的文件自动清出索引。只记录独立的索引目标，不改动工作区：文件写入、命令、记忆与回滚仍限定原项目；路径不存在视为失败，保留先前选择
-- `/search <查询>` - 语义检索代码（RAG 辅助路径），读 `/index` 记录的索引目标
+- `/search <查询>` - 语义检索代码（RAG 辅助路径），读 `/index` 记录的索引目标。向量服务的 `EMBEDDING_*` 设置可写在项目 `.env` 或 `~/.env`，已有环境变量和 Java 启动参数优先。
 - `/graph <类名>` - 查看代码关系图谱，读 `/index` 记录的索引目标
 - `/clear` - 清空当前 ReAct 对话历史（含已注入的 Skill 正文）、Session Memory 预计算状态和上一轮检索记忆注入；长期记忆保留
 - `/exit` / `/quit` - 退出程序

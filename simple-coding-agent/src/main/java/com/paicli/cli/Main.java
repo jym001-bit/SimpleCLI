@@ -10,6 +10,7 @@ public class Main {
     public static void main(String[] args) {
         CliStartup.configureAwtForCli();
         CliStartup.configureLogging();
+        CliStartup.configureEmbedding();
         if (WechatCommandMain.isWechatCommand(args)) {
             exitOnError(WechatCommandMain.run(args));
             return;

@@ -72,7 +72,7 @@ Team 取消汇总保留已完成步骤及已返回的部分内容，根观察状
 
 ### Embedding 配置
 
-优先级：环境变量 > 系统属性 > 默认值。配置项：`EMBEDDING_PROVIDER`(ollama)、`EMBEDDING_MODEL`(nomic-embed-text:latest)、`EMBEDDING_BASE_URL`(http://localhost:11434)、`EMBEDDING_BATCH_SIZE`(32)；索引线程数 `PAICLI_INDEX_THREADS` / `-Dpaicli.index.threads`(4)
+优先级：环境变量 > 系统属性 > 项目 `.env` > 用户目录 `.env` > 默认值。命令行启动时会从 `.env` 补上没有显式设置的值。配置项：`EMBEDDING_PROVIDER`（默认 `ollama`）、`EMBEDDING_MODEL`（`nomic-embed-text:latest`）、`EMBEDDING_BASE_URL`（随服务商变化，Ollama 默认 `http://localhost:11434`）、`EMBEDDING_API_KEY`、`EMBEDDING_BATCH_SIZE`（32）；索引线程数 `PAICLI_INDEX_THREADS` / `-Dpaicli.index.threads`（4）。
 
 ### 日志配置
 

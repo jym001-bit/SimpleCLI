@@ -6,6 +6,7 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 
 /** 进程启动配置：终端环境、日志目录及配置值查找。 */
@@ -16,6 +17,8 @@ final class CliStartup {
     private static final String LOG_MAX_HISTORY_PROPERTY = "paicli.log.maxHistory";
     private static final String LOG_MAX_FILE_SIZE_PROPERTY = "paicli.log.maxFileSize";
     private static final String LOG_TOTAL_SIZE_CAP_PROPERTY = "paicli.log.totalSizeCap";
+    private static final List<String> EMBEDDING_KEYS = List.of("EMBEDDING_PROVIDER", "EMBEDDING_MODEL",
+            "EMBEDDING_BASE_URL", "EMBEDDING_API_KEY", "EMBEDDING_BATCH_SIZE");
 
     private CliStartup() {
     }
@@ -44,6 +47,30 @@ final class CliStartup {
         } catch (IOException e) {
             System.err.println("⚠️ 创建日志目录失败: " + e.getMessage());
         }
+    }
+
+    static void configureEmbedding() {
+        configureEmbedding(Path.of(ENV_FILE), Path.of(System.getProperty("user.home"), ENV_FILE));
+    }
+
+    // EmbeddingClient 读取环境变量和系统属性；启动时只补上 .env 提供的缺省值。
+    static void configureEmbedding(Path projectEnv, Path homeEnv) {
+        for (String key : EMBEDDING_KEYS) {
+            if (isConfigured(System.getenv(key)) || isConfigured(System.getProperty(key))) {
+                continue;
+            }
+            String value = Files.isRegularFile(projectEnv) ? readValueFromFile(projectEnv.toFile(), key) : null;
+            if (!isConfigured(value) && Files.isRegularFile(homeEnv)) {
+                value = readValueFromFile(homeEnv.toFile(), key);
+            }
+            if (isConfigured(value)) {
+                System.setProperty(key, value);
+            }
+        }
+    }
+
+    private static boolean isConfigured(String value) {
+        return value != null && !value.isBlank();
     }
 
     private static void configureLogProperty(String propertyName, String envKey, String defaultValue) {

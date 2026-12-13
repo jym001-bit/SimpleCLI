@@ -13,12 +13,12 @@ import java.util.List;
  * 解压策略：通过 .version 文件标记当前 jar 内置版本。版本一致跳过；不一致或缺失则覆盖整个目录。
  *
  * 内置 skill 文件清单为硬编码（避免 jar 内 resource walk 的跨平台问题），
- * 当前覆盖：web-access 与 better-harness。
+ * 当前覆盖：web-access、better-harness 和 frontend-design。
  */
 public final class SkillBuiltinExtractor {
 
     /** 当任一内置 Skill 内容有破坏性更新时上调，触发缓存重建。 */
-    public static final String CURRENT_VERSION = "1.1.3";
+    public static final String CURRENT_VERSION = "1.1.4";
 
     private static final List<BuiltinSkillSpec> BUILTIN_SKILLS = List.of(
             new BuiltinSkillSpec("web-access", List.of(
@@ -31,7 +31,8 @@ public final class SkillBuiltinExtractor {
                     "references/site-patterns/xiaohongshu.com.md",
                     "references/site-patterns/zhuanlan.zhihu.com.md"
             )),
-            new BuiltinSkillSpec("better-harness", List.of("SKILL.md"))
+            new BuiltinSkillSpec("better-harness", List.of("SKILL.md")),
+            new BuiltinSkillSpec("frontend-design", List.of("SKILL.md", "LICENSE.txt"))
     );
 
     private final Path cacheRoot;
