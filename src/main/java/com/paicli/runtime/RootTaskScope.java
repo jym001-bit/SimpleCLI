@@ -60,6 +60,11 @@ public final class RootTaskScope implements AutoCloseable {
 
     public CancellationToken token() { return token; }
 
+    /**
+     * 运行任务。任务函数返回时【不】发出停止信号：结果与清理状态的提交发生在
+     * run() 之后，由执行线程收尾完成后调用 {@link #confirmStopped()} 确认，
+     * 等待方（取消、关闭）据此才能确定正文已落库。
+     */
     public <T> T run(Callable<T> action) throws Exception {
         Objects.requireNonNull(action, "action");
         if (!started.compareAndSet(false, true)) throw new IllegalStateException("Root task already started");
@@ -69,9 +74,13 @@ public final class RootTaskScope implements AutoCloseable {
             return action.call();
         } finally {
             executionThread = null;
-            stopped.countDown();
             close();
         }
+    }
+
+    /** 执行线程在结果与清理状态提交完成后调用；awaitStopped / isStopped 等的是这个确认。 */
+    public void confirmStopped() {
+        stopped.countDown();
     }
 
     public void requestCancel() {

@@ -121,6 +121,8 @@ public class RuntimeApiServer implements AutoCloseable {
                 .put("status", status.value()).put("reason", outcome.reason().name());
         if (!outcome.completed()) terminal.put("error", outcome.content());
         store.appendEvent(threadId, "turn." + status.value(), terminal.toString());
+        // 终态事件发布完成后才确认停止：等待方据此知道结果事件已全部落库
+        scope.confirmStopped();
     }
 
     private void handleEvents(HttpExchange exchange, String threadId) throws IOException {

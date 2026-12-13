@@ -339,7 +339,7 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 - `DurableTaskManager` 使用 SQLite 持久化后台任务队列，默认位置 `~/.paicli/tasks/tasks.db`
 - 任务生命周期：`enqueued -> running -> completed / failed / canceled`
 - 领取带归属与租约：启动恢复只把租约已过期的运行行放回队列，别的实例正在执行的任务不会被重复领取重跑；旧版本遗留的、没有租约信息的运行行保持原状，等人工确认后再处理。多个实例共用一个队列时，取消要在任务所属的实例上发起
-- Headless ReAct 经 `Agent.runWithOutcome`、`TaskRunner` 传递现有 `ExecutionOutcome`：只有正常完成记 `completed`，预算停止/异常记 `failed`，取消记 `canceled`；部分结果保留，SQLite 保存 `reason` 和独立的执行线程清理状态，`/task log` 可查看。取消请求最长等待 2 秒确认执行线程退出；等待超时会显示“退出未确认”，迟到的结果不能覆盖取消终态。API 终止事件仍携带 `reason`。见[阶段十三记录](docs/harness-stage13-2026-10-28.md)和[阶段十四记录](docs/harness-stage14-2026-10-29.md)。
+- Headless ReAct 经 `Agent.runWithOutcome`、`TaskRunner` 传递现有 `ExecutionOutcome`：只有正常完成记 `completed`，预算停止/异常记 `failed`，取消记 `canceled`；部分结果保留，SQLite 保存 `reason` 和独立的执行线程清理状态，`/task log` 可查看。取消请求最长等待 2 秒确认执行线程完成结果与清理状态提交（不是任务函数返回）才返回，等待超时会显示“退出未确认”，迟到的结果不能覆盖取消终态。API 终止事件仍携带 `reason`。见[阶段十三记录](docs/harness-stage13-2026-10-28.md)和[阶段十四记录](docs/harness-stage14-2026-10-29.md)。
 - `/task`、`/task add <任务内容>`、`/task cancel <task_id>`、`/task log <task_id>` 这几个命令，在 CLI 里就能完整管理后台任务
 - Worker Pool 默认 2 个后台 worker，可通过 `PAICLI_TASK_WORKERS` 调整
 - `java -jar target/paicli-1.0-SNAPSHOT.jar serve --http --port 8080` 启动 localhost Runtime API

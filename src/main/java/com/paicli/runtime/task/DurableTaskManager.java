@@ -181,9 +181,12 @@ public class DurableTaskManager implements Closeable {
             boolean stopped = false;
             try { stopped = scope.awaitStopped(CANCEL_CLEANUP_WAIT); }
             catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-            synchronized (this) {
-                updateCleanupState(id, claim.execution(),
-                        stopped ? TaskCleanupState.STOPPED : TaskCleanupState.INCOMPLETE);
+            // 确认成功时 Worker 已在发信号前提交结果与 stopped 清理状态，无需补写；
+            // 等待超时保留未确认状态，迟到结果不得覆盖取消终态
+            if (!stopped) {
+                synchronized (this) {
+                    updateCleanupState(id, claim.execution(), TaskCleanupState.INCOMPLETE);
+                }
             }
         }
         return true;
@@ -242,6 +245,8 @@ public class DurableTaskManager implements Closeable {
                 } finally {
                     runningTasks.remove(taskId, run);
                     synchronized (this) { updateCleanupState(taskId, run.execution(), TaskCleanupState.STOPPED); }
+                    // 结果与清理状态提交完成后才发出停止信号：等待方（cancel/close）据此确认正文已落库
+                    scope.confirmStopped();
                     Thread.interrupted(); // This worker may now process an independent queued task.
                 }
             } catch (InterruptedException e) {
