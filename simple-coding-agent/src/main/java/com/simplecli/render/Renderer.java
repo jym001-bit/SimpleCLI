@@ -1,5 +1,6 @@
 package com.simplecli.render;
 
+import com.simplecli.tui.StatusInfo;
 import com.simplecli.hitl.ApprovalRequest;
 import com.simplecli.hitl.ApprovalResult;
 import com.simplecli.llm.LlmClient;

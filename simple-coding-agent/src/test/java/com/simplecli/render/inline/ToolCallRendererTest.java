@@ -1,6 +1,8 @@
 package com.simplecli.render.inline;
 
 import com.simplecli.llm.LlmClient;
+import com.simplecli.tui.BlockRegistry;
+import com.simplecli.tui.FoldableBlock;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;

@@ -3,7 +3,7 @@ package com.simplecli.agent;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.tool.ToolRegistry;
 import com.simplecli.render.Renderer;
-import com.simplecli.render.StatusInfo;
+import com.simplecli.tui.StatusInfo;
 import com.simplecli.hitl.ApprovalRequest;
 import com.simplecli.hitl.ApprovalResult;
 import org.junit.jupiter.api.Test;

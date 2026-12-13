@@ -9,7 +9,7 @@ import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.ai.runtime.CancellationToken;
 import com.simplecli.tool.ToolRegistry;
 import com.simplecli.tool.TurnToolPolicy;
-import com.simplecli.util.AnsiStyle;
+import com.simplecli.tui.AnsiStyle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

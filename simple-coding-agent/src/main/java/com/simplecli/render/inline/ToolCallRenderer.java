@@ -3,7 +3,9 @@ package com.simplecli.render.inline;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.simplecli.llm.LlmClient;
-import com.simplecli.util.AnsiStyle;
+import com.simplecli.tui.BlockRegistry;
+import com.simplecli.tui.FoldableBlock;
+import com.simplecli.tui.AnsiStyle;
 
 import java.io.PrintStream;
 import java.util.ArrayList;

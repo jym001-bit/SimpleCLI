@@ -16,7 +16,7 @@ import com.simplecli.llm.LlmClient;
 import com.simplecli.memory.MemoryManager;
 import com.simplecli.prompt.PromptAssembler;
 import com.simplecli.render.Renderer;
-import com.simplecli.render.StatusInfo;
+import com.simplecli.tui.StatusInfo;
 
 import java.io.IOException;
 import java.io.InputStream;

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.simplecli.hitl.ApprovalPolicy;
 import com.simplecli.hitl.ApprovalRequest;
 import com.simplecli.hitl.ApprovalResult;
-import com.simplecli.util.AnsiStyle;
+import com.simplecli.tui.AnsiStyle;
 import org.jline.terminal.Attributes;
 import org.jline.terminal.Terminal;
 

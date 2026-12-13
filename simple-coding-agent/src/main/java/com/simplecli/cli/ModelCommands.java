@@ -4,8 +4,8 @@ import com.simplecli.config.SimpleCliConfig;
 import com.simplecli.config.LlmClientFactory;
 import com.simplecli.config.ModelCatalog;
 import com.simplecli.llm.*;
-import com.simplecli.util.AnsiStyle;
-import com.simplecli.util.TerminalTable;
+import com.simplecli.tui.AnsiStyle;
+import com.simplecli.tui.TerminalTable;
 import java.io.IOException;
 import java.util.*;
 

@@ -1,7 +1,7 @@
 package com.simplecli.render;
 
 import com.simplecli.render.inline.InlineRenderer;
-import com.simplecli.render.inline.TerminalCapabilities;
+import com.simplecli.tui.TerminalCapabilities;
 import org.jline.terminal.Terminal;
 
 /**

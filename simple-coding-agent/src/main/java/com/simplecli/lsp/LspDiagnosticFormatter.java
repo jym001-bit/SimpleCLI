@@ -1,6 +1,6 @@
 package com.simplecli.lsp;
 
-import com.simplecli.util.AnsiStyle;
+import com.simplecli.tui.AnsiStyle;
 
 import java.util.List;
 

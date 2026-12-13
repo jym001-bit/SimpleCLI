@@ -16,6 +16,8 @@
     <modules>
         <!-- simple-ai 是模型层，被应用层依赖，先构建 -->
         <module>simple-ai</module>
+        <!-- simple-tui 是终端组件层，被应用层依赖，不依赖模型 -->
+        <module>simple-tui</module>
         <module>simple-coding-agent</module>
     </modules>
 
@@ -160,7 +162,7 @@
                 <scope>test</scope>
             </dependency>
 
-            <!-- Mockito（仅测试，render/inline 模块用 mock Terminal） -->
+            <!-- Mockito（仅测试，simple-tui 模块用 mock Terminal） -->
             <dependency>
                 <groupId>org.mockito</groupId>
                 <artifactId>mockito-core</artifactId>
@@ -257,13 +259,15 @@
                                 <include>**/hitl/RendererHitlHandlerTest.java</include>
                                 <include>**/hitl/SwitchableHitlHandlerTest.java</include>
                                 <include>**/render/*Test.java</include>
-                                <include>**/render/inline/BottomStatusBarTest.java</include>
                                 <include>**/render/inline/InlineRendererTest.java</include>
-                                <include>**/render/inline/AnsiSeqTest.java</include>
-                                <include>**/render/inline/BlockRegistryTest.java</include>
-                                <include>**/render/inline/FoldableBlockTest.java</include>
-                                <include>**/render/inline/SlashPaletteTest.java</include>
-                                <include>**/tui/TuiBootstrapTest.java</include>
+                                <!-- 搬去 simple-tui 的纯组件测试：路径前缀从 render/inline 变成 tui -->
+                                <include>**/tui/BottomStatusBarTest.java</include>
+                                <include>**/tui/AnsiSeqTest.java</include>
+                                <include>**/tui/BlockRegistryTest.java</include>
+                                <include>**/tui/FoldableBlockTest.java</include>
+                                <include>**/tui/SlashPaletteTest.java</include>
+                                <!-- 全屏装配挪到应用的 tui/lanterna 子包 -->
+                                <include>**/tui/lanterna/TuiBootstrapTest.java</include>
                                 <include>**/tui/highlight/CodeHighlighterTest.java</include>
                                 <include>**/tui/history/ConversationSnapshotTest.java</include>
                             </includes>

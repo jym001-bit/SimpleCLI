@@ -6,7 +6,8 @@ import com.simplecli.hitl.ApprovalPolicy;
 import com.simplecli.hitl.ApprovalRequest;
 import com.simplecli.hitl.ApprovalResult;
 import com.simplecli.llm.LlmClient;
-import com.simplecli.util.AnsiStyle;
+import com.simplecli.tui.StatusInfo;
+import com.simplecli.tui.AnsiStyle;
 
 import java.io.BufferedReader;
 import java.io.IOException;

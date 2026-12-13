@@ -5,7 +5,7 @@ import com.googlecode.lanterna.gui2.LinearLayout.Alignment;
 import com.googlecode.lanterna.gui2.LinearLayout.GrowPolicy;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.tui.highlight.CodeHighlighter;
-import com.simplecli.util.AnsiStyle;
+import com.simplecli.tui.AnsiStyle;
 
 import java.util.function.Consumer;
 import java.util.regex.Matcher;

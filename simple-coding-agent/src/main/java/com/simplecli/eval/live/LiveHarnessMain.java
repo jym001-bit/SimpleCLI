@@ -10,7 +10,7 @@ import com.simplecli.llm.LlmClient;
 import com.simplecli.config.LlmClientFactory;
 import com.simplecli.observability.LangfuseTelemetry;
 import com.simplecli.render.Renderer;
-import com.simplecli.render.StatusInfo;
+import com.simplecli.tui.StatusInfo;
 import com.simplecli.tool.ToolRegistry;
 
 import java.io.IOException;

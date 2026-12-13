@@ -4,7 +4,7 @@ import com.simplecli.agent.Agent;
 import com.simplecli.history.ConversationLedger;
 import com.simplecli.history.SessionResume;
 import com.simplecli.llm.LlmClient;
-import com.simplecli.util.TerminalTable;
+import com.simplecli.tui.TerminalTable;
 
 import java.io.IOException;
 import java.nio.file.Path;

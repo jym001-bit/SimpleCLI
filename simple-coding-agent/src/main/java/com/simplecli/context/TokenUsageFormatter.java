@@ -1,7 +1,7 @@
 package com.simplecli.context;
 
 import com.simplecli.llm.LlmClient;
-import com.simplecli.util.AnsiStyle;
+import com.simplecli.tui.AnsiStyle;
 
 import java.util.Locale;
 

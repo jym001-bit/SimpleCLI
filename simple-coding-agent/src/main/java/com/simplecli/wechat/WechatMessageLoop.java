@@ -2,7 +2,7 @@ package com.simplecli.wechat;
 
 import com.simplecli.render.PlainRenderer;
 import com.simplecli.render.Renderer;
-import com.simplecli.util.AnsiStyle;
+import com.simplecli.tui.AnsiStyle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

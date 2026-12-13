@@ -70,7 +70,7 @@ class MainInputNormalizationTest {
     void startupBannerFitsSmallTerminals() {
         for (int columns : List.of(20, 40, 80)) {
             for (String line : Main.startupBannerLines(columns)) {
-                assertTrue(com.simplecli.util.TerminalTable.width(line) <= columns, line);
+                assertTrue(com.simplecli.tui.TerminalTable.width(line) <= columns, line);
             }
         }
     }

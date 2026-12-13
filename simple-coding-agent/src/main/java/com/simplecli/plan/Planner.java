@@ -15,8 +15,8 @@ import com.simplecli.prompt.PromptAssembler;
 import com.simplecli.prompt.PromptContext;
 import com.simplecli.prompt.PromptMode;
 import com.simplecli.prompt.ProjectMemoryLoader;
-import com.simplecli.util.AnsiStyle;
-import com.simplecli.util.TerminalMarkdownRenderer;
+import com.simplecli.tui.AnsiStyle;
+import com.simplecli.tui.TerminalMarkdownRenderer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

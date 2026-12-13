@@ -9,7 +9,7 @@ import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.runtime.RootTaskScope;
 import com.simplecli.runtime.RootTaskLlmClient;
 import com.simplecli.tool.ToolRegistry;
-import com.simplecli.tui.TuiSessionController;
+import com.simplecli.tui.lanterna.TuiSessionController;
 import com.simplecli.tui.pane.CenterPane;
 import com.simplecli.tui.pane.StatusPane;
 import org.junit.jupiter.api.*;

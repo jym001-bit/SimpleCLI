@@ -5,7 +5,7 @@ import com.simplecli.hitl.ApprovalResult;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.render.PlainRenderer;
 import com.simplecli.render.Renderer;
-import com.simplecli.render.StatusInfo;
+import com.simplecli.tui.StatusInfo;
 
 import java.io.PrintStream;
 import java.util.List;

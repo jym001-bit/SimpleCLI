@@ -32,7 +32,9 @@ import com.simplecli.memory.MemoryManager;
 import com.simplecli.memory.MemoryWriteResult;
 import com.simplecli.render.Renderer;
 import com.simplecli.render.RendererFactory;
-import com.simplecli.render.StatusInfo;
+import com.simplecli.tui.BlockRegistry;
+import com.simplecli.tui.PlanReviewInputParser;
+import com.simplecli.tui.StatusInfo;
 import com.simplecli.render.inline.InlineRenderer;
 import com.simplecli.image.ClipboardImage;
 import com.simplecli.mcp.McpServer;
@@ -60,10 +62,10 @@ import com.simplecli.snapshot.SnapshotService;
 import com.simplecli.snapshot.TurnSnapshot;
 import com.simplecli.skill.SkillRegistry;
 import com.simplecli.tool.ToolRegistry;
-import com.simplecli.util.AnsiStyle;
-import com.simplecli.util.TerminalInputLock;
-import com.simplecli.util.TerminalTable;
-import com.simplecli.util.TerminalMarkdownRenderer;
+import com.simplecli.tui.AnsiStyle;
+import com.simplecli.tui.TerminalInputLock;
+import com.simplecli.tui.TerminalTable;
+import com.simplecli.tui.TerminalMarkdownRenderer;
 import com.simplecli.wechat.IlinkClient;
 import com.simplecli.wechat.WechatAccount;
 import com.simplecli.wechat.WechatAccountStore;
@@ -388,9 +390,9 @@ public class Main {
 
             // === TUI / CLI 分支判断 ===
             // 旧 SIMPLECLI_TUI=true 路径仍走 Lanterna 全屏 TUI（Day 5 后由 LanternaRenderer 接管）。
-            if (com.simplecli.tui.TuiBootstrap.shouldUseTui(terminal)) {
+            if (com.simplecli.tui.lanterna.TuiBootstrap.shouldUseTui(terminal)) {
                 try {
-                    com.simplecli.tui.TuiBootstrap.launch(config, llmClient, reactAgent, hitlHandler);
+                    com.simplecli.tui.lanterna.TuiBootstrap.launch(config, llmClient, reactAgent, hitlHandler);
                     return;  // TUI 启动成功，不进入 CLI 循环
                 } catch (Exception e) {
                     hitlHandler.setDelegate(terminalHitlHandler);

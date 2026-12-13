@@ -6,8 +6,8 @@ import com.simplecli.skill.SkillStateStore;
 
 import java.util.List;
 import java.util.ArrayList;
-import com.simplecli.util.AnsiStyle;
-import com.simplecli.util.TerminalTable;
+import com.simplecli.tui.AnsiStyle;
+import com.simplecli.tui.TerminalTable;
 
 /**
  * /skill 命令组的展示与状态切换逻辑。
