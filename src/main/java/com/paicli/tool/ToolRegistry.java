@@ -94,6 +94,8 @@ public class ToolRegistry {
     private final long toolBatchTimeoutSeconds;
     private static final int DEFAULT_FETCH_MAX_CHARS = 8_000;
     private String projectPath = System.getProperty("user.dir");
+    /** /index 记录的独立索引目标；null 时 search_code 跟随 {@link #projectPath}。 */
+    private volatile String ragIndexTarget;
     private PathGuard pathGuard = new PathGuard(projectPath);
     private final AuditLog auditLog = new AuditLog();
     private SearchProvider searchProvider;
@@ -164,6 +166,18 @@ public class ToolRegistry {
             this.snapshotService.close();
             this.snapshotService = SnapshotService.forProject(Path.of(projectPath));
         }
+    }
+
+    /**
+     * 独立的 RAG 索引目标：/index 只记录它，不改动工作区。
+     * null 表示跟随 {@link #projectPath}。
+     */
+    public void setRagIndexTarget(String target) {
+        this.ragIndexTarget = target == null || target.isBlank() ? null : target;
+    }
+
+    public String ragIndexTarget() {
+        return ragIndexTarget;
     }
 
     /**
@@ -785,7 +799,9 @@ public class ToolRegistry {
                     }
                     topK = Math.max(1, Math.min(topK, 30));
 
-                    try (CodeRetriever retriever = new CodeRetriever(projectPath)) {
+                    // 检索读独立的索引目标（/index 记录），没有时跟随项目路径
+                    try (CodeRetriever retriever = new CodeRetriever(
+                            ragIndexTarget != null ? ragIndexTarget : projectPath)) {
                         var stats = retriever.getStats();
                         if (stats.chunkCount() == 0) {
                             return "代码库尚未索引，请先使用 /index 命令索引当前项目。";

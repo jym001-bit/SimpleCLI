@@ -382,6 +382,8 @@ public class Main {
                 printStartupScreen(ui, startupScreenInfo);
             }
             boolean nextTaskUsePlanMode = false;
+            // 独立索引目标：/index 记录它，/search、/graph 读取它；与工作区互不影响
+            String indexTarget = ".";
             boolean nextTaskUseTeamMode = false;
 
             // === TUI / CLI 分支判断 ===
@@ -943,11 +945,9 @@ public class Main {
                         CodeIndex indexer = new CodeIndex(ui::println);
                         indexer.index(indexPath);
                         ui.println();
-
-                        // 同步项目路径到 ToolRegistry，让 search_code 工具可以正常工作
-                        String absPath = new File(indexPath).getAbsolutePath();
-                        reactAgent.getToolRegistry().setProjectPath(absPath);
-                        reactAgent.getMemoryManager().setProjectPath(absPath);
+                        // 独立索引选择：只记录索引目标，不改工作区。
+                        // 文件写入、命令、记忆与快照回滚仍限定原项目；索引失败保留先前选择
+                        indexTarget = applyIndexSelection(indexPath, reactAgent.getToolRegistry());
                         continue;
                     }
                     case SEARCH_CODE -> {
@@ -957,7 +957,7 @@ public class Main {
                             continue;
                         }
                         ui.println("🔍 检索: " + query);
-                        try (CodeRetriever retriever = new CodeRetriever(".")) {
+                        try (CodeRetriever retriever = new CodeRetriever(indexTarget)) {
                             var stats = retriever.getStats();
                             if (stats.chunkCount() == 0) {
                                 ui.println("⚠️ 代码库尚未索引，请先使用 /index 命令\n");
@@ -981,7 +981,7 @@ public class Main {
                             continue;
                         }
                         ui.println("🕸️ 查询类关系图谱: " + className);
-                        try (CodeRetriever retriever = new CodeRetriever(".")) {
+                        try (CodeRetriever retriever = new CodeRetriever(indexTarget)) {
                             var stats = retriever.getStats();
                             if (stats.chunkCount() == 0) {
                                 ui.println("⚠️ 代码库尚未索引，请先使用 /index 命令\n");
@@ -1260,6 +1260,20 @@ public class Main {
                     com.paicli.agent.TaskAcceptance.notEvaluated());
         }
         return agent.runWithOutcome(prompt, contract);
+    }
+
+    /**
+     * /index 的索引目标选择：只把目标记进 ToolRegistry 的独立索引位，不改工作区。
+     * 路径不存在视为索引失败，保留先前选择。包内可见供回归测试直接调用。
+     */
+    static String applyIndexSelection(String requestedPath, ToolRegistry toolRegistry) {
+        Path root = Path.of(requestedPath).toAbsolutePath().normalize();
+        if (!Files.exists(root)) {
+            return toolRegistry.ragIndexTarget() != null
+                    ? toolRegistry.ragIndexTarget() : toolRegistry.getProjectPath();
+        }
+        toolRegistry.setRagIndexTarget(root.toString());
+        return root.toString();
     }
 
     private static DurableTaskManager openTaskManager(AtomicReference<LlmClient> llmClientRef) {
