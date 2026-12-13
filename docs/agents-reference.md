@@ -445,7 +445,10 @@ F1 评测通过 F1FrozenOracle / FormalBoundaryBinding，在读凭证之前核�
 CLI 入口、Banner、.env 读取、日志初始化、模式切换、JLine raw mode
 
 ### Agent.java
-ReAct 主循环、对话历史、工具调用以及把结果放回对话
+ReAct 的策略准备、对话历史、ReactLoopBody 各阶段动作以及把结果放回对话；循环次序在 AgentExecutionKernel
+
+### AgentExecutionKernel.java
+三种执行方式共享的执行内核：`runLoop` 唯一持有循环次序（①取消与预算准入、上下文维护和工具清单 ②一次模型轮，无工具调用就是最终正文 ③带工具调用的轮次先回灌助手消息、再经 `ToolGateway` 执行、把结果回填）。每个模式给一份 `LoopBody` 实现（ReAct 的 ReactLoopBody、Plan 单任务的 PlanTaskLoopBody、Team Worker 的 WorkerLoopBody），实例一次运行/任务独占，不跨运行复用；模型请求的 IOException 和循环内运行时异常不由内核分派——ReAct 转成不完整结果、Plan 原样抛给恢复策略、Worker 转成 ERROR 消息，各是各的失败策略。`ToolGateway` 由应用侧用 TurnToolPolicy + ToolRegistry 实现，内核不依赖工具注册表的内部类型。三份固定消息序列钉子（ReactMessageSequenceTest、PlanTaskMessageSequenceTest、WorkerMessageSequenceTest，各六个场景：成功带工具/策略拒绝/模型错误/取消/预算收尾/无工具收尾）钉住迁移前现状，改循环次序时必须保持全绿。
 
 ### ConversationLedger.java
 把 system、user、assistant、tool_call、tool_result 原始消息写成只追加的 JSONL 会话记录；标明每条消息由哪个 mode、actor、source 产生；收紧 POSIX 权限；写 `/resume` 用的检查点事件
@@ -491,7 +494,7 @@ E1 已补上独立的 `e1_replay.py` 原型，但仍不能因为分 scope 的检
 Multi-Agent 编排器、三个角色的管理、按依赖分配、审查和重试
 
 ### SubAgent.java
-可配置角色的子代理；各自独立的对话历史；Worker 用工具，Planner/Reviewer 不用
+可配置角色的子代理；各自独立的对话历史；Worker 用工具，Planner/Reviewer 不用。Worker 循环次序同样由 AgentExecutionKernel.runLoop 持有（WorkerLoopBody），取消时把 cancelled_partial_result 通知写进对话是 Worker 与其他模式不同的现状语义
 
 ### Planner.java
 用 LLM 生成计划 JSON（所有目标都交给模型规划，不在调用前按关键词判断是不是简单任务）；重新编号为 task_1..N；计算依赖

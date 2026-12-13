@@ -46,7 +46,7 @@ mvn test -DskipTests=false                  # 全量
 
 ## 架构
 
-三种执行方式共用 ToolRegistry、MemoryManager、SnapshotService、ConversationLedger：ReAct（`Agent.java`，默认）、Plan-and-Execute（`PlanExecuteAgent.java`，`/plan`）、Multi-Agent（`AgentOrchestrator.java`，`/team`）。
+三种执行方式共用 ToolRegistry、MemoryManager、SnapshotService、ConversationLedger：ReAct（`Agent.java`，默认）、Plan-and-Execute（`PlanExecuteAgent.java`，`/plan`）、Multi-Agent（`AgentOrchestrator.java`，`/team`）。循环次序（取消/预算门、模型轮、经网关的工具调度）统一由 `AgentExecutionKernel.runLoop` 持有，三种方式各给一份 LoopBody 阶段实现和各自固定的失败策略；三份六场景固定序列钉子锁住这套次序，改循环必须先过钉子。
 
 仓库是 Maven 聚合工程：根 `pom.xml` 管 Java 版本、依赖和测试配置。应用 `simple-coding-agent` 单向依赖 `simple-ai`（模型接口、供应商客户端、协议、重试和取消信号）和 `simple-tui`（终端宽度探测、ANSI、Markdown 渲染、状态栏、行内显示件、计划审阅按键解析，只依赖 JLine）。`LlmClientFactory` 和 `ModelCatalog` 留在应用的 `config/`，负责读取密钥、选择模型和保存配置；`Renderer` 接口和行内/全屏实现留在应用侧，把模型增量、工具进度和结束事件映射到 `simple-tui` 的纯组件。可运行 jar 仍复制到根 `target/`，启动命令不变。测试从各模块目录运行，引用仓库根的套件数据时用 `SuitePaths` 定位。
 
