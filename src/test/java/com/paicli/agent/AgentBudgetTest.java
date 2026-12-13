@@ -62,6 +62,51 @@ class AgentBudgetTest {
         assertEquals(AgentBudget.ExitReason.WITHIN_BUDGET, budget.check());
     }
 
+    /**
+     * P2 回归：同一动作交替交换 JSON 键的顺序时，停滞检测必须和重复提醒（RunawayGuard）
+     * 用同一套参数表示——按键排序的稳定序列化。修复前 signatureOf 直接拼接原文，
+     * 键序一换就是另一个签名，交替到 12 轮也不会触发停滞。
+     */
+    @Test
+    void keyOrderAlternationStillCountsAsStagnation() {
+        AgentBudget budget = new AgentBudget(1_000_000, 3, 50);
+        LlmClient.ToolCall ab = toolCall("read_file", "{\"path\":\"a.txt\",\"offset\":1}");
+        LlmClient.ToolCall ba = toolCall("read_file", "{\"offset\":1,\"path\":\"a.txt\"}");
+        budget.recordToolCalls(List.of(ab));
+        budget.recordToolCalls(List.of(ba));
+        assertEquals(AgentBudget.ExitReason.WITHIN_BUDGET, budget.check());
+        budget.recordToolCalls(List.of(ab));
+        assertEquals(AgentBudget.ExitReason.STAGNATION_DETECTED, budget.check(),
+                "交替交换键顺序的同一动作必须计入停滞：与 RunawayGuard 的动作表示一致");
+    }
+
+    /** 守卫：参数值不同（如合法翻页 offset 变化）是进展，不得计入停滞。 */
+    @Test
+    void distinctParameterValuesAreProgressNotStagnation() {
+        AgentBudget budget = new AgentBudget(1_000_000, 3, 50);
+        budget.recordToolCalls(List.of(toolCall("grep_code", "{\"pattern\":\"x\",\"offset\":1}")));
+        budget.recordToolCalls(List.of(toolCall("grep_code", "{\"pattern\":\"x\",\"offset\":2}")));
+        budget.recordToolCalls(List.of(toolCall("grep_code", "{\"pattern\":\"x\",\"offset\":3}")));
+        assertEquals(AgentBudget.ExitReason.WITHIN_BUDGET, budget.check(),
+                "翻页等参数值变化是正常进展，不能误判停滞");
+    }
+
+    /**
+     * 守卫：同一批多个调用的先后顺序保留，批内换序算不同动作；
+     * A/B 交替的周期识别按计划书先只记录，不强制停止。
+     */
+    @Test
+    void batchCallOrderStillDistinguishesRounds() {
+        AgentBudget budget = new AgentBudget(1_000_000, 3, 50);
+        LlmClient.ToolCall readA = toolCall("read_file", "{\"path\":\"a.txt\"}");
+        LlmClient.ToolCall readB = toolCall("read_file", "{\"path\":\"b.txt\"}");
+        budget.recordToolCalls(List.of(readA, readB));
+        budget.recordToolCalls(List.of(readB, readA));
+        budget.recordToolCalls(List.of(readA, readB));
+        assertEquals(AgentBudget.ExitReason.WITHIN_BUDGET, budget.check(),
+                "批内调用顺序不同是不同动作，交替 A/B 不触发停滞停止");
+    }
+
     @Test
     void hardIterationLimitTriggersAfterEnoughIterations() {
         AgentBudget budget = new AgentBudget(1_000_000, 3, 3);
