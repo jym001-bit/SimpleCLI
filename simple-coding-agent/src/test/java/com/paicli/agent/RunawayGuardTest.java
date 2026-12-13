@@ -1,6 +1,5 @@
 package com.paicli.agent;
 
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

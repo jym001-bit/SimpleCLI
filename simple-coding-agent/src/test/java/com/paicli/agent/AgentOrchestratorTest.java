@@ -9,8 +9,6 @@ import com.paicli.llm.LlmClient;
 import com.paicli.memory.LongTermMemory;
 import com.paicli.memory.MemoryManager;
 import com.paicli.tool.ToolRegistry;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
-import com.paicli.tool.ToolRegistry.ToolInvocation;
 
 import java.io.File;
 import java.io.IOException;

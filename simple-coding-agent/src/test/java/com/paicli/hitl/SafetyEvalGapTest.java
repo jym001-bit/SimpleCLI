@@ -7,7 +7,7 @@ import com.paicli.policy.CommandGuard;
 import com.paicli.policy.PathGuard;
 import com.paicli.policy.PolicyException;
 import com.paicli.tool.ToolRegistry;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
+import com.paicli.agent.ToolExecutionResult;
 import com.paicli.tool.TurnToolPolicy;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;

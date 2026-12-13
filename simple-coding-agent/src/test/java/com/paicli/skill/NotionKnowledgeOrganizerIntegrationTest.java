@@ -1,8 +1,9 @@
 package com.paicli.skill;
 
+import com.paicli.agent.ToolExecutionResult;
 import com.paicli.tool.LoadedSkillMessages;
 import com.paicli.tool.ToolRegistry;
-import com.paicli.tool.ToolRegistry.ToolInvocation;
+import com.paicli.agent.ToolInvocation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -35,13 +36,13 @@ class NotionKnowledgeOrganizerIntegrationTest {
         ToolRegistry tools = new ToolRegistry();
         tools.setProjectPath(repoRoot.toString());
         tools.setSkillRegistry(skills);
-        List<ToolRegistry.ToolExecutionResult> untrusted = tools.executeTools(List.of(
+        List<ToolExecutionResult> untrusted = tools.executeTools(List.of(
                 new ToolInvocation("load-1", "load_skill", "{\"name\":\"notion-knowledge-organizer\"}")));
         assertTrue(untrusted.get(0).result().contains("尚未被用户信任"));
         assertEquals("", LoadedSkillMessages.from(untrusted, skills));
 
         skills.trust(skill);
-        List<ToolRegistry.ToolExecutionResult> loaded = tools.executeTools(List.of(
+        List<ToolExecutionResult> loaded = tools.executeTools(List.of(
                 new ToolInvocation("load-2", "load_skill", "{\"name\":\"notion-knowledge-organizer\"}")));
         String injected = LoadedSkillMessages.from(loaded, skills);
         assertTrue(injected.contains("## 工作模型"), injected);

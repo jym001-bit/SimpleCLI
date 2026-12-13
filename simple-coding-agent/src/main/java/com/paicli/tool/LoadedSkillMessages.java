@@ -1,5 +1,7 @@
 package com.paicli.tool;
 
+import com.paicli.agent.ToolExecutionResult;
+import com.paicli.agent.ToolInvocation;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paicli.llm.LlmClient;
@@ -45,7 +47,7 @@ public final class LoadedSkillMessages {
      * @param results 调用方应改用它追加工具结果：正文仍在上下文、超出预算的 load_skill 结果会被改写
      * @param message 可直接作为 user 消息内容的 Skill 指引；没有需要注入的正文时为空串
      */
-    public record Injection(List<ToolRegistry.ToolExecutionResult> results, String message) {
+    public record Injection(List<ToolExecutionResult> results, String message) {
         public Injection {
             results = results == null ? List.of() : List.copyOf(results);
             message = message == null ? "" : message;
@@ -53,11 +55,11 @@ public final class LoadedSkillMessages {
     }
 
     /** 不看历史的便捷入口，只在同一批内去重。 */
-    public static String from(List<ToolRegistry.ToolExecutionResult> results, SkillRegistry registry) {
+    public static String from(List<ToolExecutionResult> results, SkillRegistry registry) {
         return prepare(results, registry, List.of()).message();
     }
 
-    public static Injection prepare(List<ToolRegistry.ToolExecutionResult> results,
+    public static Injection prepare(List<ToolExecutionResult> results,
                                     SkillRegistry registry,
                                     List<LlmClient.Message> history) {
         if (results == null || results.isEmpty() || registry == null) {
@@ -67,8 +69,8 @@ public final class LoadedSkillMessages {
         int usedChars = injectedChars(history);
         int budgetChars = budgetChars();
         Map<String, String> sections = new LinkedHashMap<>();
-        List<ToolRegistry.ToolExecutionResult> rewritten = new ArrayList<>(results.size());
-        for (ToolRegistry.ToolExecutionResult result : results) {
+        List<ToolExecutionResult> rewritten = new ArrayList<>(results.size());
+        for (ToolExecutionResult result : results) {
             Skill skill = injectableSkill(result, registry);
             if (skill == null) {
                 rewritten.add(result);
@@ -177,7 +179,7 @@ public final class LoadedSkillMessages {
         return (int) text.chars().filter(c -> c == '\n').count();
     }
 
-    private static Skill injectableSkill(ToolRegistry.ToolExecutionResult result, SkillRegistry registry) {
+    private static Skill injectableSkill(ToolExecutionResult result, SkillRegistry registry) {
         if (result == null || !TOOL_NAME.equals(result.name()) || !result.successful()) {
             return null;
         }
@@ -206,9 +208,9 @@ public final class LoadedSkillMessages {
         }
     }
 
-    private static ToolRegistry.ToolExecutionResult withResult(ToolRegistry.ToolExecutionResult result,
+    private static ToolExecutionResult withResult(ToolExecutionResult result,
                                                                String text, boolean successful) {
-        return new ToolRegistry.ToolExecutionResult(result.id(), result.name(), result.argumentsJson(), text,
+        return new ToolExecutionResult(result.id(), result.name(), result.argumentsJson(), text,
                 result.elapsedMillis(), result.timedOut(), result.imageParts(), successful, result.discoveredUrls());
     }
 }

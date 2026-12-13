@@ -1,5 +1,7 @@
 package com.paicli.tool;
 
+import com.paicli.agent.ToolExecutionResult;
+import com.paicli.agent.ToolInvocation;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,7 +30,7 @@ public final class ToolResultBoundary {
                 + "\n</" + OPEN_TAG + ">";
     }
 
-    public static String wrap(ToolRegistry.ToolExecutionResult result) {
+    public static String wrap(ToolExecutionResult result) {
         return wrap(result.name(), result.result());
     }
 

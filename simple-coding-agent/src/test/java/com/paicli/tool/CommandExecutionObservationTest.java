@@ -1,5 +1,7 @@
 package com.paicli.tool;
 
+import com.paicli.agent.ToolExecutionResult;
+import com.paicli.agent.ToolInvocation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -107,10 +109,10 @@ class CommandExecutionObservationTest {
 
     @Test void concurrentCommandsHaveInvocationIdsIndependentOfRepeatedCallIds() throws Exception {
         var registry = registry(5);
-        var calls = new ArrayList<ToolRegistry.ToolInvocation>();
-        for (int i = 0; i < 4; i++) calls.add(new ToolRegistry.ToolInvocation("same-id", "execute_command",
+        var calls = new ArrayList<ToolInvocation>();
+        for (int i = 0; i < 4; i++) calls.add(new ToolInvocation("same-id", "execute_command",
                 new ObjectMapper().writeValueAsString(Map.of("command", print("ok")))));
-        assertTrue(registry.executeTools(calls).stream().allMatch(ToolRegistry.ToolExecutionResult::successful));
+        assertTrue(registry.executeTools(calls).stream().allMatch(ToolExecutionResult::successful));
         assertEquals(8, events.size());
         assertEquals(4, events.stream().map(CommandExecutionObserver.Event::invocationId).distinct().count());
         for (long id : events.stream().map(CommandExecutionObserver.Event::invocationId).distinct().toList())

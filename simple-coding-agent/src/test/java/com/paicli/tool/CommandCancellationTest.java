@@ -1,5 +1,7 @@
 package com.paicli.tool;
 
+import com.paicli.agent.ToolExecutionResult;
+import com.paicli.agent.ToolInvocation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.ai.runtime.CancellationToken;
@@ -23,8 +25,8 @@ class CommandCancellationTest {
         registry.setProjectPath(temp.toString());
         registry.setCommandExecutionObserver(events::add);
         var tokens = List.of(new CompletableFuture<CancellationToken>(), new CompletableFuture<CancellationToken>());
-        var results = List.of(new CompletableFuture<List<ToolRegistry.ToolExecutionResult>>(),
-                new CompletableFuture<List<ToolRegistry.ToolExecutionResult>>());
+        var results = List.of(new CompletableFuture<List<ToolExecutionResult>>(),
+                new CompletableFuture<List<ToolExecutionResult>>());
         var workers = new java.util.ArrayList<Thread>();
         Path forbidden = temp.resolve("must-not-be-created.txt");
         try {
@@ -37,8 +39,8 @@ class CommandCancellationTest {
                         String args = new ObjectMapper().writeValueAsString(Map.of("command",
                                 CommandCancellationFixture.command(temp.resolve("ready" + n))));
                         results.get(n).complete(registry.executeTools(List.of(
-                                new ToolRegistry.ToolInvocation("command", "execute_command", args),
-                                new ToolRegistry.ToolInvocation("later", "write_file",
+                                new ToolInvocation("command", "execute_command", args),
+                                new ToolInvocation("later", "write_file",
                                         "{\"path\":\"must-not-be-created.txt\",\"content\":\"unexpected\"}"))));
                     } catch (Throwable e) { results.get(n).completeExceptionally(e); }
                     finally { CancellationContext.clear(token); }

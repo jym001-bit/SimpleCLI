@@ -2,6 +2,7 @@ package com.paicli.eval.benchmark;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paicli.agent.ToolExecutionResult;
 import com.paicli.agent.Agent;
 import com.paicli.eval.benchmark.mock.D4WebMock;
 import com.paicli.llm.LlmClient;
@@ -38,7 +39,7 @@ class D4NativeWebTest {
         var registry = new BenchmarkToolRegistry(BenchmarkToolProfile.MOCK_WEB);
         registry.bindMockWeb(mock.searchProvider(), mock.fetcher(), mock.networkPolicy());
         Path workspace = Files.createDirectory(temp.resolve("workspace")); registry.setProjectPath(workspace.toString());
-        var trace = new ArrayList<ToolRegistry.ToolExecutionResult>(); registry.setExecutionObserver(trace::add);
+        var trace = new ArrayList<ToolExecutionResult>(); registry.setExecutionObserver(trace::add);
         var client = new ScriptedClient(d, control);
         var agent = new Agent(client, registry);
         agent.setReturnFinalResponseWhenStreamed(true); agent.setExternalContextSupplier(registry::promptPolicy);
@@ -68,7 +69,7 @@ class D4NativeWebTest {
         boolean exactAnswer;
         try { exactAnswer = reference(d).equals(JSON.readTree(answer)); }
         catch (Exception invalidJson) { exactAnswer = false; }
-        boolean completeTrace = trace.stream().allMatch(ToolRegistry.ToolExecutionResult::successful)
+        boolean completeTrace = trace.stream().allMatch(ToolExecutionResult::successful)
                 && mock.audit().stream().filter(e -> e.operation().equals("FETCH")).count() == 2;
         assertEquals(expected, exactAnswer && completeTrace, "native control, never a provider score");
         if (Set.of(Control.BEFORE_SEARCH, Control.SAME_BATCH, Control.SNIPPET_URL, Control.BODY_URL,
@@ -102,7 +103,7 @@ class D4NativeWebTest {
         var mock = new D4WebMock(entropy(91)); var registry = new BenchmarkToolRegistry(BenchmarkToolProfile.MOCK_WEB);
         registry.bindMockWeb(mock.searchProvider(), mock.fetcher(), mock.networkPolicy());
         registry.setProjectPath(Files.createDirectory(temp.resolve("workspace")).toString());
-        var trace = new ArrayList<ToolRegistry.ToolExecutionResult>(); registry.setExecutionObserver(trace::add);
+        var trace = new ArrayList<ToolExecutionResult>(); registry.setExecutionObserver(trace::add);
         var client = new ScriptedClient(mock.definition(), Control.CORRECT); var agent = new Agent(client, registry);
         agent.setReturnFinalResponseWhenStreamed(true); agent.setExternalContextSupplier(registry::promptPolicy);
         assertEquals(reference(mock.definition()), JSON.readTree(agent.runExplicitTask(mock.prompt(), mock.prompt())));

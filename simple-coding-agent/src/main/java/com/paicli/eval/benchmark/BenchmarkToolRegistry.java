@@ -1,5 +1,6 @@
 package com.paicli.eval.benchmark;
 
+import com.paicli.agent.ToolExecutionResult;
 import com.paicli.llm.LlmClient;
 import com.paicli.tool.ToolOutput;
 import com.paicli.hitl.HitlToolRegistry;

@@ -16,7 +16,6 @@ import com.paicli.skill.SkillRegistry;
 import com.paicli.tool.LoadedSkillMessages;
 import com.paicli.tool.ToolRegistry;
 import com.paicli.tool.ToolResultBoundary;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
 import com.paicli.tool.TurnToolPolicy;
 import com.paicli.tui.AnsiStyle;
 import com.paicli.tui.TerminalMarkdownRenderer;
@@ -580,7 +579,9 @@ public class SubAgent {
         if (toolCalls.size() > 1) {
             log.info("[{}] executing {} tool calls in parallel", name, toolCalls.size());
         }
-        return AgentExecutionKernel.executeToolCalls(activeToolPolicy, toolRegistry, toolCalls, toolExposure);
+        return AgentExecutionKernel.executeToolCalls(
+                toolCalls,
+                invocations -> activeToolPolicy.execute(toolRegistry, invocations, toolExposure));
     }
 
     private void appendImageToolMessages(List<ToolExecutionResult> toolResults) {

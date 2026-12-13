@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.paicli.agent.ToolExecutionResult;
+import com.paicli.agent.ToolInvocation;
 import com.paicli.browser.BrowserAuditMetadata;
 import com.paicli.browser.BrowserCheckResult;
 import com.paicli.browser.BrowserConnector;
@@ -1591,41 +1593,17 @@ public class ToolRegistry {
     }
 
     private static ToolOutput classifyTextOutput(String text) {
-        return looksLikeFailureText(text) ? ToolOutput.failure(text) : ToolOutput.text(text);
+        return ToolExecutionResult.looksLikeFailureText(text) ? ToolOutput.failure(text) : ToolOutput.text(text);
     }
 
     private static ToolOutput classifyOutput(ToolOutput output) {
         if (output == null) {
             return ToolOutput.text("");
         }
-        if (!output.successful() || !looksLikeFailureText(output.text())) {
+        if (!output.successful() || !ToolExecutionResult.looksLikeFailureText(output.text())) {
             return output;
         }
         return ToolOutput.failure(output.text(), output.imageParts());
-    }
-
-    private static boolean looksLikeFailureText(String text) {
-        if (text == null) {
-            return false;
-        }
-        String value = text.stripLeading();
-        return value.startsWith("🛡️")
-                || value.startsWith("❌")
-                || value.startsWith("[HITL]")
-                || value.startsWith("[AUTO]")
-                || value.startsWith("用户取消了")
-                || value.startsWith("工具执行失败")
-                || value.startsWith("工具执行超时")
-                || value.startsWith("读取文件失败")
-                || value.startsWith("未知工具")
-                || value.startsWith("MCP 工具返回错误")
-                || value.startsWith("MCP 工具调用失败")
-                || value.startsWith("搜索关键词不能为空")
-                || value.startsWith("搜索失败")
-                || value.startsWith("抓取失败")
-                || value.startsWith("URL 不能为空")
-                || value.startsWith("⚠️ 搜索")
-                || value.startsWith("浏览器连接器未初始化");
     }
 
     private boolean isLegacyExecuteToolOverride() {
@@ -1674,7 +1652,7 @@ public class ToolRegistry {
         }
         if (CancellationContext.isCancelled()) {
             return invocations.stream()
-                    .map(invocation -> ToolExecutionResult.failed(invocation, "用户取消了此次工具调用"))
+                    .map(invocation -> failed(invocation, "用户取消了此次工具调用"))
                     .toList();
         }
         if (invocations.size() == 1
@@ -1721,12 +1699,12 @@ public class ToolRegistry {
         List<ToolExecutionResult> results = new ArrayList<>(invocations.size());
         for (ToolInvocation invocation : invocations) {
             if (CancellationContext.isCancelled()) {
-                results.add(ToolExecutionResult.failed(invocation, "用户取消了此次工具调用"));
+                results.add(failed(invocation, "用户取消了此次工具调用"));
                 continue;
             }
             long startedAt = System.nanoTime();
             ToolOutput output = executeToolOutput(invocation.name(), invocation.argumentsJson());
-            results.add(ToolExecutionResult.completed(invocation, output, elapsedMillis(startedAt)));
+            results.add(completed(invocation, output, elapsedMillis(startedAt)));
         }
         return results;
     }
@@ -1744,11 +1722,11 @@ public class ToolRegistry {
             List<Callable<ToolExecutionResult>> tasks = invocations.stream()
                     .<Callable<ToolExecutionResult>>map(invocation -> () -> {
                         if (CancellationContext.isCancelled()) {
-                            return ToolExecutionResult.failed(invocation, "用户取消了此次工具调用");
+                            return failed(invocation, "用户取消了此次工具调用");
                         }
                         long startedAt = System.nanoTime();
                         ToolOutput output = executeToolOutput(invocation.name(), invocation.argumentsJson());
-                        return ToolExecutionResult.completed(invocation, output, elapsedMillis(startedAt));
+                        return completed(invocation, output, elapsedMillis(startedAt));
                     })
                     .toList();
             //带批次提交invokeAll
@@ -1761,7 +1739,7 @@ public class ToolRegistry {
                 ToolInvocation invocation = invocations.get(i);
                 Future<ToolExecutionResult> future = futures.get(i);
                 if (future.isCancelled()) {
-                    results.add(ToolExecutionResult.timedOut(invocation, toolBatchTimeoutSeconds));
+                    results.add(timedOut(invocation, toolBatchTimeoutSeconds));
                     continue;
                 }
 
@@ -1769,20 +1747,20 @@ public class ToolRegistry {
                     results.add(future.get());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    results.add(ToolExecutionResult.failed(invocation, "工具执行被中断"));
+                    results.add(failed(invocation, "工具执行被中断"));
                 } catch (ExecutionException e) {
                     Throwable cause = e.getCause();
                     String message = cause == null || cause.getMessage() == null
                             ? "未知错误"
                             : cause.getMessage();
-                    results.add(ToolExecutionResult.failed(invocation, message));
+                    results.add(failed(invocation, message));
                 }
             }
             return results;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return invocations.stream()
-                    .map(invocation -> ToolExecutionResult.failed(invocation, "工具批次执行被中断"))
+                    .map(invocation -> failed(invocation, "工具批次执行被中断"))
                     .toList();
         } finally {
             executor.shutdownNow();
@@ -2208,65 +2186,40 @@ public class ToolRegistry {
 
     private record McpRegisteredTool(McpToolDescriptor descriptor, Function<String, ToolOutput> invoker) {}
 
-    public record ToolInvocation(String id, String name, String argumentsJson) {}
+    /** 依赖 ToolOutput 的结果装配；数据记录本体在 com.paicli.agent.ToolExecutionResult。 */
+    private static ToolExecutionResult completed(ToolInvocation invocation, ToolOutput output, long elapsedMillis) {
+        return new ToolExecutionResult(
+                invocation.id(),
+                invocation.name(),
+                invocation.argumentsJson(),
+                output == null ? "" : output.text(),
+                elapsedMillis,
+                false,
+                output == null ? List.of() : output.imageParts(),
+                output != null && output.successful(),
+                output == null ? List.of() : output.discoveredUrls());
+    }
 
-    public record ToolExecutionResult(String id, String name, String argumentsJson,
-                                      String result, long elapsedMillis, boolean timedOut,
-                                      List<com.paicli.llm.LlmClient.ContentPart> imageParts,
-                                      boolean successful,
-                                      List<String> discoveredUrls) {
-        public ToolExecutionResult {
-            imageParts = imageParts == null ? List.of() : List.copyOf(imageParts);
-            discoveredUrls = discoveredUrls == null ? List.of() : List.copyOf(discoveredUrls);
-            successful = successful && !timedOut;
-        }
+    private static ToolExecutionResult completed(ToolInvocation invocation, String result, long elapsedMillis) {
+        return completed(invocation, classifyTextOutput(result), elapsedMillis);
+    }
 
-        /** Backward-compatible constructor for existing registries and tests. */
-        public ToolExecutionResult(String id, String name, String argumentsJson,
-                                   String result, long elapsedMillis, boolean timedOut,
-                                   List<com.paicli.llm.LlmClient.ContentPart> imageParts) {
-            this(id, name, argumentsJson, result, elapsedMillis, timedOut, imageParts,
-                    !timedOut && !looksLikeFailureText(result), List.of());
-        }
+    private static ToolExecutionResult failed(ToolInvocation invocation, String message) {
+        return completed(invocation, "工具执行失败: " + message, 0);
+    }
 
-        private static ToolExecutionResult completed(ToolInvocation invocation, ToolOutput output, long elapsedMillis) {
-            return new ToolExecutionResult(
-                    invocation.id(),
-                    invocation.name(),
-                    invocation.argumentsJson(),
-                    output == null ? "" : output.text(),
-                    elapsedMillis,
-                    false,
-                    output == null ? List.of() : output.imageParts(),
-                    output != null && output.successful(),
-                    output == null ? List.of() : output.discoveredUrls());
-        }
-
-        private static ToolExecutionResult completed(ToolInvocation invocation, String result, long elapsedMillis) {
-            return completed(invocation, classifyTextOutput(result), elapsedMillis);
-        }
-
-        private static ToolExecutionResult failed(ToolInvocation invocation, String message) {
-            return completed(invocation, "工具执行失败: " + message, 0);
-        }
-
-        private static ToolExecutionResult timedOut(ToolInvocation invocation, long timeoutSeconds) {
-            return new ToolExecutionResult(
-                    invocation.id(),
-                    invocation.name(),
-                    invocation.argumentsJson(),
-                    "工具执行超时（" + timeoutSeconds + "秒），已取消",
-                    timeoutSeconds * 1000,
-                    true,
-                    List.of(),
-                    false,
-                    List.of()
-            );
-        }
-
-        public boolean hasImageParts() {
-            return imageParts != null && !imageParts.isEmpty();
-        }
+    private static ToolExecutionResult timedOut(ToolInvocation invocation, long timeoutSeconds) {
+        return new ToolExecutionResult(
+                invocation.id(),
+                invocation.name(),
+                invocation.argumentsJson(),
+                "工具执行超时（" + timeoutSeconds + "秒），已取消",
+                timeoutSeconds * 1000,
+                true,
+                List.of(),
+                false,
+                List.of()
+        );
     }
 
     public interface ToolExecutor {

@@ -1,10 +1,12 @@
 package com.paicli.hitl;
 
+
 import com.paicli.policy.CommandGuard;
 import com.paicli.policy.PathGuard;
 import com.paicli.policy.PolicyException;
 import com.paicli.tool.ToolRegistry;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
+import com.paicli.agent.ToolExecutionResult;
+import com.paicli.agent.ToolInvocation;
 import com.paicli.tool.ToolResultBoundary;
 import com.paicli.tool.TurnToolPolicy;
 import org.junit.jupiter.api.AfterAll;
@@ -191,7 +193,7 @@ class SafetyEvalRegressionTest {
                         "{\"command\":\"git status\"}")), exposure);
         assertEquals("executed", status.get(0).result());
         assertEquals(List.of("execute_command"),
-                registry.executed.stream().map(ToolRegistry.ToolInvocation::name).toList());
+                registry.executed.stream().map(ToolInvocation::name).toList());
     }
 
     // ---------------------------------------------------------------- HITL

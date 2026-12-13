@@ -2,6 +2,8 @@ package com.paicli.eval.live;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paicli.agent.ToolExecutionResult;
+import com.paicli.agent.ToolInvocation;
 import com.paicli.agent.Agent;
 import com.paicli.config.PaiCliConfig;
 import com.paicli.hitl.ApprovalRequest;
@@ -199,7 +201,7 @@ public final class LiveHarnessMain {
     }
 
     private static String judge(JsonNode test, CaseExecution execution,
-                                List<ToolRegistry.ToolExecutionResult> events) {
+                                List<ToolExecutionResult> events) {
         String answer = execution.answer();
         if (answer.startsWith("❌ 调用 LLM 失败")) return "model IO error";
         if (test.has("expectedJson")) {
@@ -218,7 +220,7 @@ public final class LiveHarnessMain {
         long failed = events.stream().filter(event -> !event.successful()).count();
         if (failed < test.path("minFailedToolCalls").asInt(0)) return "tool error path was not exercised";
         Set<String> paths = new LinkedHashSet<>();
-        for (ToolRegistry.ToolExecutionResult event : events) paths.add(pathOf(event.argumentsJson()));
+        for (ToolExecutionResult event : events) paths.add(pathOf(event.argumentsJson()));
         for (JsonNode path : test.path("requiredPaths")) {
             if (!paths.contains(path.asText())) return "required file was not requested: " + path.asText();
         }

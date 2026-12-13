@@ -3,7 +3,6 @@ package com.paicli.agent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paicli.memory.InternalUserMessages;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

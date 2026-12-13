@@ -1,5 +1,6 @@
 package com.paicli.eval.headless;
 
+import com.paicli.agent.ToolExecutionResult;
 import com.paicli.hitl.HitlHandler;
 import com.paicli.hitl.HitlToolRegistry;
 

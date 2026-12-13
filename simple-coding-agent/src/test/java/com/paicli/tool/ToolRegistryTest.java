@@ -1,5 +1,7 @@
 package com.paicli.tool;
 
+import com.paicli.agent.ToolExecutionResult;
+import com.paicli.agent.ToolInvocation;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paicli.browser.BrowserConnector;
@@ -36,8 +38,8 @@ class ToolRegistryTest {
         ToolRegistry registry = new ToolRegistry();
 
         ToolOutput output = registry.executeToolOutput("missing_tool", "{}");
-        ToolRegistry.ToolExecutionResult result = registry.executeTools(List.of(
-                new ToolRegistry.ToolInvocation("missing", "missing_tool", "{}"))).get(0);
+        ToolExecutionResult result = registry.executeTools(List.of(
+                new ToolInvocation("missing", "missing_tool", "{}"))).get(0);
 
         assertFalse(output.successful());
         assertFalse(result.successful());
@@ -49,8 +51,8 @@ class ToolRegistryTest {
         ToolRegistry registry = new ToolRegistry();
         registry.setProjectPath(tempDir.toString());
 
-        ToolRegistry.ToolExecutionResult result = registry.executeTools(List.of(
-                new ToolRegistry.ToolInvocation("missing-file", "read_file", "{\"path\":\"missing.txt\"}")))
+        ToolExecutionResult result = registry.executeTools(List.of(
+                new ToolInvocation("missing-file", "read_file", "{\"path\":\"missing.txt\"}")))
                 .get(0);
 
         assertFalse(result.successful());
@@ -104,8 +106,8 @@ class ToolRegistryTest {
                 "execute_command", "{\"command\":\"printf ok\"}");
         ToolOutput failed = registry.executeToolOutput(
                 "execute_command", "{\"command\":\"printf problem; exit 7\"}");
-        ToolRegistry.ToolExecutionResult observed = registry.executeTools(List.of(
-                new ToolRegistry.ToolInvocation(
+        ToolExecutionResult observed = registry.executeTools(List.of(
+                new ToolInvocation(
                         "call-exit-7", "execute_command",
                         "{\"command\":\"printf problem; exit 7\"}"))).get(0);
 
@@ -668,9 +670,9 @@ class ToolRegistryTest {
             }
         };
 
-        List<ToolRegistry.ToolExecutionResult> results = registry.executeTools(List.of(
-                new ToolRegistry.ToolInvocation("call_1", "read_file", "{}"),
-                new ToolRegistry.ToolInvocation("call_2", "grep_code", "{}")
+        List<ToolExecutionResult> results = registry.executeTools(List.of(
+                new ToolInvocation("call_1", "read_file", "{}"),
+                new ToolInvocation("call_2", "grep_code", "{}")
         ));
 
         assertEquals(2, peak.get(), "两个只读工具调用应并行执行");
@@ -687,19 +689,19 @@ class ToolRegistryTest {
         ToolRegistry registry = new ToolRegistry();
         registry.setProjectPath(tempDir.toString());
 
-        List<ToolRegistry.ToolExecutionResult> results = registry.executeTools(List.of(
-                new ToolRegistry.ToolInvocation("e1", "edit_file",
+        List<ToolExecutionResult> results = registry.executeTools(List.of(
+                new ToolInvocation("e1", "edit_file",
                         "{\"path\":\"counter.txt\",\"old_text\":\"a=0\",\"new_text\":\"a=1\"}"),
-                new ToolRegistry.ToolInvocation("e2", "edit_file",
+                new ToolInvocation("e2", "edit_file",
                         "{\"path\":\"counter.txt\",\"old_text\":\"b=0\",\"new_text\":\"b=1\"}"),
-                new ToolRegistry.ToolInvocation("e3", "edit_file",
+                new ToolInvocation("e3", "edit_file",
                         "{\"path\":\"counter.txt\",\"old_text\":\"c=0\",\"new_text\":\"c=1\"}"),
-                new ToolRegistry.ToolInvocation("e4", "edit_file",
+                new ToolInvocation("e4", "edit_file",
                         "{\"path\":\"counter.txt\",\"old_text\":\"d=0\",\"new_text\":\"d=1\"}")
         ));
 
         assertEquals(List.of("e1", "e2", "e3", "e4"), results.stream()
-                .map(ToolRegistry.ToolExecutionResult::id)
+                .map(ToolExecutionResult::id)
                 .toList());
         assertEquals("a=1\nb=1\nc=1\nd=1\n", Files.readString(file), "同一批次的多次编辑都必须保留");
     }
@@ -734,17 +736,17 @@ class ToolRegistryTest {
             }
         };
 
-        List<ToolRegistry.ToolExecutionResult> results = registry.executeTools(List.of(
-                new ToolRegistry.ToolInvocation("r1", "read_file", "1"),
-                new ToolRegistry.ToolInvocation("r2", "grep_code", "2"),
-                new ToolRegistry.ToolInvocation("w1", "write_file", "3"),
-                new ToolRegistry.ToolInvocation("c1", "execute_command", "4"),
-                new ToolRegistry.ToolInvocation("r3", "read_file", "5")
+        List<ToolExecutionResult> results = registry.executeTools(List.of(
+                new ToolInvocation("r1", "read_file", "1"),
+                new ToolInvocation("r2", "grep_code", "2"),
+                new ToolInvocation("w1", "write_file", "3"),
+                new ToolInvocation("c1", "execute_command", "4"),
+                new ToolInvocation("r3", "read_file", "5")
         ));
 
         assertEquals(1, writePeak.get(), "有副作用的工具执行时不应有其他工具同时运行");
         assertEquals(List.of("r1", "r2", "w1", "c1", "r3"), results.stream()
-                .map(ToolRegistry.ToolExecutionResult::id)
+                .map(ToolExecutionResult::id)
                 .toList());
         List<String> order = List.copyOf(executionOrder);
         assertEquals(List.of("write_file:3", "execute_command:4", "read_file:5"), order.subList(2, 5),
@@ -778,16 +780,16 @@ class ToolRegistryTest {
             }
         };
 
-        List<ToolRegistry.ToolExecutionResult> results = registry.executeTools(List.of(
-                new ToolRegistry.ToolInvocation(
+        List<ToolExecutionResult> results = registry.executeTools(List.of(
+                new ToolInvocation(
                         "browser", "mcp__chrome-devtools__new_page", "{}"),
-                new ToolRegistry.ToolInvocation("local", "read_file", "{}")
+                new ToolInvocation("local", "read_file", "{}")
         ));
 
         assertEquals(1, peak.get(), "含浏览器工具的整个批次应串行执行");
         assertEquals(List.of("mcp__chrome-devtools__new_page", "read_file"), executionOrder);
         assertEquals(List.of("browser", "local"), results.stream()
-                .map(ToolRegistry.ToolExecutionResult::id)
+                .map(ToolExecutionResult::id)
                 .toList());
     }
 
@@ -817,9 +819,9 @@ class ToolRegistryTest {
             }
         };
 
-        List<ToolRegistry.ToolExecutionResult> results = registry.executeTools(List.of(
-                new ToolRegistry.ToolInvocation("call_1", "grep_code", "{}"),
-                new ToolRegistry.ToolInvocation("call_2", "read_file", "{}")
+        List<ToolExecutionResult> results = registry.executeTools(List.of(
+                new ToolInvocation("call_1", "grep_code", "{}"),
+                new ToolInvocation("call_2", "read_file", "{}")
         ));
 
         assertTrue(results.get(0).timedOut());

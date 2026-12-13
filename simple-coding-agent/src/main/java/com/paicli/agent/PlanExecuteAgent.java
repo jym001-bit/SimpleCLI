@@ -20,7 +20,6 @@ import com.paicli.tui.AnsiStyle;
 import com.paicli.tool.LoadedSkillMessages;
 import com.paicli.tool.ToolRegistry;
 import com.paicli.tool.ToolResultBoundary;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
 import com.paicli.tool.TurnToolPolicy;
 import com.paicli.tui.TerminalMarkdownRenderer;
 import com.paicli.image.ImageReferenceParser;
@@ -1091,7 +1090,8 @@ public class PlanExecuteAgent {
             log.info("Task {} executing {} tool calls in parallel", taskId, toolCalls.size());
         }
         List<ToolExecutionResult> results = AgentExecutionKernel.executeToolCalls(
-                taskToolPolicy, toolRegistry, toolCalls, toolExposure);
+                toolCalls,
+                invocations -> taskToolPolicy.execute(toolRegistry, invocations, toolExposure));
         observation.acceptance.observe(results);
         long returned = observation.now();
         observation.emit(() -> {

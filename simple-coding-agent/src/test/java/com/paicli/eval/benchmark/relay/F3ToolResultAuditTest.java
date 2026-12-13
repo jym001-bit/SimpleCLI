@@ -2,6 +2,7 @@ package com.paicli.eval.benchmark.relay;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.paicli.agent.ToolExecutionResult;
 import com.paicli.llm.LlmClient;
 import org.junit.jupiter.api.Test;
 import java.io.*;
@@ -153,7 +154,7 @@ class F3ToolResultAuditTest {
         new BenchmarkFramedChannel(new ByteArrayInputStream(new byte[0]), input).write(session(ToolProfile.MOCK_MCP_FILE_ONLY));
         var output = new ByteArrayOutputStream();
         var worker = RelayLlmClient.accept(new BenchmarkFramedChannel(new ByteArrayInputStream(input.toByteArray()), output));
-        var oversized = new com.paicli.tool.ToolRegistry.ToolExecutionResult("id", "read_file", "{}",
+        var oversized = new com.paicli.agent.ToolExecutionResult("id", "read_file", "{}",
                 "x".repeat(MAX_RESULT_CHARS + 1), 1, false, List.of(), true, List.of());
         assertThrows(IllegalStateException.class, () -> worker.observeF3ToolResult(oversized));
         worker.fail("CANDIDATE_WORKER_ERROR", "ordinary outer exception");

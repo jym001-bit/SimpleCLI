@@ -24,7 +24,6 @@ import com.paicli.tui.AnsiStyle;
 import com.paicli.tool.LoadedSkillMessages;
 import com.paicli.tool.ToolRegistry;
 import com.paicli.tool.ToolResultBoundary;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
 import com.paicli.tool.TurnToolPolicy;
 import com.paicli.tui.TerminalMarkdownRenderer;
 import com.paicli.image.ImageReferenceParser;
@@ -1072,7 +1071,8 @@ public class Agent {
             log.info("Executing {} tool calls; read-only calls run in parallel (iteration={})", toolCalls.size(), iteration);
         }
         List<ToolExecutionResult> results = AgentExecutionKernel.executeToolCalls(
-                turnToolPolicy, toolRegistry, toolCalls, toolExposure);
+                toolCalls,
+                invocations -> turnToolPolicy.execute(toolRegistry, invocations, toolExposure));
         for (ToolExecutionResult result : results) {
             log.debug("Tool result preview [{}]: {}", result.name(), preview(result.result(), 300));
             emitToolResultSummary(result);

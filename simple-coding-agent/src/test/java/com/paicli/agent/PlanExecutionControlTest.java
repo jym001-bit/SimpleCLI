@@ -8,8 +8,6 @@ import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.ai.runtime.CancellationToken;
 import com.paicli.tool.ToolRegistry;
 import com.paicli.tool.CommandCancellationFixture;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
-import com.paicli.tool.ToolRegistry.ToolInvocation;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

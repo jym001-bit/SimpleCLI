@@ -3,7 +3,6 @@ package com.paicli.agent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paicli.policy.PathGuard;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
 
 import java.io.IOException;
 import java.nio.file.Files;

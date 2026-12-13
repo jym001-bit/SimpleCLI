@@ -1,5 +1,7 @@
 package com.paicli.tool;
 
+import com.paicli.agent.ToolExecutionResult;
+import com.paicli.agent.ToolInvocation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -55,8 +57,8 @@ class ToolResultOffloaderTest {
         String path = filePath(summary);
 
         String readBackArgs = "{\"path\":\"" + path + "\",\"offset\":1500,\"limit\":3}";
-        ToolRegistry.ToolExecutionResult readBack = registry.executeTools(List.of(
-                new ToolRegistry.ToolInvocation("r1", "read_file", readBackArgs))).get(0);
+        ToolExecutionResult readBack = registry.executeTools(List.of(
+                new ToolInvocation("r1", "read_file", readBackArgs))).get(0);
 
         assertTrue(readBack.result().contains("line-1500"), readBack.result());
         assertFalse(readBack.result().contains("已卸载"), "显式分段读取不应再次卸载");
@@ -86,18 +88,18 @@ class ToolResultOffloaderTest {
         ToolRegistry registry = new ToolRegistry();
         registry.setProjectPath(projectRoot.toString());
         registry.setToolResultOffloader(new ToolResultOffloader(projectRoot, true, 5_000));
-        ToolRegistry.ToolExecutionResult raw = new ToolRegistry.ToolExecutionResult(
+        ToolExecutionResult raw = new ToolExecutionResult(
                 "c1", "web_search", "{}", numberedLines(2_000), 7, false, List.of(), true,
                 List.of("https://example.com/a"));
 
-        ToolRegistry.ToolExecutionResult result = registry.offloadForContext(raw);
+        ToolExecutionResult result = registry.offloadForContext(raw);
 
         assertTrue(result.result().startsWith("[工具输出过大"), result.result());
         assertTrue(result.successful());
         assertEquals("c1", result.id());
         assertEquals(List.of("https://example.com/a"), result.discoveredUrls(),
                 "卸载只改变文本，不能改变 URL 结构化凭据");
-        ToolRegistry.ToolExecutionResult small = new ToolRegistry.ToolExecutionResult(
+        ToolExecutionResult small = new ToolExecutionResult(
                 "c2", "web_search", "{}", "small", 1, false, List.of(), true, List.of());
         assertSame(small, registry.offloadForContext(small), "小结果原样返回");
     }

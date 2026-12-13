@@ -1,5 +1,6 @@
 package com.paicli.eval.benchmark;
 
+import com.paicli.agent.ToolExecutionResult;
 import com.paicli.agent.Agent;
 import com.paicli.agent.ExecutionOutcome;
 import com.paicli.agent.AgentOrchestrator;
@@ -216,7 +217,7 @@ public final class BenchmarkRelayWorkerMain {
     private static final class ToolEvidenceCollector {
         private final List<BenchmarkRelayProtocol.WireToolExecution> executions = new ArrayList<>();
 
-        private synchronized void record(com.paicli.tool.ToolRegistry.ToolExecutionResult result) {
+        private synchronized void record(com.paicli.agent.ToolExecutionResult result) {
             if (executions.size() >= BenchmarkRelayProtocol.MAX_TOOL_EXECUTIONS) {
                 throw new IllegalStateException("benchmark tool execution evidence limit exceeded");
             }

@@ -2,8 +2,8 @@ package com.paicli.tool;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.paicli.llm.LlmClient;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
-import com.paicli.tool.ToolRegistry.ToolInvocation;
+import com.paicli.agent.ToolExecutionResult;
+import com.paicli.agent.ToolInvocation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

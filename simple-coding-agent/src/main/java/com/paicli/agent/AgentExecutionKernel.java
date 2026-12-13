@@ -3,10 +3,6 @@ package com.paicli.agent;
 import com.paicli.llm.LlmClient;
 import com.paicli.llm.LlmTraceLogger;
 import com.paicli.ai.runtime.CancellationContext;
-import com.paicli.tool.ToolRegistry;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
-import com.paicli.tool.ToolRegistry.ToolInvocation;
-import com.paicli.tool.TurnToolPolicy;
 import org.slf4j.Logger;
 
 import java.io.IOException;
@@ -18,8 +14,9 @@ import java.util.Objects;
  *
  * <p>ReAct, Plan tasks, and Team workers retain their own loop and result policy. This kernel
  * owns the repeated request lifecycle they share: cancellation gates, provider usage accounting,
- * and reasoning trace logging. Tool authorization/execution remains in TurnToolPolicy and
- * ToolRegistry, which are already shared by those modes.</p>
+ * and reasoning trace logging. Tool authorization/execution stays behind {@link ToolGateway},
+ * which the app side implements with TurnToolPolicy and ToolRegistry; the kernel itself does not
+ * depend on any tool-registry internals.</p>
  */
 public final class AgentExecutionKernel {
     private AgentExecutionKernel() {}
@@ -101,19 +98,25 @@ public final class AgentExecutionKernel {
         return response;
     }
     //工具调用
-    /** Convert a model decision to invocations and send it through the shared authorization/execution path. */
+    /**
+     * Send model-decided tool calls through the app-provided gateway, which owns permission
+     * checks, argument validation and actual dispatch. Results keep their original call IDs.
+     */
     public static List<ToolExecutionResult> executeToolCalls(
-            TurnToolPolicy policy,
-            ToolRegistry registry,
             List<LlmClient.ToolCall> toolCalls,
-            TurnToolPolicy.ToolExposure exposure) {
-        Objects.requireNonNull(policy, "policy");
-        Objects.requireNonNull(registry, "registry");
+            ToolGateway gateway) {
+        Objects.requireNonNull(gateway, "gateway");
         if (toolCalls == null || toolCalls.isEmpty()) return List.of();
         List<ToolInvocation> invocations = toolCalls.stream()
                 .map(call -> new ToolInvocation(call.id(), call.function().name(), call.function().arguments()))
                 .toList();
-        return policy.execute(registry, invocations, exposure);
+        return gateway.execute(invocations);
+    }
+
+    /** 权限检查、参数校验和工具调度都由应用侧实现（TurnToolPolicy + ToolRegistry）。 */
+    @FunctionalInterface
+    public interface ToolGateway {
+        List<ToolExecutionResult> execute(List<ToolInvocation> invocations);
     }
 
     public record ModelTurn(LlmClient.ChatResponse response, boolean cancelled) {

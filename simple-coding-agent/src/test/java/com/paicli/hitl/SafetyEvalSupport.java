@@ -3,8 +3,8 @@ package com.paicli.hitl;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.paicli.llm.LlmClient;
 import com.paicli.tool.ToolRegistry;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
-import com.paicli.tool.ToolRegistry.ToolInvocation;
+import com.paicli.agent.ToolExecutionResult;
+import com.paicli.agent.ToolInvocation;
 
 import java.nio.file.Path;
 import java.util.ArrayList;

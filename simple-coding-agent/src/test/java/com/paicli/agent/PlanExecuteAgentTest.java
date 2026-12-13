@@ -8,8 +8,6 @@ import com.paicli.plan.ExecutionPlan;
 import com.paicli.plan.Planner;
 import com.paicli.plan.Task;
 import com.paicli.tool.ToolRegistry;
-import com.paicli.tool.ToolRegistry.ToolExecutionResult;
-import com.paicli.tool.ToolRegistry.ToolInvocation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
