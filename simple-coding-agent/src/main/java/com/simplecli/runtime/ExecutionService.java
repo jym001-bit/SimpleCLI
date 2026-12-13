@@ -78,12 +78,7 @@ public final class ExecutionService {
      */
     public static ExecutionOutcome runScoped(RootTaskScope root, Callable<ExecutionOutcome> task) {
         try {
-            ExecutionOutcome outcome = root.run(task);
-            if (root.token().isCancelled() && outcome.reason() != ExecutionOutcome.Reason.CANCELLED) {
-                return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED,
-                        outcome.content(), outcome.displayContent(), outcome.acceptance());
-            }
-            return rewriteBudgetStop(outcome, root);
+            return finishOutcome(root.run(task), root);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "已取消当前任务。");
@@ -127,12 +122,12 @@ public final class ExecutionService {
                     return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已请求取消当前任务。");
                 }
                 try {
-                    return future.get(150, TimeUnit.MILLISECONDS);
+                    return finishOutcome(future.get(150, TimeUnit.MILLISECONDS), root);
                 } catch (java.util.concurrent.TimeoutException ignored) {
                     // 继续监听
                 }
             }
-            return future.get();
+            return finishOutcome(future.get(), root);
         } catch (CancellationException e) {
             return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。");
         } catch (InterruptedException e) {
@@ -146,8 +141,8 @@ public final class ExecutionService {
                 return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。");
             }
             if (cause instanceof RootTaskScope.RootRequestBudgetExceededException) {
-                return new ExecutionOutcome(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED,
-                        "⚠️ 根任务模型请求预算已耗尽。");
+                return finishOutcome(new ExecutionOutcome(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED,
+                        "⚠️ 根任务模型请求预算已耗尽。"), root);
             }
             String message = cause == null || cause.getMessage() == null ? "未知错误" : cause.getMessage();
             return new ExecutionOutcome(ExecutionOutcome.Reason.EXECUTION_ERROR, "❌ 执行失败: " + message);
@@ -165,6 +160,17 @@ public final class ExecutionService {
                 }
             }
         }
+    }
+
+    private static ExecutionOutcome finishOutcome(ExecutionOutcome outcome, RootTaskScope root) {
+        if (root == null) {
+            return outcome;
+        }
+        if (root.token().isCancelled() && outcome.reason() != ExecutionOutcome.Reason.CANCELLED) {
+            return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED,
+                    outcome.content(), outcome.displayContent(), outcome.acceptance());
+        }
+        return rewriteBudgetStop(outcome, root);
     }
 
     /** 预算耗尽时保留正文与验收，只把原因改写成明确的预算终止，不被通用执行错误覆盖。 */

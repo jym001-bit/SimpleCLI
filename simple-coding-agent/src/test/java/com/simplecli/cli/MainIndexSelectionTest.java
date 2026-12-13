@@ -22,7 +22,7 @@ class MainIndexSelectionTest {
         registry.setProjectPath(workspace.toString());
         String expected = otherProject.toAbsolutePath().normalize().toString();
 
-        String target = Main.applyIndexSelection(otherProject.toString(), registry);
+        String target = InteractiveCliSession.applyIndexSelection(otherProject.toString(), registry);
 
         assertEquals(expected, target, "返回的索引目标应是请求的目录");
         assertEquals(expected, registry.ragIndexTarget(), "索引目标记录在独立索引位上");
@@ -34,9 +34,9 @@ class MainIndexSelectionTest {
     void missingIndexTargetKeepsPreviousSelection(@TempDir Path workspace, @TempDir Path otherProject) {
         ToolRegistry registry = new ToolRegistry();
         registry.setProjectPath(workspace.toString());
-        String chosen = Main.applyIndexSelection(otherProject.toString(), registry);
+        String chosen = InteractiveCliSession.applyIndexSelection(otherProject.toString(), registry);
 
-        String kept = Main.applyIndexSelection(otherProject.resolve("definitely-missing").toString(), registry);
+        String kept = InteractiveCliSession.applyIndexSelection(otherProject.resolve("definitely-missing").toString(), registry);
 
         assertEquals(chosen, kept, "索引失败必须保留先前的索引目标");
         assertEquals(chosen, registry.ragIndexTarget());

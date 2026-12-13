@@ -178,7 +178,7 @@ class MainInputNormalizationTest {
             System.setProperty("os.name", "Mac OS X");
             System.clearProperty("java.awt.headless");
 
-            Main.configureAwtForCli();
+            CliStartup.configureAwtForCli();
 
             assertEquals("true", System.getProperty("java.awt.headless"));
         } finally {
@@ -195,7 +195,7 @@ class MainInputNormalizationTest {
             System.setProperty("os.name", "Linux");
             System.clearProperty("java.awt.headless");
 
-            Main.configureAwtForCli();
+            CliStartup.configureAwtForCli();
 
             assertFalse(System.getProperties().containsKey("java.awt.headless"));
         } finally {
