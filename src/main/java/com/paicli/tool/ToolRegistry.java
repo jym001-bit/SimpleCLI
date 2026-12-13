@@ -378,27 +378,30 @@ public class ToolRegistry {
                                 + (MAX_WRITE_FILE_BYTES / 1024 / 1024) + "MB 上限");
                     }
                     Path safe = pathGuard.resolveSafe(path);
-                    String before = null;
                     try {
-                        if (Files.exists(safe) && Files.isRegularFile(safe)) {
-                            before = Files.readString(safe);
-                        }
-                    } catch (Exception ignored) {
-                        // 二进制 / 大文件 / 编码错读不出来时，前文当 null 处理（diff 退化为长度提示）
-                    }
-                    try {
-                        Path parent = safe.getParent();
-                        if (parent != null) {
-                            Files.createDirectories(parent);
-                        }
-                        Files.writeString(safe, content);
-                        try {
-                            writeFileObserver.accept(path, new String[]{before, content});
-                        } catch (Exception ignored) {
-                            // observer 失败不能影响 write_file 主路径
-                        }
-                        runPostEditLspHook(path, safe);
-                        return "文件已写入: " + path;
+                        // 写入协调：与 edit_file / revert_turn 串行化，锁内读取前文并原子替换
+                        return writeCoordinator().withFileLock(safe, () -> {
+                            String before = null;
+                            try {
+                                if (Files.exists(safe) && Files.isRegularFile(safe)) {
+                                    before = Files.readString(safe);
+                                }
+                            } catch (Exception ignored) {
+                                // 二进制 / 大文件 / 编码错读不出来时，前文当 null 处理（diff 退化为长度提示）
+                            }
+                            Path parent = safe.getParent();
+                            if (parent != null) {
+                                Files.createDirectories(parent);
+                            }
+                            writeCoordinator().writeAtomically(safe, content, StandardCharsets.UTF_8);
+                            try {
+                                writeFileObserver.accept(path, new String[]{before, content});
+                            } catch (Exception ignored) {
+                                // observer 失败不能影响 write_file 主路径
+                            }
+                            runPostEditLspHook(path, safe);
+                            return "文件已写入: " + path;
+                        });
                     } catch (Exception e) {
                         return "写入文件失败: " + e.getMessage();
                     }
@@ -485,29 +488,55 @@ public class ToolRegistry {
         if (!Files.isRegularFile(safe)) {
             throw new IllegalArgumentException("目标不是已有的普通文件: " + path);
         }
+        WriteCoordinator coordinator = writeCoordinator();
+        long versionBeforeLock = coordinator.currentVersion(safe);
         try {
-            String before = Files.readString(safe, StandardCharsets.UTF_8);
-            TextEditMatcher.Result edit = TextEditMatcher.apply(before, oldText, newText, replaceAll, path);
-            String after = edit.content();
-            if (after.equals(before)) {
-                throw new IllegalArgumentException("替换前后内容相同，文件未修改: " + path);
-            }
-            int contentBytes = after.getBytes(StandardCharsets.UTF_8).length;
-            if (contentBytes > MAX_WRITE_FILE_BYTES) {
-                throw new PolicyException("编辑后文件 " + contentBytes + " 字节超过 "
-                        + (MAX_WRITE_FILE_BYTES / 1024 / 1024) + "MB 上限");
-            }
-            Files.writeString(safe, after, StandardCharsets.UTF_8);
-            try {
-                writeFileObserver.accept(path, new String[]{before, after});
-            } catch (Exception ignored) {
-                // diff 展示失败不影响已完成的文件编辑
-            }
-            runPostEditLspHook(path, safe);
-            return replaceAll ? "文件已编辑: " + path + "（替换 " + edit.replacements() + " 处）" : "文件已编辑: " + path;
+            // 写入协调：锁内重新读取再匹配写回，并行批次编辑同一文件不会互相覆盖
+            return coordinator.withFileLock(safe, () -> {
+                String before = Files.readString(safe, StandardCharsets.UTF_8);
+                TextEditMatcher.Result edit;
+                try {
+                    edit = TextEditMatcher.apply(before, oldText, newText, replaceAll, path);
+                } catch (IllegalArgumentException matchFailure) {
+                    if (coordinator.currentVersion(safe) != versionBeforeLock) {
+                        throw new IllegalArgumentException(
+                                "编辑冲突: 文件在本次编辑期间已被并发修改，请重新 read_file 后重试。原错误: "
+                                        + matchFailure.getMessage(), matchFailure);
+                    }
+                    throw matchFailure;
+                }
+                // 匹配命中的区段刚被并发写入改过（例如对方把同一处改成了包含 old_text 的新文本，
+                // 字面匹配仍能命中）：按同一处冲突处理，只有先拿到锁的一方成功
+                if (coordinator.conflictsWithConcurrentWrite(safe, versionBeforeLock, edit.matchSpans(), before)) {
+                    throw new IllegalArgumentException(
+                            "编辑冲突: 目标位置刚被并发修改，请重新 read_file 后再编辑: " + path);
+                }
+                String after = edit.content();
+                if (after.equals(before)) {
+                    throw new IllegalArgumentException("替换前后内容相同，文件未修改: " + path);
+                }
+                int contentBytes = after.getBytes(StandardCharsets.UTF_8).length;
+                if (contentBytes > MAX_WRITE_FILE_BYTES) {
+                    throw new PolicyException("编辑后文件 " + contentBytes + " 字节超过 "
+                            + (MAX_WRITE_FILE_BYTES / 1024 / 1024) + "MB 上限");
+                }
+                coordinator.writeAtomically(safe, after, StandardCharsets.UTF_8, edit.replacementSpans());
+                try {
+                    writeFileObserver.accept(path, new String[]{before, after});
+                } catch (Exception ignored) {
+                    // diff 展示失败不影响已完成的文件编辑
+                }
+                runPostEditLspHook(path, safe);
+                return replaceAll ? "文件已编辑: " + path + "（替换 " + edit.replacements() + " 处）" : "文件已编辑: " + path;
+            });
         } catch (IOException e) {
             throw new IllegalStateException("编辑文件失败: " + e.getMessage(), e);
         }
+    }
+
+    /** 当前项目根的写入协调器：同一工作区（跨 ToolRegistry 实例）共享。 */
+    private WriteCoordinator writeCoordinator() {
+        return WriteCoordinator.forRoot(pathGuard.getRootPath());
     }
 
     private String readFileForTool(Path file, Map<String, String> args) throws IOException {
@@ -1005,7 +1034,16 @@ public class ToolRegistry {
                 args -> {
                     int offset = parseInt(args.get("offset"), 1);
                     try {
-                        RestoreResult result = snapshotService.restorePreTurn(Math.max(1, offset));
+                        // 整项目恢复采用工作区独占策略：恢复期间阻塞所有经协调器的文件写入
+                        RestoreResult result = writeCoordinator().withWorkspaceLock(() -> {
+                            try {
+                                return snapshotService.restorePreTurn(Math.max(1, offset));
+                            } catch (IOException ioFailure) {
+                                throw ioFailure;
+                            } catch (Exception restoreFailure) {
+                                throw new IOException("恢复快照执行失败: " + restoreFailure.getMessage(), restoreFailure);
+                            }
+                        });
                         return result.formatForCli();
                     } catch (Exception e) {
                         return "恢复快照失败: " + e.getMessage();

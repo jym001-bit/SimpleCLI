@@ -97,7 +97,7 @@ Plan 的自动重规划现在先经过恢复策略：模型客户端已负责 HT
 
 ### 第七期：异步执行 + 并行工具调用
 
-- 同一轮 LLM 返回多个 `tool_calls` 时，只读工具（`read_file` / `list_dir` / `glob_files` / `grep_code` / `search_code` / `web_search` / `web_fetch` / `load_skill`）并行执行；写文件、执行命令、MCP、记忆写入、回滚和未知工具按原顺序串行，避免多个 `edit_file` 同时改同一文件时丢失修改
+- 同一轮 LLM 返回多个 `tool_calls` 时，只读工具（`read_file` / `list_dir` / `glob_files` / `grep_code` / `search_code` / `web_search` / `web_fetch` / `load_skill`）并行执行；写文件、执行命令、MCP、记忆写入、回滚和未知工具按原顺序串行。跨批次（如 Plan 并行子任务）的文件写入由 `WriteCoordinator` 兜底：锁内重新读取再原子替换，同一处并发修改只有先到的一方成功，后到的报“编辑冲突”要求重新读取
 - ReAct、Plan-and-Execute、Multi-Agent Worker 都复用统一的批量工具执行入口
 - 工具结果仍按原始 `tool_call` 顺序放回对话，保证消息历史符合协议要求
 - 批量工具调用有统一的超时和取消机制作为最后一道保护，单个 `execute_command` 仍保留 60 秒命令级超时

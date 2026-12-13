@@ -25,7 +25,12 @@ final class TextEditMatcher {
     private static final Pattern LINE_NUMBER_PREFIX = Pattern.compile("^\\s*\\d+(?: \\| ?|→|\\t)(.*)$");
     private static final int MAX_REPORTED_LINES = 3;
 
-    record Result(String content, int replacements, boolean fuzzy, boolean lineNumbersStripped) {}
+    /**
+     * @param matchSpans       本次替换命中原文的区段 {start, end}（按内容坐标，非行号）
+     * @param replacementSpans  对应新文本在结果内容中的区段，供写入协调器做并发冲突判定
+     */
+    record Result(String content, int replacements, boolean fuzzy, boolean lineNumbersStripped,
+                  int[][] matchSpans, int[][] replacementSpans) {}
 
     static final class EditException extends IllegalArgumentException {
         EditException(String message) {
@@ -79,7 +84,9 @@ final class TextEditMatcher {
         if (exact.size() == 1) {
             int start = exact.get(0);
             return new Result(splice(content, start, start + matchText.length(), replacement),
-                    1, false, lineNumbersStripped);
+                    1, false, lineNumbersStripped,
+                    new int[][]{{start, start + matchText.length()}},
+                    new int[][]{{start, start + replacement.length()}});
         }
         if (exact.size() > 1) {
             throw duplicate(content, exact, path);
@@ -90,11 +97,18 @@ final class TextEditMatcher {
     private static Result replaceAllExact(String content, String matchText, String replacement, String path,
                                           boolean lineNumbersStripped) {
         StringBuilder out = new StringBuilder(content.length());
+        List<int[]> matchSpans = new ArrayList<>();
+        List<int[]> replacementSpans = new ArrayList<>();
         int count = 0;
+        // shift 是已替换区段造成的输出坐标相对输入坐标的累计偏移
+        int shift = 0;
         int from = 0;
         int index;
         while ((index = content.indexOf(matchText, from)) >= 0) {
             out.append(content, from, index).append(replacement);
+            matchSpans.add(new int[]{index, index + matchText.length()});
+            replacementSpans.add(new int[]{index + shift, index + shift + replacement.length()});
+            shift += replacement.length() - matchText.length();
             from = index + matchText.length();
             count++;
         }
@@ -102,7 +116,8 @@ final class TextEditMatcher {
             throw notFound(path);
         }
         out.append(content, from, content.length());
-        return new Result(out.toString(), count, false, lineNumbersStripped);
+        return new Result(out.toString(), count, false, lineNumbersStripped,
+                matchSpans.toArray(new int[0][]), replacementSpans.toArray(new int[0][]));
     }
 
     private static Result replaceFuzzy(String content, String oldText, String replacement, String path,
@@ -126,7 +141,9 @@ final class TextEditMatcher {
         if (!NormalizedText.of(content.substring(start, end)).text().equals(needle)) {
             throw notFound(path);
         }
-        return new Result(splice(content, start, end, replacement), 1, true, lineNumbersStripped);
+        return new Result(splice(content, start, end, replacement), 1, true, lineNumbersStripped,
+                new int[][]{{start, end}},
+                new int[][]{{start, start + replacement.length()}});
     }
 
     /** 每个非空行都带行号前缀时返回剥掉前缀后的文本，否则返回 null。 */

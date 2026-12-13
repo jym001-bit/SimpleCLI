@@ -59,6 +59,7 @@ src/main/java/com/paicli/
 
 - 内置工具 18 个：`read_file`、`write_file`、`edit_file`、`list_dir`、`glob_files`、`grep_code`、`execute_command`、`create_project`、`search_code`、`web_search`、`web_fetch`、`browser_connect`、`browser_disconnect`、`browser_status`、`save_memory`、`load_skill`、`save_skill_reference`、`revert_turn`。MCP 工具运行时注册，名字是 `mcp__{server}__{tool}`
 - `edit_file` 默认只替换唯一一处匹配的 `old_text`，`replace_all=true` 时全部替换。精确匹配失败后，逐行统一写法再匹配（NFKC、行尾空白、引号、横线、特殊空格）；还失败、并且片段每行都带着 read_file 输出的行号前缀时，去掉行号前缀再试一次。CRLF 文件保留原来的换行符。新建文件用 `write_file`
+- 文件写入统一过 `WriteCoordinator`（`write_file` / `edit_file` / `revert_turn`，按规范化绝对路径做锁键，Windows 上大小写不敏感）：锁内重新读取再写临时文件原子替换；同一处被并发修改时后到的一方报“编辑冲突”，要求重新 `read_file`；`revert_turn` 整项目恢复期间独占阻塞所有写入。新增写文件的工具不要绕过它
 - 读代码默认顺序：`glob_files` → `grep_code` → `read_file`；`search_code`（RAG）只用来做模糊的语义查找
 - MCP 配置合并 `~/.paicli/mcp.json` 和项目里的 `.paicli/mcp.json`；检测到 `STEP_API_KEY` 时自动加上 `step_search`。项目级 server（包括覆盖用户级的同名 server）要 `/mcp trust` 确认后才启动，确认绑定配置内容指纹；stdio 子进程只继承 `McpChildEnvironment` 白名单里的环境变量，不要改回继承全部
 - stdio server 意外退出或连续 2 次 ping 不回（判定卡死）时，移除工具、结束整棵进程树，按 1s/2s/4s 自动重启，连续 3 次没救回来就停下等用户 `/mcp restart`；提示攒在 `McpServerManager.drainNotices()`，等下一个输入框前打印，不在后台线程直接输出。ping 只发给本地 stdio server，server 正在处理请求时跳过
