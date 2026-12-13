@@ -824,40 +824,53 @@ public class PlanExecuteAgent {
                         .map(dep -> new PlanExecutionObserver.DependencyInput(dep.getId(), dep.getStatus(),
                                 PlanExecutionObserver.TextFingerprint.of(dep.getResult()))).toList()));
 
-        StringBuilder allResults = new StringBuilder();
-        TaskStreamRenderer streamRenderer = new TaskStreamRenderer(task.getId(), streamState, out);
-        AgentBudget budget = AgentBudget.fromSystemProperties();
-        RunawayGuard runawayGuard = new RunawayGuard();
+        // 每个任务一个循环体，独占预算、任务流式渲染和结果累积；各阶段动作由内核按
+        // 共享次序调用。IO 失败按 Plan 自己的策略原样抛给上层（恢复策略按 IOException
+        // 分类），只先记部分结果再收尾。
+        PlanTaskLoopBody loop = new PlanTaskLoopBody(task, taskToolPolicy, observation, actor,
+                messages, streamState, out);
+        try {
+            return AgentExecutionKernel.runLoop(llmClient, messages, loop.streamRenderer, loop.budget,
+                    log, "plan-task task=" + task.getId(), loop);
+        } catch (IOException failure) {
+            String partial = (loop.allResults.toString() + loop.streamRenderer.currentContent).trim();
+            if (!partial.isBlank()) task.rememberPartialResult(partial);
+            loop.streamRenderer.finish();
+            throw failure;
+        }
+    }
 
-        while (true) {
-            if (CancellationContext.isCancelled()) {
-                streamRenderer.finish();
-                return TaskRunResult.of(new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED,
-                                "⏹️ 已取消任务 [" + task.getId() + "]。"),
-                        streamRenderer.hasStreamedOutput(), taskToolPolicy);
-            }
+    /**
+     * Plan 单任务在共享循环里的各阶段动作（次序由 {@link AgentExecutionKernel#runLoop} 负责）。
+     * 实例是一个任务独占的：预算、任务流式渲染、结果累积都不跨任务复用。
+     */
+    private final class PlanTaskLoopBody implements AgentExecutionKernel.LoopBody<TaskRunResult> {
+        final AgentBudget budget = AgentBudget.fromSystemProperties();
+        final TaskStreamRenderer streamRenderer;
+        final StringBuilder allResults = new StringBuilder();
+        private final Task task;
+        private final TurnToolPolicy taskToolPolicy;
+        private final PlanObservation observation;
+        private final String actor;
+        private final List<LlmClient.Message> messages;
+        private final PrintStream out;
+        private final RunawayGuard runawayGuard = new RunawayGuard();
+        private TurnToolPolicy.ToolExposure exposure;
 
-            AgentExecutionKernel.IterationAdmission admission = AgentExecutionKernel.admitIteration(budget);
-            if (admission.state() == AgentExecutionKernel.IterationState.CANCELLED) {
-                streamRenderer.finish();
-                return TaskRunResult.of(new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED,
-                                "⏹️ 已取消任务 [" + task.getId() + "]。"),
-                        streamRenderer.hasStreamedOutput(), taskToolPolicy);
-            }
-            if (admission.state() == AgentExecutionKernel.IterationState.BUDGET_EXHAUSTED) {
-                return finalizePartialTask(
-                        task,
-                        messages,
-                        actor,
-                        admission.exitReason(),
-                        budget,
-                        allResults,
-                        streamRenderer,
-                        taskToolPolicy,
-                        out);
-            }
-            int iteration = admission.iteration();
+        PlanTaskLoopBody(Task task, TurnToolPolicy taskToolPolicy, PlanObservation observation,
+                         String actor, List<LlmClient.Message> messages, StreamState streamState,
+                         PrintStream out) {
+            this.task = task;
+            this.taskToolPolicy = taskToolPolicy;
+            this.observation = observation;
+            this.actor = actor;
+            this.messages = messages;
+            this.out = out;
+            this.streamRenderer = new TaskStreamRenderer(task.getId(), streamState, out);
+        }
 
+        @Override
+        public AgentExecutionKernel.IterationPreparation prepareIteration(int iteration) {
             // 调 LLM 前评估 messages 是否接近 window 上限；超阈值压缩早期消息为摘要。
             injectPendingLspDiagnostics(messages, out, actor);
             maybeCompactHistory(messages, out, actor);
@@ -865,69 +878,79 @@ public class PlanExecuteAgent {
             List<LlmClient.Tool> toolDefinitions = llmClient.supportsTools()
                     ? toolRegistry.getToolDefinitions()
                     : null;
-            TurnToolPolicy.ToolExposure toolExposure = taskToolPolicy.expose(toolDefinitions);
+            exposure = taskToolPolicy.expose(toolDefinitions);
             // A failed admitted turn has still consumed its iteration. Replanning must not reset that limit.
             task.setRecoveryIterationAllowance(budget.check() == AgentBudget.ExitReason.WITHIN_BUDGET
                     ? budget.hardMaxIterations() - budget.iteration() : 0);
-            AgentExecutionKernel.ModelTurn modelTurn;
-            try {
-                modelTurn = AgentExecutionKernel.requestModelTurn(
-                    llmClient,
-                    messages,
-                    toolExposure.definitions(),
-                    streamRenderer,
-                    budget,
-                    log,
-                    "plan-task task=" + task.getId() + " iteration=" + iteration
-                );
-            } catch (IOException failure) {
-                String partial = (allResults.toString() + streamRenderer.currentContent).trim();
-                if (!partial.isBlank()) task.rememberPartialResult(partial);
-                streamRenderer.finish();
-                throw failure;
-            }
-            if (modelTurn.cancelled()) {
-                String partial = (allResults.toString() + streamRenderer.currentContent).trim();
-                if (!partial.isBlank()) task.rememberPartialResult(partial);
-                streamRenderer.finish();
-                return TaskRunResult.of(new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED,
-                                "⏹️ 已取消任务 [" + task.getId() + "]。"),
-                        streamRenderer.hasStreamedOutput(), taskToolPolicy);
-            }
-            LlmClient.ChatResponse response = modelTurn.response();
+            return new AgentExecutionKernel.IterationPreparation(
+                    exposure.definitions(),
+                    invocations -> taskToolPolicy.execute(toolRegistry, invocations, exposure));
+        }
 
+        @Override
+        public TaskRunResult budgetExhausted(AgentBudget.ExitReason exitReason) {
+            return finalizePartialTask(task, messages, actor, exitReason, budget, allResults,
+                    streamRenderer, taskToolPolicy, out);
+        }
+
+        @Override
+        public TaskRunResult cancelledBeforeIteration() {
+            streamRenderer.finish();
+            return TaskRunResult.of(new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED,
+                            "⏹️ 已取消任务 [" + task.getId() + "]。"),
+                    streamRenderer.hasStreamedOutput(), taskToolPolicy);
+        }
+
+        @Override
+        public TaskRunResult cancelledDuringModelTurn() {
+            String partial = (allResults.toString() + streamRenderer.currentContent).trim();
+            if (!partial.isBlank()) task.rememberPartialResult(partial);
+            streamRenderer.finish();
+            return TaskRunResult.of(new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED,
+                            "⏹️ 已取消任务 [" + task.getId() + "]。"),
+                    streamRenderer.hasStreamedOutput(), taskToolPolicy);
+        }
+
+        @Override
+        public TaskRunResult finalResponse(int iteration, LlmClient.ChatResponse response) {
             log.info("Task {} iteration {} response: toolCalls={}, reasoningChars={}, contentChars={}",
                     task.getId(),
                     iteration,
                     response.toolCalls() == null ? 0 : response.toolCalls().size(),
                     response.reasoningContent() == null ? 0 : response.reasoningContent().length(),
                     response.content() == null ? 0 : response.content().length());
-
-            if (!response.hasToolCalls()) {
-                conversationLedger.appendMessage(
-                        "plan",
-                        actor,
-                        "llm_response",
-                        LlmClient.Message.assistant(response.reasoningContent(), response.content()));
-                memoryManager.recordTokenUsage(
-                        budget.totalInputTokens(),
-                        budget.totalOutputTokens(),
-                        budget.totalCachedInputTokens());
-                if (!allResults.isEmpty() && (response.content() == null || response.content().isBlank())) {
-                    String toolOnlyResult = allResults.toString().trim();
-                    streamRenderer.finish();
-                    return TaskRunResult.of(toolOnlyResult, streamRenderer.hasStreamedOutput(), taskToolPolicy);
-                }
+            conversationLedger.appendMessage(
+                    "plan",
+                    actor,
+                    "llm_response",
+                    LlmClient.Message.assistant(response.reasoningContent(), response.content()));
+            memoryManager.recordTokenUsage(
+                    budget.totalInputTokens(),
+                    budget.totalOutputTokens(),
+                    budget.totalCachedInputTokens());
+            if (!allResults.isEmpty() && (response.content() == null || response.content().isBlank())) {
+                String toolOnlyResult = allResults.toString().trim();
                 streamRenderer.finish();
-                if (llmClient.looksLikeUnexecutedToolCall(response.content())) {
-                    out.println(AnsiStyle.subtle(Agent.UNEXECUTED_TOOL_CALL_NOTICE));
-                }
-                return TaskRunResult.of(response.content(), streamRenderer.hasStreamedOutput(), taskToolPolicy);
+                return TaskRunResult.of(toolOnlyResult, streamRenderer.hasStreamedOutput(), taskToolPolicy);
             }
+            streamRenderer.finish();
+            if (llmClient.looksLikeUnexecutedToolCall(response.content())) {
+                out.println(AnsiStyle.subtle(Agent.UNEXECUTED_TOOL_CALL_NOTICE));
+            }
+            return TaskRunResult.of(response.content(), streamRenderer.hasStreamedOutput(), taskToolPolicy);
+        }
 
+        @Override
+        public void beforeToolExecution(int iteration, LlmClient.ChatResponse response) {
+            log.info("Task {} iteration {} response: toolCalls={}, reasoningChars={}, contentChars={}",
+                    task.getId(),
+                    iteration,
+                    response.toolCalls() == null ? 0 : response.toolCalls().size(),
+                    response.reasoningContent() == null ? 0 : response.reasoningContent().length(),
+                    response.content() == null ? 0 : response.content().length());
             // 有工具调用：执行工具并将结果回灌到消息历史
             budget.recordToolCalls(response.toolCalls());
-            printToolCalls(out, taskToolPolicy.visibleToolCalls(response.toolCalls(), toolExposure));
+            printToolCalls(out, taskToolPolicy.visibleToolCalls(response.toolCalls(), exposure));
             appendTaskMessage(messages, actor, "llm_response", LlmClient.Message.assistant(
                     response.reasoningContent(),
                     response.content(),
@@ -940,13 +963,41 @@ public class PlanExecuteAgent {
 
             // No idempotency contract exists for arbitrary tools, including MCP tools. Fail closed on replay.
             task.markToolExecutionAttempted();
+            for (LlmClient.ToolCall toolCall : response.toolCalls()) {
+                String toolName = toolCall.function().name();
+                log.info("Task {} scheduling tool {}", task.getId(), toolName);
+                log.debug("Task {} tool args [{}]: {}", task.getId(), toolName, toolCall.function().arguments());
+            }
+            if (response.toolCalls().size() > 1) {
+                log.info("Task {} executing {} tool calls in parallel", task.getId(), response.toolCalls().size());
+            }
+        }
+
+        @Override
+        public void afterToolExecution(int iteration, List<ToolExecutionResult> toolResults) {
+            observation.acceptance.observe(toolResults);
+            long returned = observation.now();
+            observation.emit(() -> {
+                List<PlanExecutionObserver.ToolResult> snapshots = new ArrayList<>();
+                for (int i = 0; i < toolResults.size(); i++) {
+                    ToolExecutionResult result = toolResults.get(i);
+                    snapshots.add(new PlanExecutionObserver.ToolResult(i, result.id(), result.name(),
+                            PlanExecutionObserver.TextFingerprint.of(result.argumentsJson()),
+                            PlanExecutionObserver.TextFingerprint.of(result.result()), result.successful(),
+                            result.timedOut(), result.imageParts().size()));
+                }
+                return new PlanExecutionObserver.ToolBatchReturned(
+                        observation.executionId, returned, task.getId(), iteration, snapshots);
+            });
+            for (ToolExecutionResult result : toolResults) {
+                log.debug("Task {} tool result preview [{}]: {}", task.getId(), result.name(), preview(result.result(), 300));
+            }
             LoadedSkillMessages.Injection skills = LoadedSkillMessages.prepare(
-                    executeToolCalls(task.getId(), iteration, response.toolCalls(), taskToolPolicy,
-                            toolExposure, observation),
+                    toolResults,
                     toolRegistry.getSkillRegistry(),
                     messages);
-            List<ToolExecutionResult> toolResults = skills.results();
-            for (ToolExecutionResult toolResult : toolResults) {
+            List<ToolExecutionResult> executedResults = skills.results();
+            for (ToolExecutionResult toolResult : executedResults) {
                 allResults.append(toolResult.result()).append("\n");
                 appendTaskMessage(
                         messages,
@@ -955,9 +1006,9 @@ public class PlanExecuteAgent {
                         LlmClient.Message.tool(toolResult.id(), ToolResultBoundary.wrap(toolResult)));
             }
             task.rememberPartialResult(allResults.toString().trim());
-            appendImageToolMessages(messages, toolResults, actor);
+            appendImageToolMessages(messages, executedResults, actor);
             appendLoadedSkillMessage(messages, skills.message(), actor);
-            runawayGuard.observe(toolResults).ifPresent(reminder -> {
+            runawayGuard.observe(executedResults).ifPresent(reminder -> {
                 appendTaskMessage(messages, actor, "runaway_reminder", LlmClient.Message.user(reminder));
                 out.println(AnsiStyle.subtle("  ↻ [" + task.getId() + "] 检测到重复的工具调用，已提醒模型换个思路"));
             });
@@ -1073,43 +1124,6 @@ public class PlanExecuteAgent {
             return normalized;
         }
         return normalized.substring(0, maxLength) + "...";
-    }
-
-    private List<ToolExecutionResult> executeToolCalls(String taskId, int iteration,
-                                                       List<LlmClient.ToolCall> toolCalls,
-                                                       TurnToolPolicy taskToolPolicy,
-                                                       TurnToolPolicy.ToolExposure toolExposure,
-                                                       PlanObservation observation) {
-        for (LlmClient.ToolCall toolCall : toolCalls) {
-            String toolName = toolCall.function().name();
-            log.info("Task {} scheduling tool {}", taskId, toolName);
-            log.debug("Task {} tool args [{}]: {}", taskId, toolName, toolCall.function().arguments());
-        }
-
-        if (toolCalls.size() > 1) {
-            log.info("Task {} executing {} tool calls in parallel", taskId, toolCalls.size());
-        }
-        List<ToolExecutionResult> results = AgentExecutionKernel.executeToolCalls(
-                toolCalls,
-                invocations -> taskToolPolicy.execute(toolRegistry, invocations, toolExposure));
-        observation.acceptance.observe(results);
-        long returned = observation.now();
-        observation.emit(() -> {
-            List<PlanExecutionObserver.ToolResult> snapshots = new ArrayList<>();
-            for (int i = 0; i < results.size(); i++) {
-                ToolExecutionResult result = results.get(i);
-                snapshots.add(new PlanExecutionObserver.ToolResult(i, result.id(), result.name(),
-                        PlanExecutionObserver.TextFingerprint.of(result.argumentsJson()),
-                        PlanExecutionObserver.TextFingerprint.of(result.result()), result.successful(),
-                        result.timedOut(), result.imageParts().size()));
-            }
-            return new PlanExecutionObserver.ToolBatchReturned(
-                    observation.executionId, returned, taskId, iteration, snapshots);
-        });
-        for (ToolExecutionResult result : results) {
-            log.debug("Task {} tool result preview [{}]: {}", taskId, result.name(), preview(result.result(), 300));
-        }
-        return results;
     }
 
     private void appendImageToolMessages(List<LlmClient.Message> messages,
