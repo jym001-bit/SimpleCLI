@@ -99,6 +99,33 @@ class DurableTaskManagerTest {
         }
     }
 
+    /**
+     * P2 守卫：cancel() 返回 true 后立即查询，部分正文与执行线程退出确认必须已经落库。
+     * 修复前这一条靠 Worker 与取消线程竞争管理器监视器的顺序碰巧成立（正文提交晚于
+     * 停止信号）；修复后停止信号在结果与清理状态提交后才发出，成为确定性保证。
+     */
+    @Test
+    void cancelReturnsOnlyAfterPartialContentIsCommitted(@TempDir Path tempDir) throws Exception {
+        try (DurableTaskManager manager = new DurableTaskManager(tempDir.resolve("tasks.db"), prompt -> {
+            try {
+                new CountDownLatch(1).await();
+            } catch (InterruptedException cancelled) {
+                return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "cancel partial");
+            }
+            throw new AssertionError("unreachable");
+        }, 1)) {
+            manager.start();
+            DurableTask task = manager.enqueue("slow");
+            waitUntilStatus(manager, task.id(), TaskStatus.RUNNING);
+
+            assertTrue(manager.cancel(task.id()));
+            DurableTask row = manager.find(task.id()).orElseThrow();
+            assertEquals(TaskStatus.CANCELED, row.status());
+            assertEquals("cancel partial", row.result(), "cancel() 返回时部分正文必须已经提交");
+            assertEquals(TaskCleanupState.STOPPED, row.cleanupState(), "cancel() 返回时执行线程退出确认必须已提交");
+        }
+    }
+
     @Test
     void cancelsRunningTask(@TempDir Path tempDir) throws Exception {
         try (DurableTaskManager manager = new DurableTaskManager(
