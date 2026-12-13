@@ -190,10 +190,15 @@ public class AgentBudget {
                 + "不得声称任务已经全部完成。";
     }
 
+    /**
+     * 停滞签名与 {@link RunawayGuard} 的动作标识用同一套参数表示：工具名 + 按键排序的
+     * 稳定序列化参数（数组顺序、数值、字符串保留；批内调用顺序保留）。模型交替交换
+     * JSON 键的顺序也算同一个动作，不会绕开停滞兜底。
+     */
     private static String signatureOf(List<LlmClient.ToolCall> toolCalls) {
         StringBuilder sb = new StringBuilder();
         for (LlmClient.ToolCall tc : toolCalls) {
-            sb.append(tc.function().name()).append('|').append(tc.function().arguments()).append(';');
+            sb.append(RunawayGuard.actionKey(tc.function().name(), tc.function().arguments())).append(';');
         }
         return sb.toString();
     }
