@@ -26,7 +26,7 @@ public final class ReferenceCheckMain {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static final String USAGE = """
-            用法: java -cp target/simplecli-1.0-SNAPSHOT.jar com.simplecli.eval.runner.ReferenceCheckMain [选项]
+            用法: java -cp target/simplecli-eval-1.0-SNAPSHOT.jar com.simplecli.eval.runner.ReferenceCheckMain [选项]
 
               --tasks <文件>   任务定义 JSON（必填）
               --keep-temp      保留临时目录，便于排查

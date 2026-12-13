@@ -19,6 +19,8 @@
         <!-- simple-tui 是终端组件层，被应用层依赖，不依赖模型 -->
         <module>simple-tui</module>
         <module>simple-coding-agent</module>
+        <!-- simple-eval 是评测层（AgentBench runner/headless/评分），单向依赖应用，应用不依赖它 -->
+        <module>simple-eval</module>
     </modules>
 
     <properties>
