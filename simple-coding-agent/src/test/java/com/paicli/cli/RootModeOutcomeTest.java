@@ -2,7 +2,8 @@ package com.paicli.cli;
 
 import com.paicli.agent.*;
 import com.paicli.config.PaiCliConfig;
-import com.paicli.hitl.HitlHandler;
+import com.paicli.hitl.RendererHitlHandler;
+import com.paicli.render.PlainRenderer;
 import com.paicli.llm.LlmClient;
 import com.paicli.memory.MemoryManager;
 import com.paicli.ai.runtime.CancellationContext;
@@ -26,7 +27,6 @@ import java.util.concurrent.*;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 /** Real Plan/Team loops through the actual CLI cancellation boundary and TUI command routes. */
 class RootModeOutcomeTest {
@@ -190,27 +190,110 @@ class RootModeOutcomeTest {
         runTui(mode, Case.STREAM_SUCCESS);
     }
 
-    private void runTui(Mode mode, Case test) throws Exception {
-        Script client = new Script(mode, test);
-        Agent react = new Agent(client, registry());
-        react.getMemoryManager().setAutoFactExtractionEnabled(false);
-        CenterPane center = mock(CenterPane.class);
-        try (TuiSessionController tui = new TuiSessionController(new PaiCliConfig(), client, react,
-                mock(HitlHandler.class), center, mock(StatusPane.class), () -> {}, () -> {}, Runnable::run)) {
+    @ParameterizedTest @EnumSource(Mode.class)
+    void actualTuiBlocksSecondModelRequest(Mode mode) throws Exception {
+        set("paicli.root.model.request.limit", "1");
+        Script client = new Script(mode, Case.NORMAL);
+        try (TuiSessionController tui = tui(client, new RecordingCenter(new PaiCliConfig(), client))) {
             tui.submit((mode == Mode.PLAN ? "/plan " : "/team ") + "inspect");
-            var field = TuiSessionController.class.getDeclaredField("currentTask");
-            field.setAccessible(true);
-            ((Future<?>) field.get(tui)).get(8, TimeUnit.SECONDS);
+            waitForTui(tui);
+            assertEquals(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED, tui.getLastOutcome().reason());
+            assertEquals(1, client.calls);
+        }
+    }
+
+    @Test void tuiCancelDoesNotStartAnotherTurnUntilTheWorkerExits() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch interrupted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Script client = new Script(Mode.PLAN, Case.NORMAL) {
+            @Override public ChatResponse chat(List<Message> messages, List<Tool> tools, StreamListener listener) throws IOException {
+                calls++;
+                var token = CancellationContext.current();
+                assertNotNull(token);
+                entered.countDown();
+                try {
+                    release.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException stop) {
+                    assertTrue(token.isCancelled());
+                    interrupted.countDown();
+                    try {
+                        release.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException repeated) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                throw new IOException("stopped");
+            }
+        };
+        RecordingCenter center = new RecordingCenter(new PaiCliConfig(), client);
+        try (TuiSessionController tui = tui(client, center)) {
+            tui.submit("/model list");
+            assertTrue(center.system.stream().anyMatch(s -> s.contains("其余管理命令")));
+            assertEquals(0, client.calls);
+            tui.submit("/plan inspect");
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS));
+                tui.submit("/cancel");
+                assertTrue(interrupted.await(5, TimeUnit.SECONDS));
+                tui.submit("/plan inspect again");
+                assertTrue(center.system.stream().anyMatch(s -> s.contains("当前任务仍在运行")));
+            } finally {
+                release.countDown();
+            }
+            waitForTui(tui);
+            assertEquals(ExecutionOutcome.Reason.CANCELLED, tui.getLastOutcome().reason());
+            assertEquals(1, client.calls);
+        }
+    }
+
+    private void runTui(Mode mode, Case test) throws Exception {
+        PrintStream originalOut = System.out;
+        Script client = new Script(mode, test) {
+            @Override public ChatResponse chat(List<Message> messages, List<Tool> tools, StreamListener listener) throws IOException {
+                assertSame(originalOut, System.out, "TUI execution must not redirect process output");
+                return super.chat(messages, tools, listener);
+            }
+        };
+        RecordingCenter center = new RecordingCenter(new PaiCliConfig(), client);
+        try (TuiSessionController tui = tui(client, center)) {
+            tui.submit((mode == Mode.PLAN ? "/plan " : "/team ") + "inspect");
+            waitForTui(tui);
             assertEquals(reason(test), tui.getLastOutcome().reason());
             if (test == Case.STREAM_SUCCESS) {
                 assertTrue(tui.getLastOutcome().content().contains(FULL));
-                var output = org.mockito.ArgumentCaptor.forClass(String.class);
-                verify(center).appendAssistantOutput(output.capture());
-                String rendered = output.getValue().replaceAll("\\s+", ""); // Renderer may wrap long lines.
+                assertEquals(1, center.assistant.size());
+                String output = center.assistant.get(0);
+                String rendered = output.replaceAll("\\s+", ""); // Renderer may wrap long lines.
                 assertEquals(1, rendered.split(java.util.regex.Pattern.quote(FULL), -1).length - 1,
-                        "Complete result must occur once after line-wrap normalization: " + output.getValue());
+                        "Complete result must occur once after line-wrap normalization: " + output);
             }
         }
+    }
+
+    private TuiSessionController tui(LlmClient client, RecordingCenter center) {
+        PaiCliConfig config = new PaiCliConfig();
+        LlmClient counted = RootTaskLlmClient.wrap(client);
+        Agent react = new Agent(counted, registry());
+        react.getMemoryManager().setAutoFactExtractionEnabled(false);
+        return new TuiSessionController(config, counted, react, new RendererHitlHandler(new PlainRenderer(), false),
+                center, new StatusPane(config, client), () -> {}, () -> {}, Runnable::run);
+    }
+
+    private static void waitForTui(TuiSessionController tui) throws Exception {
+        var field = TuiSessionController.class.getDeclaredField("currentTask");
+        field.setAccessible(true);
+        ((Future<?>) field.get(tui)).get(8, TimeUnit.SECONDS);
+    }
+
+    private static final class RecordingCenter extends CenterPane {
+        final List<String> assistant = new ArrayList<>();
+        final List<String> system = new CopyOnWriteArrayList<>();
+
+        RecordingCenter(PaiCliConfig config, LlmClient client) { super(config, client); }
+
+        @Override public void appendAssistantOutput(String output) { assistant.add(output); }
+        @Override public void appendSystemMessage(String output) { system.add(output); }
     }
 
     @Test void workerRepairErrorsCannotBecomeRootSuccessOrUnblockDependents() throws Exception {

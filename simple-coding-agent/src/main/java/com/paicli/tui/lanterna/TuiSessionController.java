@@ -12,8 +12,8 @@ import com.paicli.memory.LongTermMemory;
 import com.paicli.memory.MemoryCommandArgs;
 import com.paicli.memory.MemoryEntry;
 import com.paicli.memory.MemoryManager;
-import com.paicli.ai.runtime.CancellationContext;
-import com.paicli.ai.runtime.CancellationToken;
+import com.paicli.runtime.ExecutionService;
+import com.paicli.runtime.RootTaskScope;
 import com.paicli.snapshot.RestoreResult;
 import com.paicli.snapshot.SnapshotService;
 import com.paicli.snapshot.TurnSnapshot;
@@ -36,8 +36,6 @@ import java.util.function.Consumer;
  */
 public final class TuiSessionController implements AutoCloseable {
 
-    private static final Object STDOUT_CAPTURE_LOCK = new Object();
-
     private final PaiCliConfig config;
     private final LlmClient llmClient;
     private final Agent reactAgent;
@@ -51,7 +49,7 @@ public final class TuiSessionController implements AutoCloseable {
     private final ConversationSnapshot history;
 
     private volatile Future<?> currentTask;
-    private volatile CancellationToken currentToken;
+    private volatile RootTaskScope currentRoot;
 
     public TuiSessionController(PaiCliConfig config,
                                 LlmClient llmClient,
@@ -89,13 +87,7 @@ public final class TuiSessionController implements AutoCloseable {
             return;
         }
 
-        if (isTaskRunning()) {
-            appendSystem("当前任务仍在运行，请等待完成或输入 /cancel。");
-            return;
-        }
-
-        appendUser(input);
-        currentTask = executor.submit(() -> runAgentTask(input, RunMode.REACT));
+        startTask(input, input, RunMode.REACT);
     }
 
     private boolean handleCommand(String input) {
@@ -105,11 +97,9 @@ public final class TuiSessionController implements AutoCloseable {
             return true;
         }
         if ("/cancel".equals(lower) || "cancel".equals(lower)) {
-            CancellationToken token = currentToken;
-            Future<?> task = currentTask;
-            if (token != null && task != null && !task.isDone()) {
-                token.cancel();
-                task.cancel(true);
+            RootTaskScope root = currentRoot;
+            if (root != null && !root.isStopped()) {
+                root.requestCancel();
                 appendSystem("已请求取消当前任务。");
             } else {
                 appendSystem("当前没有正在运行的任务。");
@@ -220,12 +210,7 @@ public final class TuiSessionController implements AutoCloseable {
                 appendSystem("请提供计划任务，例如 /plan 重构这个类。");
                 return true;
             }
-            if (isTaskRunning()) {
-                appendSystem("当前任务仍在运行，请等待完成或输入 /cancel。");
-                return true;
-            }
-            appendUser(input);
-            currentTask = executor.submit(() -> runAgentTask(task, RunMode.PLAN));
+            startTask(input, task, RunMode.PLAN);
             return true;
         }
         if (lower.startsWith("/team ")) {
@@ -234,12 +219,7 @@ public final class TuiSessionController implements AutoCloseable {
                 appendSystem("请提供协作任务，例如 /team 检查并修复测试。");
                 return true;
             }
-            if (isTaskRunning()) {
-                appendSystem("当前任务仍在运行，请等待完成或输入 /cancel。");
-                return true;
-            }
-            appendUser(input);
-            currentTask = executor.submit(() -> runAgentTask(task, RunMode.TEAM));
+            startTask(input, task, RunMode.TEAM);
             return true;
         }
         if (input.startsWith("/")) {
@@ -256,69 +236,84 @@ public final class TuiSessionController implements AutoCloseable {
         return false;
     }
 
-    private void runAgentTask(String input, RunMode mode) {
-        lastOutcome = null;
-        TaskContract contract = TaskContract.understand(input);
-        if (contract.needsConfirmation()) {
-            appendSystem(contract.confirmationSummary() + "\n请修改后重新提交完整任务。");
+    private synchronized void startTask(String submitted, String input, RunMode mode) {
+        if (executor.isShutdown()) {
             return;
         }
-        CancellationToken token = CancellationContext.startRun();
-        currentToken = token;
-        statusPane.startTimer();
-        statusPane.updateMode(mode.label);
-        appendSystem(mode.label + " 运行中...");
-        String output;
-        try {
-            SnapshotService snapshots = reactAgent.getToolRegistry().getSnapshotService();
-            output = captureStdout(() -> snapshots.runTurn(mode.name().toLowerCase(), input, () -> switch (mode) {
-                    case REACT -> recordOutcome(reactAgent.runWithOutcome(input, contract));
-                    case PLAN -> {
-                        PlanExecuteAgent planAgent = new PlanExecuteAgent(
-                                llmClient,
-                                reactAgent.getToolRegistry(),
-                                reactAgent.getMemoryManager(),
-                                (goal, plan) -> PlanExecuteAgent.PlanReviewDecision.execute()
-                        );
-                        planAgent.setConversationLedger(reactAgent.getConversationLedger());
-                        yield recordOutcome(planAgent.runWithOutcome(input, contract));
-                    }
-                    case TEAM -> {
-                        AgentOrchestrator orchestrator = new AgentOrchestrator(
-                                llmClient,
-                                reactAgent.getToolRegistry(),
-                                reactAgent.getMemoryManager()
-                        );
-                        orchestrator.setConversationLedger(reactAgent.getConversationLedger());
-                        yield recordOutcome(orchestrator.runWithOutcome(input, contract));
-                    }
-                }));
-        } catch (Exception e) {
-            output = "执行失败: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
-            lastOutcome = new ExecutionOutcome(token.isCancelled() ? ExecutionOutcome.Reason.CANCELLED
-                    : ExecutionOutcome.Reason.EXECUTION_ERROR, output);
-        } finally {
-            CancellationContext.clear(token);
-            currentToken = null;
-            ui(() -> {
-                statusPane.stopTimer();
-                statusPane.updateMode("ReAct");
-            });
+        if (isTaskRunning()) {
+            appendSystem("当前任务仍在运行，请等待完成或输入 /cancel。");
+            return;
         }
-        appendAssistant(cleanOutput(output));
-        if (lastOutcome != null && lastOutcome.acceptance() != null)
-            appendSystem(lastOutcome.acceptance().terminalSummary());
+        appendUser(submitted);
+        RootTaskScope root = new RootTaskScope();
+        currentRoot = root;
+        currentTask = executor.submit(() -> runAgentTask(input, mode, root));
+    }
+
+    private void runAgentTask(String input, RunMode mode, RootTaskScope root) {
+        lastOutcome = null;
+        try {
+            TaskContract contract = TaskContract.understand(input);
+            if (contract.needsConfirmation() && !root.token().isCancelled()) {
+                appendSystem(contract.confirmationSummary() + "\n请修改后重新提交完整任务。");
+                return;
+            }
+            ui(() -> {
+                statusPane.startTimer();
+                statusPane.updateMode(mode.label);
+            });
+            appendSystem(mode.label + " 运行中...");
+            // ReAct 已经通过 LanternaRenderer 实时显示；Plan 和 Team 保留逐轮汇总显示。
+            ByteArrayOutputStream progress = new ByteArrayOutputStream();
+            ExecutionOutcome outcome;
+            try (PrintStream out = new PrintStream(progress, true, StandardCharsets.UTF_8)) {
+                outcome = ExecutionService.runScoped(root, () -> {
+                    SnapshotService snapshots = reactAgent.getToolRegistry().getSnapshotService();
+                    return snapshots.runTurn(mode.name().toLowerCase(), input,
+                            () -> executeMode(input, mode, contract, out));
+                });
+            } finally {
+                ui(() -> {
+                    statusPane.stopTimer();
+                    statusPane.updateMode("ReAct");
+                });
+            }
+            lastOutcome = outcome;
+            String output = cleanOutput(progress.toString(StandardCharsets.UTF_8));
+            String remaining = cleanOutput(outcome.displayContent());
+            appendAssistant(output.isEmpty() ? remaining : remaining.isEmpty() ? output : output + "\n" + remaining);
+            if (outcome.acceptance() != null) {
+                appendSystem(outcome.acceptance().terminalSummary());
+            }
+        } finally {
+            root.confirmStopped();
+            currentRoot = null;
+        }
+    }
+
+    private ExecutionOutcome executeMode(String input, RunMode mode, TaskContract contract, PrintStream out) {
+        return switch (mode) {
+            case REACT -> reactAgent.runWithOutcome(input, contract);
+            case PLAN -> {
+                PlanExecuteAgent planAgent = new PlanExecuteAgent(llmClient,
+                        reactAgent.getToolRegistry(), reactAgent.getMemoryManager(),
+                        (goal, plan) -> PlanExecuteAgent.PlanReviewDecision.execute(), out);
+                planAgent.setConversationLedger(reactAgent.getConversationLedger());
+                yield planAgent.runWithOutcome(input, contract);
+            }
+            case TEAM -> {
+                AgentOrchestrator orchestrator = new AgentOrchestrator(llmClient,
+                        reactAgent.getToolRegistry(), reactAgent.getMemoryManager(), out);
+                orchestrator.setConversationLedger(reactAgent.getConversationLedger());
+                yield orchestrator.runWithOutcome(input, contract);
+            }
+        };
     }
 
     private volatile ExecutionOutcome lastOutcome;
 
-    /** Machine state remains available after stdout/display formatting. */
+    /** 供调用方读取终止原因，不从界面文字反推。 */
     public ExecutionOutcome getLastOutcome() { return lastOutcome; }
-
-    private String recordOutcome(ExecutionOutcome outcome) {
-        lastOutcome = outcome;
-        return outcome.displayContent();
-    }
 
     private String formatSnapshots() {
         try {
@@ -367,25 +362,6 @@ public final class TuiSessionController implements AutoCloseable {
         }
     }
 
-    private static String captureStdout(ThrowingSupplier<String> supplier) throws Exception {
-        synchronized (STDOUT_CAPTURE_LOCK) {
-            PrintStream originalOut = System.out;
-            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            try (PrintStream capture = new PrintStream(buffer, true, StandardCharsets.UTF_8)) {
-                System.setOut(capture);
-                String response = supplier.get();
-                capture.flush();
-                String streamed = buffer.toString(StandardCharsets.UTF_8);
-                if (response != null && !response.isBlank()) {
-                    return streamed + (streamed.endsWith("\n") || streamed.isBlank() ? "" : "\n") + response;
-                }
-                return streamed;
-            } finally {
-                System.setOut(originalOut);
-            }
-        }
-    }
-
     private boolean isTaskRunning() {
         Future<?> task = currentTask;
         return task != null && !task.isDone();
@@ -413,8 +389,11 @@ public final class TuiSessionController implements AutoCloseable {
             return;
         }
         try {
-            history.append(ConversationSnapshot.MessageRecord.of(role, cleanOutput(message)));
-            history.save();
+            // 命令由界面线程处理，结果由执行线程回写，两者不能同时修改待保存的消息。
+            synchronized (history) {
+                history.append(ConversationSnapshot.MessageRecord.of(role, cleanOutput(message)));
+                history.save();
+            }
         } catch (Exception e) {
             ui(() -> centerPane.appendSystemMessage("对话历史保存失败: " + e.getMessage()));
         }
@@ -454,16 +433,12 @@ public final class TuiSessionController implements AutoCloseable {
     }
 
     @Override
-    public void close() {
-        Future<?> task = currentTask;
-        if (task != null && !task.isDone()) {
-            CancellationToken token = currentToken;
-            if (token != null) {
-                token.cancel();
-            }
-            task.cancel(true);
+    public synchronized void close() {
+        RootTaskScope root = currentRoot;
+        if (root != null && !root.isStopped()) {
+            root.requestCancel();
         }
-        executor.shutdownNow();
+        executor.shutdown();
     }
 
     private enum RunMode {
@@ -476,10 +451,5 @@ public final class TuiSessionController implements AutoCloseable {
         RunMode(String label) {
             this.label = label;
         }
-    }
-
-    @FunctionalInterface
-    private interface ThrowingSupplier<T> {
-        T get() throws Exception;
     }
 }

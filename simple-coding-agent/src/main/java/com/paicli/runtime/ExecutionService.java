@@ -73,6 +73,35 @@ public final class ExecutionService {
     }
 
     /**
+     * 渠道已安排好执行线程时，在该线程绑定本轮根任务并统一处理停止原因。
+     * 调用方持有 root 以响应取消，并在结果发布后确认停止。
+     */
+    public static ExecutionOutcome runScoped(RootTaskScope root, Callable<ExecutionOutcome> task) {
+        try {
+            ExecutionOutcome outcome = root.run(task);
+            if (root.token().isCancelled() && outcome.reason() != ExecutionOutcome.Reason.CANCELLED) {
+                return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED,
+                        outcome.content(), outcome.displayContent(), outcome.acceptance());
+            }
+            return rewriteBudgetStop(outcome, root);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "已取消当前任务。");
+        } catch (CancellationException cancelled) {
+            return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "已取消当前任务。");
+        } catch (RootTaskScope.RootRequestBudgetExceededException budget) {
+            return rewriteBudgetStop(new ExecutionOutcome(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED,
+                    "⚠️ 根任务模型请求预算已耗尽。"), root);
+        } catch (Exception failure) {
+            if (root.token().isCancelled()) {
+                return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "已取消当前任务。");
+            }
+            String message = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+            return new ExecutionOutcome(ExecutionOutcome.Reason.EXECUTION_ERROR, "执行失败: " + message);
+        }
+    }
+
+    /**
      * 交互执行：任务切到独立线程执行，等待线程监听取消（CLI 的 ESC 轮询）。
      * raw mode 的进出由 CancelWatch 实现；无监听（watch 为 null）时原地等待任务完成。
      */
