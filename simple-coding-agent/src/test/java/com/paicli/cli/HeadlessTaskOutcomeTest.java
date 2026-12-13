@@ -18,7 +18,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -227,14 +226,8 @@ class HeadlessTaskOutcomeTest {
         fail("operation did not finish");
     }
 
-    private static ExecutionOutcome headless(String prompt, LlmClient client) throws Exception {
-        var method = Main.class.getDeclaredMethod("runHeadlessTask", String.class, LlmClient.class);
-        method.setAccessible(true);
-        try { return (ExecutionOutcome) method.invoke(null, prompt, client); }
-        catch (InvocationTargetException failure) {
-            if (failure.getCause() instanceof Exception cause) throw cause;
-            throw failure;
-        }
+    private static ExecutionOutcome headless(String prompt, LlmClient client) {
+        return HeadlessTaskEntry.runHeadlessTask(prompt, client);
     }
 
     private static class ControlledClient implements LlmClient {

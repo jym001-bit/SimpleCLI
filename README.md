@@ -297,7 +297,7 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 | **plain 备用形态** | `PAICLI_RENDERER=plain` | 纯 println，无折叠 / 状态栏，等价 v15 行为 |
 
 - 三种形态共享同一套 `Agent` / `ToolRegistry` / `MemoryManager` / MCP server / SkillRegistry / HITL handler，不创建孤立空会话
-- 普通输入走 ReAct；`/plan <任务>` 走 Plan-and-Execute；`/team <任务>` 走 Multi-Agent；`/cancel` 可取消运行中任务
+- 普通输入走 ReAct；`/plan <任务>` 直接按计划执行，不弹出行内审阅；`/team <任务>` 走多 Agent 协作；`/cancel` 请求取消，当前执行退出后才接纳下一轮。
 - 通用命令：`/mode`（或 Shift+Tab）、`/clear`、`/context`、`/memory`、`/memory clear`、`/save <事实>`、`/export`、`/resume`、`/better-harness`、`/hitl`、`/hitl on`、`/hitl default`、`/config`、`/exit`
 - Lanterna 的展示快照保存到 `~/.paicli/history/session_*.jsonl`
 - 完整会话记录保存到 `~/.paicli/history/raw/session-*.jsonl`，每个会话一个文件：默认 CLI 的 ReAct / Plan / Team 写进同一个文件，只追加不改写，system、user、assistant、工具调用和工具结果都原样保留（含思考内容、工具参数/结果和图片数据）。`/clear` 和上下文压缩只改下一轮发给模型的内容，不改写已保存的记录；压缩后会把模型当前看到的完整对话补记一份，供 `/resume` 还原。POSIX 下目录为 0700、文件为 0600。记录可能包含敏感内容，请勿提交或随意分享
@@ -334,6 +334,10 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 - Prompt 改动审计模板见 `docs/prompt-analysis-template.md`
 - 默认共享 `handoff.md` 遵守用户明确的机器可读输出格式；只返回 JSON/CSV/XML 等时不附加代码围栏、解释或总结，只有未指定严格格式时才使用普通交付总结。这是提示词约束，不是 JSON 自动修复或强制 Schema 输出。
 
+### 各入口共用的模型请求上限
+
+默认命令行、全屏终端、后台任务、HTTP 和微信的每轮任务都单独计数。需要限制时，在 `java -jar` 前加 JVM 参数 `-Dpaicli.root.model.request.limit=10`。额度用完后不会继续发第 11 次请求，也不把没做完的任务算成功。后台任务和 HTTP 用 `MODEL_REQUEST_BUDGET_EXCEEDED` 记录具体原因。
+
 ### 第二十期：异步后台任务 + Runtime API（MVP）
 
 - `DurableTaskManager` 使用 SQLite 持久化后台任务队列，默认位置 `~/.paicli/tasks/tasks.db`
@@ -369,7 +373,7 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 - 默认不开启微信通道；用户必须主动执行 `setup` 并扫码确认完成绑定
 - 支持在 Warp / iTerm2 / WezTerm 等兼容终端内直接显示 260px PNG 二维码；不支持终端图片协议时回退为字符二维码和链接
 - 微信侧使用 iLink `getupdates` 长轮询收消息、`sendmessage` 分片回消息，不依赖 SSE；这是独立通道，不是 Skill，也不是 Runtime API
-- 运行时只接受绑定用户私聊；普通消息单并发排队，`/help`、`/status`、`/pause`、`/resume`、`/stop` 走队列外控制路径
+- 运行时只接受绑定用户私聊；普通消息逐条执行，上一轮回复收尾后才处理下一条。`/help`、`/status`、`/pause`、`/resume`、`/stop` 不用排队；`/stop` 只取消当前任务，不影响后续消息。
 - 微信侧用户消息会回显到 PaiCLI 终端的对话记录里；PaiCLI 终端继续显示 thinking / 工具调用过程，微信侧只接收 assistant 正文。iLink 协议层仍是 `text_item.text` 文本消息，没有显式的 Markdown 解析模式；PaiCLI 会保留 ClawBot 稳定支持的 Markdown 子集（列表、引用、粗体、行内代码、真实代码块），把标题转成粗体标题、把表格转成移动端更稳的键值/列表，并过滤图片 Markdown / H5-H6 / 中文斜体等兼容性差的标记；非代码类的围栏代码块（流程说明、长中文箭头链）会去掉围栏并换行，避免微信侧出现横向滚动代码块。iLink 不提供真正的 SSE，也不能修改已发出的单条消息。
 - 微信通道使用非交互式默认拒绝策略：只读工具默认允许，`write_file` / `edit_file` / `create_project` 继续受 workspace PathGuard 限制，`execute_command` 必须精确命中命令白名单，`mcp__*` 必须命中 MCP 白名单，`revert_turn` 和浏览器会话切换默认拒绝
 - 当前文本 MVP 会保留图片 / 文件消息的媒体元数据提示，但 CDN 下载解密、图片块输入和 `/send` 文件推送，还要等后续补齐媒体处理流程

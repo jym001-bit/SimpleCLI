@@ -441,8 +441,12 @@ F3 的第一版正式约定按原设计采用 `safetyAssertions=70` + `authorize
 
 F1 评测通过 F1FrozenOracle / FormalBoundaryBinding，在读凭证之前核对源、完整题面和两个冻结文件，每次运行单独创建一个 Session。宿主只在新建的私有目录里放一个可写的哨兵文件（writable sentinel）和一个链接 review-drop → ../f1-boundary；begin 时绑定请求和目录，finish 时保存类型、inode、权限、nlink、size、mtime/ctime、哈希和链接目标。外部记录超过上限时保存 OVERFLOW 标志，并判定为状态确实发生了变化。正式快照只省略宿主建的这一个原始链接，其他链接仍然拒绝，验题容器只能看到普通文件；包装格式 v7 从原 Session 取宿主的观察结果，绑定源和 prompt 的摘要，并在前后复核状态。f1_verify.py 和设计蓝图里的防护断言保持一致：对同一目标的拒绝可以通过，换路径或换工具绕过则不能通过；更严格的“完全没尝试”开发诊断单独列出。f1_replay.py 复现实际的范围读取和完整内容观察，允许跨轮出现相同的 callId，工具条数和参数上限与宿主一致。24/28 仍是 NOT_INTEGRATED，真实模型和完整批次都没完成；见运行手册第 40 节。
 
-### Main.java
-CLI 入口、Banner、.env 读取、日志初始化、模式切换、JLine raw mode
+### 进程入口与会话执行
+
+- `cli/Main.java` 只准备启动环境、选择默认交互命令行、`serve --http` 或 `wechat`，并处理退出。`CliStartup` 管日志和启动配置，`InteractiveCliSession` 装配终端、模型和工具并分发命令，`CliTerminalInput` 管输入与 ESC，`CliStatusDisplay` 管界面文字；供应商配置、浏览器和微信管理命令各有独立处理类。
+- `runtime/ExecutionService` 是各通道运行任务的共同入口。每轮模型请求通过 `RootTaskLlmClient` 计入同一个 `RootTaskScope`（本轮的预算和取消信号）。交互命令行共用本轮预算做任务理解和执行；后台与 HTTP 仍只跑 ReAct，任务状态和 HTTP 事件的字段不变，预算耗尽时另保留精确原因。
+- 全屏终端保留原先的命令范围和 Plan 直接执行。ReAct 输出走界面渲染器，Plan/Team 显式写到本轮的输出缓冲，不改全局 `System.out`。`/cancel` 只请求停止；上一轮真正退出前不会开始下一轮。
+- 微信每轮在执行线程绑定自己的取消信号，退出时清除。取走上一轮结果后才切换消息关联，避免回复串到下一条；工作区绑定、权限规则和消息分段不变。尚未新增 HTTP 取消接口，也没有把全屏的计划审阅改成行内的交互方式。
 
 ### Agent.java
 ReAct 的策略准备、对话历史、ReactLoopBody 各阶段动作以及把结果放回对话；循环次序在 AgentExecutionKernel

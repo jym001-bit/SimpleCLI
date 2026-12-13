@@ -50,7 +50,7 @@ class HeadlessRequestBudgetTest {
         pointLogsBackAtRealHome(oldHome);
         try {
             CountingClient provider = provider();
-            ExecutionOutcome outcome = Main.runHeadlessTask(PROMPT, provider);
+            ExecutionOutcome outcome = HeadlessTaskEntry.runHeadlessTask(PROMPT, provider);
             assertEquals(1, provider.calls.get(), "预算 1 次时底层供应商最多收到 1 次请求");
             assertEquals(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED, outcome.reason(),
                     "预算耗尽必须保留为明确终止原因，不能预算计 0 次后照常完成");
@@ -76,7 +76,7 @@ class HeadlessRequestBudgetTest {
         try (RootTaskScope root = new RootTaskScope()) {
             CountingClient provider = provider();
             ExecutionOutcome outcome = root.run(() ->
-                    Main.runHeadlessTask(PROMPT, RootTaskLlmClient.wrap(provider)));
+                    HeadlessTaskEntry.runHeadlessTask(PROMPT, RootTaskLlmClient.wrap(provider)));
             assertEquals(1, provider.calls.get(), "预算 1 次时底层供应商最多收到 1 次请求");
             assertEquals(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED, outcome.reason(),
                     "预算异常必须转成明确的预算终止原因，不能被通用异常处理覆盖");
@@ -103,7 +103,7 @@ class HeadlessRequestBudgetTest {
         try {
             CountingClient provider = provider();
             try (DurableTaskManager manager = new DurableTaskManager(tempDir.resolve("tasks.db"),
-                    prompt -> Main.runHeadlessTask(prompt, provider), 1)) {
+                    prompt -> HeadlessTaskEntry.runHeadlessTask(prompt, provider), 1)) {
                 manager.start();
                 DurableTask task = manager.enqueue(PROMPT);
                 DurableTask terminal = waitForTerminal(manager, task.id());
@@ -135,7 +135,7 @@ class HeadlessRequestBudgetTest {
             CountingClient provider = provider();
             try (RuntimeThreadStore store = new RuntimeThreadStore(tempDir.resolve("runtime.db"));
                  RuntimeApiServer server = new RuntimeApiServer(store,
-                         prompt -> Main.runHeadlessTask(prompt, provider), 0, "secret")) {
+                         prompt -> HeadlessTaskEntry.runHeadlessTask(prompt, provider), 0, "secret")) {
                 server.start();
                 HttpClient client = HttpClient.newHttpClient();
                 String base = "http://127.0.0.1:" + server.port();

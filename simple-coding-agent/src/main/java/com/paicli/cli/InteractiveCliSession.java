@@ -46,6 +46,7 @@ import com.paicli.runtime.task.TaskCommandFormatter;
 import com.paicli.snapshot.SnapshotService;
 import com.paicli.skill.SkillRegistry;
 import com.paicli.tui.TerminalInputLock;
+import com.paicli.tool.ToolRegistry;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
 import org.jline.reader.LineReader;
@@ -60,6 +61,7 @@ import org.jline.keymap.KeyMap;
 
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,7 +69,6 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static com.paicli.cli.Main.*;
 import static com.paicli.cli.CliTerminalInput.*;
 import static com.paicli.cli.CliStatusDisplay.*;
 import static com.paicli.cli.CliModelConfigCommands.*;
@@ -212,7 +213,7 @@ final class InteractiveCliSession {
                     conversationLedger, reactAgent.getToolRegistry().getProjectPath());
             reactAgent.setExternalContextSupplier(mcpServerManager::resourceIndexForPrompt);
             reactAgent.setSkillRegistry(skillRegistry);
-            DurableTaskManager taskManager = openTaskManager(llmClientRef);//创建管理器对象
+            DurableTaskManager taskManager = HeadlessTaskEntry.openTaskManager(llmClientRef);
             taskManager.start();
             Runtime.getRuntime().addShutdownHook(new Thread(taskManager::close, "paicli-task-shutdown"));
             WechatRuntimeController wechatRuntime = new WechatRuntimeController(renderer);
@@ -943,15 +944,6 @@ final class InteractiveCliSession {
                         ui,
                         root,
                         () -> snapshotService.runTurn(snapshotMode, taskInput, runTask::call));
-                if (root.token().isCancelled() && outcome.reason() != ExecutionOutcome.Reason.CANCELLED) {
-                    outcome = new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED,
-                            outcome.content(), outcome.displayContent(), outcome.acceptance());
-                } else if (root.admissionBlocked() && outcome.reason() != ExecutionOutcome.Reason.CANCELLED) {
-                    outcome = new ExecutionOutcome(root.requestLimitReached()
-                            ? ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED
-                            : ExecutionOutcome.Reason.TOKEN_BUDGET_EXCEEDED,
-                            outcome.content(), outcome.displayContent(), outcome.acceptance());
-                }
                 if (outcome.reason() != ExecutionOutcome.Reason.COMPLETED)
                     LangfuseTelemetry.recordFailure(outcome.reason().name());
                 String response = outcome.displayContent();
@@ -974,6 +966,20 @@ final class InteractiveCliSession {
             wechatRuntime.stop();
             renderer.close();
         }
+    }
+
+    /**
+     * /index 的索引目标选择：只把目标记进 ToolRegistry 的独立索引位，不改工作区。
+     * 路径不存在视为索引失败，保留先前选择。包内可见供回归测试直接调用。
+     */
+    static String applyIndexSelection(String requestedPath, ToolRegistry toolRegistry) {
+        Path root = Path.of(requestedPath).toAbsolutePath().normalize();
+        if (!Files.exists(root)) {
+            return toolRegistry.ragIndexTarget() != null
+                    ? toolRegistry.ragIndexTarget() : toolRegistry.getProjectPath();
+        }
+        toolRegistry.setRagIndexTarget(root.toString());
+        return root.toString();
     }
 
     private static final int CTRL_O = 15;
@@ -1150,7 +1156,7 @@ final class InteractiveCliSession {
             if (session == null) {
                 return null;
             }
-            String override = Main.loadConfigValue("PAICLI_AUTO_CLASSIFIER_MODEL", null);
+            String override = CliStartup.loadConfigValue("PAICLI_AUTO_CLASSIFIER_MODEL", null);
             String model = override == null || override.isBlank()
                     ? ModelCatalog.approvalModel(session.getProviderName(), session.getModelName())
                     : override.trim();

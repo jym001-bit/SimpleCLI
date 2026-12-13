@@ -155,8 +155,8 @@ simple-coding-agent/src/main/java/com/paicli/
 | 改动 | 需要一起改 |
 |---|---|
 | 行为 | `AGENTS.md`（规则变了时）、`README.md`、`ROADMAP.md`（只在完成状态变化时）、受影响的 `docs/articles/` |
-| 命令入口 | `Main.java` + `CliCommandParser.java` + 测试 + `README.md` |
-| Plan 审阅交互 | `Main.java` + `PlanReviewInputParser.java` + 测试 + 手工验证 |
+| 命令入口 | `InteractiveCliSession.java` + `CliCommandParser.java` + 测试 + `README.md`；进程入口选择另看 `Main.java` |
+| Plan 审阅交互 | `InteractiveCliSession.java` + `PlanReviewInputParser.java` + 测试 + 手工验证 |
 | 工具集 | `ToolRegistry.java` + 三种执行方式和 Planner 的提示词 + 文档 |
 | 模型 / 接口 | 对应的 Client + `LlmClientFactory.java` + `.env.example` + 文档 |
 | Embedding | `EmbeddingClient` + `VectorStore` + `.env.example` + 文档 |
@@ -181,7 +181,7 @@ simple-coding-agent/src/main/java/com/paicli/
 
 ## 从哪里开始读
 
-先看本文件 → `README.md` → `Main.java`，再按任务进入对应模块：命令行命令看 `Main` + `CliCommandParser`；规划看 `PlanExecuteAgent` + `Planner` + `ExecutionPlan`；工具看 `ToolRegistry` + `Agent`；模型看 `llm/*Client` + `LlmClientFactory`；Multi-Agent 看 `AgentOrchestrator` + `SubAgent`；MCP 看 `McpServerManager` + `McpClient`；界面输出看 `render/Renderer` + `RendererFactory`；评测看 `eval/benchmark/BenchmarkCoordinatorMain` + `BenchmarkWorkerMain`。
+先看本文件 → `README.md`。进程入口选择看 `Main`；命令行会话和命令分发看 `InteractiveCliSession` + `CliCommandParser`；各通道如何共用任务预算和取消看 `runtime/ExecutionService`。规划看 `PlanExecuteAgent` + `Planner` + `ExecutionPlan`；工具看 `ToolRegistry` + `Agent`；模型看 `llm/*Client` + `LlmClientFactory`；Multi-Agent 看 `AgentOrchestrator` + `SubAgent`；MCP 看 `McpServerManager` + `McpClient`；界面输出看 `render/Renderer` + `RendererFactory`；评测看 `eval/benchmark/BenchmarkCoordinatorMain` + `BenchmarkWorkerMain`。
 
 ## 还没做到的
 

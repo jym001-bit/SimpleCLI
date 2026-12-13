@@ -1,0 +1,127 @@
+package com.paicli.cli;
+
+import com.paicli.agent.Agent;
+import com.paicli.agent.ExecutionOutcome;
+import com.paicli.agent.TaskAcceptance;
+import com.paicli.agent.TaskContract;
+import com.paicli.config.LlmClientFactory;
+import com.paicli.config.PaiCliConfig;
+import com.paicli.history.ConversationLedger;
+import com.paicli.llm.LlmClient;
+import com.paicli.runtime.ExecutionService;
+import com.paicli.runtime.RootTaskLlmClient;
+import com.paicli.runtime.api.RuntimeApiServer;
+import com.paicli.runtime.api.RuntimeThreadStore;
+import com.paicli.runtime.task.DurableTaskManager;
+import com.paicli.tool.CommandSandboxMode;
+import com.paicli.tool.CommandSandboxStatus;
+import com.paicli.tool.ToolRegistry;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
+
+/** HTTP 与后台任务的装配。两种入口都运行 ReAct，不等待人工确认。 */
+final class HeadlessTaskEntry {
+    private HeadlessTaskEntry() {
+    }
+
+    static boolean isRuntimeServeCommand(String[] args) {
+        return args != null
+                && args.length >= 1
+                && "serve".equalsIgnoreCase(args[0])
+                && Arrays.stream(args).anyMatch("--http"::equalsIgnoreCase);
+    }
+
+    static int startRuntimeApiAndBlock(String[] args) {
+        PaiCliConfig config = PaiCliConfig.load();
+        LlmClient client = LlmClientFactory.createFromConfig(config);
+        if (client == null) {
+            System.err.println("❌ 错误: 未找到可用的 API Key");
+            return 1;
+        }
+        int port = parseServePort(args, 8080);
+        try {
+            RuntimeThreadStore store = new RuntimeThreadStore(RuntimeThreadStore.defaultDbPath());
+            RuntimeApiServer server = new RuntimeApiServer(
+                    store,
+                    prompt -> runHeadlessTask(prompt, client),
+                    port,
+                    RuntimeApiServer.configuredApiKey());
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                server.close();
+                store.close();
+            }, "paicli-runtime-api-shutdown"));
+            server.start();
+            System.out.println("✅ PaiCLI Runtime API 已启动: http://127.0.0.1:" + server.port());
+            System.out.println("   认证: Authorization: Bearer <PAICLI_RUNTIME_API_KEY>");
+            new CountDownLatch(1).await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            System.err.println("❌ Runtime API 启动失败: " + e.getMessage());
+            return 1;
+        }
+        return 0;
+    }
+
+    private static int parseServePort(String[] args, int defaultPort) {
+        if (args == null) {
+            return defaultPort;
+        }
+        for (int i = 0; i < args.length - 1; i++) {
+            if ("--port".equalsIgnoreCase(args[i])) {
+                try {
+                    return Integer.parseInt(args[i + 1]);
+                } catch (NumberFormatException ignored) {
+                    return defaultPort;
+                }
+            }
+        }
+        return defaultPort;
+    }
+
+    // 包内可见：预算回归测试直接调用无界面执行入口，验证请求计数与终止原因
+    static ExecutionOutcome runHeadlessTask(String prompt, LlmClient llmClient) {
+        // 统一请求预算：HTTP Runtime API、后台任务共用这个无界面入口，请求一律经根任务计数；
+        // 根任务的复用与创建、停止条件到终止原因的映射由 ExecutionService 统一持有
+        LlmClient counted = RootTaskLlmClient.wrap(llmClient);
+        return ExecutionService.runHeadless(() -> runHeadlessAgent(prompt, counted));
+    }
+
+    private static ExecutionOutcome runHeadlessAgent(String prompt, LlmClient llmClient) {
+        ToolRegistry registry = new ToolRegistry();
+        registry.setProjectPath(Path.of(".").toAbsolutePath().normalize().toString());
+        CommandSandboxStatus sandboxStatus = registry.configureCommandSandbox(
+                CommandSandboxMode.fromConfiguration(),
+                Path.of(registry.getProjectPath()));
+        if (!sandboxStatus.message().isBlank()) {
+            System.err.println(sandboxStatus.message());
+        }
+        Agent agent = new Agent(llmClient, registry);
+        try {
+            agent.setConversationLedger(ConversationLedger.openDefault(
+                    Path.of(System.getProperty("user.home"))));
+        } catch (IOException ignored) {
+            // A background task should still run if its audit directory is temporarily unavailable.
+        }
+        TaskContract contract = TaskContract.understand(prompt);
+        if (contract.needsConfirmation()) {
+            return new ExecutionOutcome(ExecutionOutcome.Reason.EXECUTION_ERROR,
+                    contract.confirmationSummary() + "\n请提供完整任务后重新提交。",
+                    contract.confirmationSummary() + "\n请提供完整任务后重新提交。",
+                    TaskAcceptance.notEvaluated());
+        }
+        return agent.runWithOutcome(prompt, contract);
+    }
+
+    static DurableTaskManager openTaskManager(AtomicReference<LlmClient> llmClientRef) {
+        try {
+            return DurableTaskManager.openDefault(prompt -> runHeadlessTask(prompt, llmClientRef.get()));
+        } catch (Exception e) {
+            throw new IllegalStateException("后台任务管理器初始化失败: " + e.getMessage(), e);
+        }
+    }
+}

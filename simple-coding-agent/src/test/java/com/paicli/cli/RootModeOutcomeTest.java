@@ -191,6 +191,28 @@ class RootModeOutcomeTest {
     }
 
     @ParameterizedTest @EnumSource(Mode.class)
+    void actualCliBlocksSecondModelRequest(Mode mode) throws Exception {
+        set("paicli.root.model.request.limit", "1");
+        Script provider = new Script(mode, Case.NORMAL);
+        LlmClient client = RootTaskLlmClient.wrap(provider);
+        try (RootTaskScope root = new RootTaskScope(); var binding = root.bind();
+             PrintStream sink = new PrintStream(OutputStream.nullOutputStream())) {
+            ToolRegistry tools = registry();
+            MemoryManager memory = new MemoryManager(client);
+            memory.setAutoFactExtractionEnabled(false);
+            // 走交互 CLI 相同的执行线程与取消边界；不需要打开真实终端或调用真实供应商。
+            ExecutionOutcome outcome = CliTerminalInput.runOutcomeWithCancelSupport(null, sink, root, () ->
+                    mode == Mode.PLAN
+                            ? new PlanExecuteAgent(client, tools, memory,
+                                    (goal, plan) -> PlanExecuteAgent.PlanReviewDecision.execute(), sink)
+                                    .runWithOutcome("inspect")
+                            : new AgentOrchestrator(client, tools, memory, sink).runWithOutcome("inspect"));
+            assertEquals(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED, outcome.reason());
+            assertEquals(1, provider.calls);
+        }
+    }
+
+    @ParameterizedTest @EnumSource(Mode.class)
     void actualTuiBlocksSecondModelRequest(Mode mode) throws Exception {
         set("paicli.root.model.request.limit", "1");
         Script client = new Script(mode, Case.NORMAL);
