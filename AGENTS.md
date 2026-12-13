@@ -64,7 +64,7 @@ simple-coding-agent/src/main/java/com/paicli/
 
 - 内置工具 18 个：`read_file`、`write_file`、`edit_file`、`list_dir`、`glob_files`、`grep_code`、`execute_command`、`create_project`、`search_code`、`web_search`、`web_fetch`、`browser_connect`、`browser_disconnect`、`browser_status`、`save_memory`、`load_skill`、`save_skill_reference`、`revert_turn`。MCP 工具运行时注册，名字是 `mcp__{server}__{tool}`
 - `edit_file` 默认只替换唯一一处匹配的 `old_text`，`replace_all=true` 时全部替换。精确匹配失败后，逐行统一写法再匹配（NFKC、行尾空白、引号、横线、特殊空格）；还失败、并且片段每行都带着 read_file 输出的行号前缀时，去掉行号前缀再试一次。CRLF 文件保留原来的换行符。新建文件用 `write_file`
-- 文件写入统一过 `WriteCoordinator`（`write_file` / `edit_file` / `revert_turn`，按规范化绝对路径做锁键，Windows 上大小写不敏感）：锁内重新读取再写临时文件原子替换；同一处被并发修改时后到的一方报“编辑冲突”，要求重新 `read_file`；`revert_turn` 整项目恢复期间独占阻塞所有写入。新增写文件的工具不要绕过它
+- 文件写入统一过 `WriteCoordinator`（`write_file` / `edit_file` / `create_project` / `revert_turn`，按规范化绝对路径做锁键，Windows 上大小写不敏感）：同一工作区先在 Java 进程内排队，再拿跨进程锁，锁内重新读取并原子替换；同一处并发编辑后到的一方报“编辑冲突”，要求重新 `read_file`；`revert_turn` 恢复期间独占阻塞所有这些写入。新增工作区写入工具不要绕过它
 - 读代码默认顺序：`glob_files` → `grep_code` → `read_file`；`search_code`（RAG）只用来做模糊的语义查找
 - `/index` 只记录独立的 RAG 索引目标，不改动工作区；`/search`、`/graph` 和 `search_code` 读这个目标，写入、命令、记忆与回滚仍限定项目根；索引失败保留先前选择
 - MCP 配置合并 `~/.paicli/mcp.json` 和项目里的 `.paicli/mcp.json`；检测到 `STEP_API_KEY` 时自动加上 `step_search`。项目级 server（包括覆盖用户级的同名 server）要 `/mcp trust` 确认后才启动，确认绑定配置内容指纹；stdio 子进程只继承 `McpChildEnvironment` 白名单里的环境变量，不要改回继承全部
@@ -105,7 +105,7 @@ simple-coding-agent/src/main/java/com/paicli/
 
 ### HITL（人工确认）与安全策略
 
-- 检查顺序：TurnToolPolicy（网址来源等本轮工具策略）→ HitlToolRegistry → ToolRegistry（参数校验）→ PathGuard / CommandGuard。被安全策略拒绝的操作，用户也无法批准
+- 检查顺序：`TurnToolPolicy`（网址来源等本轮规则）→ `HitlToolRegistry`（人工确认）→ `ToolRegistry`（参数校验）→ `PathGuard` / `CommandGuard`（限制路径和命令）。人工改过参数要重查本轮规则，再校验并执行；用户确认不能绕过策略
 - 会话模式（`SessionMode`、`SessionModeController`）：Shift+Tab 按 auto → plan → ask 轮流切换，`/mode` 效果相同。交互式命令行没有“全部放行”，最宽松的就是 auto。模式只是“确认严格程度 + 是否走 plan”的组合，不另外保存权限状态。plan 模式下普通输入走 Plan-and-Execute，用户明确输入的 `/team` 优先；启动时默认 auto。目前只在 inline 命令行界面生效，Lanterna 全屏界面还没接
 - auto 模式（`/hitl default`，启动默认）：
   - 读写文件直接执行

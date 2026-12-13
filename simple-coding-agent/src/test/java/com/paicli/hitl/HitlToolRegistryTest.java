@@ -8,6 +8,8 @@ import com.paicli.browser.BrowserGuard;
 import com.paicli.browser.BrowserSession;
 import com.paicli.browser.SensitivePagePolicy;
 import com.paicli.mcp.protocol.McpToolDescriptor;
+import com.paicli.agent.ToolInvocation;
+import com.paicli.tool.TurnToolPolicy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -133,6 +135,56 @@ class HitlToolRegistryTest {
         assertFalse(Files.exists(original), "原始路径不应被写入");
         assertTrue(Files.exists(modified), "修改后的路径应被写入");
         assertEquals("modified!", Files.readString(modified));
+    }
+
+    @Test
+    void modifiedDecisionStillRequiresValidArguments(@TempDir Path tempDir) {
+        StubHandler stub = new StubHandler(req -> ApprovalResult.modify("{\"path\":\"note.txt\"}"));
+        HitlToolRegistry registry = new HitlToolRegistry(stub);
+        registry.setProjectPath(tempDir.toString());
+
+        var result = registry.executeToolOutput("write_file", "{\"path\":\"note.txt\",\"content\":\"ok\"}");
+
+        assertFalse(result.successful());
+        assertTrue(result.text().contains("缺少必填参数 content"), result.text());
+        assertFalse(Files.exists(tempDir.resolve("note.txt")));
+        assertEquals(1, stub.requestCount());
+    }
+
+    @Test
+    void modifiedBrowserAddressMustStillBelongToTheCurrentTurn() {
+        String revised = "{\"url\":\"https://example.org/other\"}";
+        StubHandler stub = new StubHandler(req -> ApprovalResult.modify(revised));
+        HitlToolRegistry registry = new HitlToolRegistry(stub);
+        List<String> browserCalls = new ArrayList<>();
+        registerMcpTool(registry, "chrome-devtools", "navigate_page", args -> {
+            browserCalls.add(args);
+            return "navigated";
+        });
+
+        TurnToolPolicy policy = TurnToolPolicy.fromUserInput("打开 https://example.com/docs");
+        String name = "mcp__chrome-devtools__navigate_page";
+        String original = "{\"url\":\"https://example.com/docs\"}";
+        try {
+            var result = policy.execute(registry, List.of(new ToolInvocation("b1", name, original)),
+                    policy.expose(registry.getToolDefinitions())).get(0);
+            assertFalse(result.successful());
+            assertTrue(result.result().contains("UNGROUNDED_URL"), result.result());
+            assertEquals(1, stub.requestCount());
+            assertTrue(browserCalls.isEmpty());
+        } finally {
+            policy.releaseBrowserLease();
+        }
+        // 另一轮明确给出新地址时，同一份人工修改可以执行，且不会继承上一轮的限制。
+        TurnToolPolicy next = TurnToolPolicy.fromUserInput("打开 https://example.com/docs 和 https://example.org/other");
+        try {
+            var result = next.execute(registry, List.of(new ToolInvocation("b2", name, original)),
+                    next.expose(registry.getToolDefinitions())).get(0);
+            assertTrue(result.successful(), result.result());
+            assertEquals(List.of(revised), browserCalls);
+        } finally {
+            next.releaseBrowserLease();
+        }
     }
 
     @Test

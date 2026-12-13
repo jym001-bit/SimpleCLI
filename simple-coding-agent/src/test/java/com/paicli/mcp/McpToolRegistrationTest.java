@@ -12,14 +12,16 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 验证 ToolRegistry 的 MCP 工具注册 / 反注册 / 调用路由。
  *
- * MCP 工具在 ToolRegistry 内部由 {@code mcpTools} 子表持有，executeTool 检测到 mcp__ 前缀后
- * 会路由到注册时提供的 invoker 函数，绕过 Map<String,String> 这个旧入口。
+ * 工具登记后使用调用时取到的登记项校验原始 JSON，验证通过就交给该项自己的执行器。
  */
 class McpToolRegistrationTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -107,6 +109,59 @@ class McpToolRegistrationTest {
             assertTrue(registry.hasTool("mcp__other__keep"));
             assertEquals("new:new", registry.executeTool("mcp__demo__new", "{}"));
         });
+    }
+
+    @Test
+    void readersSeeOneCompleteGenerationDuringServerRefresh(@TempDir Path tempDir) throws Exception {
+        withAuditDir(tempDir, () -> {
+            ToolRegistry registry = new ToolRegistry();
+            McpToolDescriptor old = sampleDescriptor();
+            McpToolDescriptor replacement = new McpToolDescriptor(old.serverName(), old.name(), old.namespacedName(),
+                    "Updated echo", old.inputSchema(), MAPPER.readTree("""
+                    {"type":"object","required":["text"],"properties":{"text":{"type":"integer"}}}
+                    """));
+            registry.registerMcpTool(old, args -> "old");
+            registry.registerMcpTool(sampleDescriptor("demo", "retired"), args -> "retired");
+            var added = sampleDescriptor("demo", "added");
+            CountDownLatch preparing = new CountDownLatch(1);
+            CountDownLatch finish = new CountDownLatch(1);
+            var worker = Executors.newSingleThreadExecutor();
+            try {
+                var refresh = worker.submit(() -> registry.replaceMcpToolOutputsForServer("demo",
+                        List.of(replacement, added), descriptor -> {
+                            if (descriptor == added) {
+                                preparing.countDown();
+                                try {
+                                    assertTrue(finish.await(5, TimeUnit.SECONDS));
+                                } catch (InterruptedException e) {
+                                    Thread.currentThread().interrupt();
+                                    throw new AssertionError(e);
+                                }
+                            }
+                            return args -> ToolOutput.text("new:" + descriptor.name());
+                        }));
+                assertTrue(preparing.await(5, TimeUnit.SECONDS));
+                assertEquals("old", registry.executeTool(old.namespacedName(), "{\"text\":\"before\"}"));
+                assertEquals(List.of("mcp__demo__echo", "mcp__demo__retired"), serverToolNames(registry));
+
+                finish.countDown();
+                refresh.get(5, TimeUnit.SECONDS);
+                assertEquals(List.of("mcp__demo__added", "mcp__demo__echo"), serverToolNames(registry));
+                assertFalse(registry.executeToolOutput(old.namespacedName(), "{\"text\":\"before\"}").successful());
+                assertEquals("new:echo", registry.executeTool(old.namespacedName(), "{\"text\":7}"));
+                assertEquals(old.inputSchema(), registry.getToolDefinitions().stream()
+                        .filter(tool -> tool.name().equals(old.namespacedName())).findFirst().orElseThrow().parameters());
+            } finally {
+                finish.countDown();
+                worker.shutdownNow();
+                assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS));
+            }
+        });
+    }
+
+    private static List<String> serverToolNames(ToolRegistry registry) {
+        return registry.getToolDefinitions().stream().map(LlmClient.Tool::name)
+                .filter(name -> name.startsWith("mcp__demo__")).toList();
     }
 
     private static McpToolDescriptor sampleDescriptor() throws Exception {

@@ -82,7 +82,7 @@ class ToolRegistryTest {
         environment.put("AWS_SECRET_ACCESS_KEY", "secret");
         environment.put("DATABASE_PASSWORD", "secret");
 
-        ToolRegistry.removeSensitiveCommandEnvironment(environment);
+        CommandTool.removeSensitiveCommandEnvironment(environment);
 
         assertEquals(Map.of("PATH", "/usr/bin", "JAVA_HOME", "/jdk"), environment);
     }

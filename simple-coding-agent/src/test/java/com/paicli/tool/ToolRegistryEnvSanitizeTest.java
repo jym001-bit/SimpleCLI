@@ -34,7 +34,7 @@ class ToolRegistryEnvSanitizeTest {
                 "GITHUB_TOKEN", "NOTION_TOKEN", "AWS_SESSION_TOKEN",
                 "PATH", "JAVA_HOME");
 
-        ToolRegistry.removeSensitiveCommandEnvironment(env);
+        CommandTool.removeSensitiveCommandEnvironment(env);
 
         assertFalse(env.containsKey("DEEPSEEK_API_KEY"));
         assertFalse(env.containsKey("OPENCODE_GO_API_KEY"));
@@ -62,7 +62,7 @@ class ToolRegistryEnvSanitizeTest {
         Map<String, String> env = environment(
                 "PATH", "JAVA_HOME", "HOME", "TMP", "TEMP", "USERPROFILE");
 
-        ToolRegistry.removeSensitiveCommandEnvironment(env);
+        CommandTool.removeSensitiveCommandEnvironment(env);
 
         assertTrue(env.containsKey("PATH"));
         assertTrue(env.containsKey("JAVA_HOME"));
@@ -78,7 +78,7 @@ class ToolRegistryEnvSanitizeTest {
                 "DeepSeek_Api_Key", "deepseek_api_key", "serpapi_key",
                 "Langfuse_Secret_Key");
 
-        ToolRegistry.removeSensitiveCommandEnvironment(env);
+        CommandTool.removeSensitiveCommandEnvironment(env);
 
         assertFalse(env.containsKey("DeepSeek_Api_Key"));
         assertFalse(env.containsKey("deepseek_api_key"));
@@ -90,7 +90,7 @@ class ToolRegistryEnvSanitizeTest {
     void prepareRemovesUppercaseLangfuseSecretEvenWhenSanitizeOff() {
         Map<String, String> parent = environment(
                 "LANGFUSE_SECRET_KEY", "DEEPSEEK_API_KEY", "PATH");
-        Map<String, String> prepared = ToolRegistry.prepareCommandEnvironment(parent, false, false);
+        Map<String, String> prepared = CommandTool.prepareCommandEnvironment(parent, false, false);
 
         assertFalse(prepared.containsKey("LANGFUSE_SECRET_KEY"));
         assertTrue(prepared.containsKey("DEEPSEEK_API_KEY"));
@@ -103,11 +103,11 @@ class ToolRegistryEnvSanitizeTest {
         Map<String, String> parent = environment(
                 "langfuse_secret_key", "deepseek_api_key", "PATH");
 
-        Map<String, String> off = ToolRegistry.prepareCommandEnvironment(parent, false, false);
+        Map<String, String> off = CommandTool.prepareCommandEnvironment(parent, false, false);
         assertFalse(off.containsKey("langfuse_secret_key"));
         assertTrue(off.containsKey("deepseek_api_key"));
 
-        Map<String, String> on = ToolRegistry.prepareCommandEnvironment(parent, true, false);
+        Map<String, String> on = CommandTool.prepareCommandEnvironment(parent, true, false);
         assertFalse(on.containsKey("langfuse_secret_key"));
         assertFalse(on.containsKey("deepseek_api_key"));
         assertTrue(on.containsKey("PATH"));
@@ -117,7 +117,7 @@ class ToolRegistryEnvSanitizeTest {
     void prepareSanitizesWhenSandboxActiveEvenIfFlagOff() {
         Map<String, String> parent = environment(
                 "DEEPSEEK_API_KEY", "SERPAPI_KEY", "PATH");
-        Map<String, String> prepared = ToolRegistry.prepareCommandEnvironment(parent, false, true);
+        Map<String, String> prepared = CommandTool.prepareCommandEnvironment(parent, false, true);
 
         assertFalse(prepared.containsKey("DEEPSEEK_API_KEY"));
         assertFalse(prepared.containsKey("SERPAPI_KEY"));
@@ -137,35 +137,35 @@ class ToolRegistryEnvSanitizeTest {
         assertTrue(headless.containsKey("PATH"));
 
         Map<String, String> defaultBehavior =
-                ToolRegistry.prepareCommandEnvironment(parent, true, false);
+                CommandTool.prepareCommandEnvironment(parent, true, false);
         assertTrue(defaultBehavior.containsKey("GITHUB_TOKEN"),
                 "未启用额外名字时，通用净化行为不应改变");
     }
 
     @Test
     void nullAndEmptyMapsAreSafe() {
-        ToolRegistry.removeSensitiveCommandEnvironment(null);
+        CommandTool.removeSensitiveCommandEnvironment(null);
         Map<String, String> empty = new LinkedHashMap<>();
-        ToolRegistry.removeSensitiveCommandEnvironment(empty);
+        CommandTool.removeSensitiveCommandEnvironment(empty);
         assertTrue(empty.isEmpty());
     }
 
     @Test
     void recognizesNamesBySuffixAndExactMatch() {
-        assertTrue(ToolRegistry.isSensitiveEnvironmentName("DEEPSEEK_API_KEY"));
-        assertTrue(ToolRegistry.isSensitiveEnvironmentName("deepseek_api_key"));
-        assertTrue(ToolRegistry.isSensitiveEnvironmentName("ANTHROPIC_AUTH_TOKEN"));
-        assertTrue(ToolRegistry.isSensitiveEnvironmentName("AWS_SECRET_ACCESS_KEY"));
-        assertTrue(ToolRegistry.isSensitiveEnvironmentName("AUTHORIZATION"));
-        assertTrue(ToolRegistry.isSensitiveEnvironmentName("LANGFUSE_SECRET_KEY"));
+        assertTrue(CommandTool.isSensitiveEnvironmentName("DEEPSEEK_API_KEY"));
+        assertTrue(CommandTool.isSensitiveEnvironmentName("deepseek_api_key"));
+        assertTrue(CommandTool.isSensitiveEnvironmentName("ANTHROPIC_AUTH_TOKEN"));
+        assertTrue(CommandTool.isSensitiveEnvironmentName("AWS_SECRET_ACCESS_KEY"));
+        assertTrue(CommandTool.isSensitiveEnvironmentName("AUTHORIZATION"));
+        assertTrue(CommandTool.isSensitiveEnvironmentName("LANGFUSE_SECRET_KEY"));
 
-        assertTrue(ToolRegistry.isSensitiveEnvironmentName("SERPAPI_KEY"));
-        assertTrue(ToolRegistry.isSensitiveEnvironmentName("NOTION_TOKEN"));
-        assertTrue(ToolRegistry.isSensitiveEnvironmentName("AWS_SESSION_TOKEN"));
-        assertFalse(ToolRegistry.isSensitiveEnvironmentName("GITHUB_TOKEN"));
-        assertFalse(ToolRegistry.isSensitiveEnvironmentName("LANGFUSE_PUBLIC_KEY"));
-        assertFalse(ToolRegistry.isSensitiveEnvironmentName("PATH"));
-        assertFalse(ToolRegistry.isSensitiveEnvironmentName(null));
-        assertFalse(ToolRegistry.isSensitiveEnvironmentName("  "));
+        assertTrue(CommandTool.isSensitiveEnvironmentName("SERPAPI_KEY"));
+        assertTrue(CommandTool.isSensitiveEnvironmentName("NOTION_TOKEN"));
+        assertTrue(CommandTool.isSensitiveEnvironmentName("AWS_SESSION_TOKEN"));
+        assertFalse(CommandTool.isSensitiveEnvironmentName("GITHUB_TOKEN"));
+        assertFalse(CommandTool.isSensitiveEnvironmentName("LANGFUSE_PUBLIC_KEY"));
+        assertFalse(CommandTool.isSensitiveEnvironmentName("PATH"));
+        assertFalse(CommandTool.isSensitiveEnvironmentName(null));
+        assertFalse(CommandTool.isSensitiveEnvironmentName("  "));
     }
 }

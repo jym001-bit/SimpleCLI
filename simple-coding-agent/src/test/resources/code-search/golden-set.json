@@ -37,6 +37,6 @@
     "pattern": "grep_code",
     "glob": "**/ToolRegistry.java",
     "expectedPath": "src/main/java/com/paicli/tool/ToolRegistry.java",
-    "expectedText": "tools.put(\"grep_code\""
+    "expectedText": "catalog.addBuiltIn(new Tool(\"grep_code\""
   }
 ]

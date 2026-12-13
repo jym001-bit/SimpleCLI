@@ -90,7 +90,7 @@ Plan 的自动重规划现在先经过恢复策略：模型客户端已负责 HT
 
 - 危险操作静态规则识别：`write_file`、`edit_file`、`execute_command`、`create_project`、`revert_turn`
 - 三级危险等级：高危（`execute_command`）、中危（`write_file` / `edit_file` / `create_project`）
-- 审批决策：批准 / 全部放行 / 拒绝 / 跳过 / 修改参数后执行
+- 审批决策：批准 / 全部放行 / 拒绝 / 跳过 / 修改参数后执行。修改后的参数仍要通过本轮策略、参数格式和路径或命令检查。
 - auto（启动默认，不打断用户）：读写文件直接执行；Shell 命令先由轻量模型分类器审查，低风险直接执行；分类器不放行的命令，以及 MCP 工具、回滚快照，都交回模型换做法或向你说明，同一轮连续被拦 3 次才弹审批
 - ask：写文件、编辑文件、执行命令、创建项目、回滚快照和 MCP 工具都要确认
 - `/hitl on` 切到 ask，`/hitl default` 切回 auto，`/hitl` 查看当前档位；交互式 CLI 不提供全部放行
@@ -98,7 +98,7 @@ Plan 的自动重规划现在先经过恢复策略：模型客户端已负责 HT
 ### 第七期：异步执行 + 并行工具调用
 
 - 同一轮 LLM 返回多个 `tool_calls` 时，只读工具（`read_file` / `list_dir` / `glob_files` / `grep_code` / `search_code` / `web_search` / `web_fetch` / `load_skill`）并行执行；写文件、执行命令、MCP、记忆写入、回滚和未知工具按原顺序串行。跨批次（如 Plan 并行子任务）的文件写入由 `WriteCoordinator` 兜底：锁内重新读取再原子替换，同一处并发修改只有先到的一方成功，后到的报“编辑冲突”要求重新读取
-- ReAct、Plan-and-Execute、Multi-Agent Worker 都复用统一的批量工具执行入口
+- ReAct、Plan-and-Execute、Multi-Agent Worker 都复用统一的批量工具执行入口。`ToolRegistry` 负责登记、检查和调度，文件读写、命令、搜索等各自实现；给模型的 18 个内置工具不变。
 - 工具结果仍按原始 `tool_call` 顺序放回对话，保证消息历史符合协议要求
 - 批量工具调用有统一的超时和取消机制作为最后一道保护，单个 `execute_command` 仍保留 60 秒命令级超时
 - Plan-and-Execute 与 Multi-Agent 已支持按依赖批次并行执行独立任务

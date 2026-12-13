@@ -333,22 +333,29 @@ public final class TurnToolPolicy {
             if (allowed.stream().anyMatch(invocation -> isBrowserTool(invocation.name()))) {
                 acquireBrowserLease();
             }
-            List<ToolExecutionResult> executed = registry.executeTools(allowed);
+            List<ToolExecutionResult> executed = registry.executeWithArgumentRecheck(allowed, (name, revisedArgs) -> {
+                Decision decision = authorize(new ToolInvocation("", name, revisedArgs), effectiveExposure);
+                return decision.allowed() ? null : denialText(decision);
+            });
             int resultCount = executed == null ? 0 : executed.size();
             for (int i = 0; i < allowed.size(); i++) {
                 ToolExecutionResult result = i < resultCount
                         ? executed.get(i)
                         : missingResult(allowed.get(i));
-                // 先让策略观察原始结果，再换成可能已卸载的上下文视图。
+                // 登录态识别和证据记录先看到原文，再生成给模型的上下文视图。
                 observe(result);
                 observeExternalContent(allowed.get(i), result, sessionTracker);
-                merged.set(allowedIndexes.get(i), registry.offloadForContext(result));
+                merged.set(allowedIndexes.get(i), result);
             }
         }
         List<ToolExecutionResult> completed = List.copyOf(merged);
         registry.onPolicyToolResults(completed);
-        LangfuseTelemetry.recordTools(completed);
-        return completed;
+        for (int index : allowedIndexes) {
+            merged.set(index, registry.offloadForContext(completed.get(index)));
+        }
+        List<ToolExecutionResult> contextResults = List.copyOf(merged);
+        LangfuseTelemetry.recordTools(contextResults);
+        return contextResults;
     }
 
     /** Release this branch's browser lease after its complete task lifecycle. */
@@ -537,10 +544,14 @@ public final class TurnToolPolicy {
                 invocation == null ? "" : invocation.id(),
                 invocation == null ? "" : invocation.name(),
                 invocation == null ? "{}" : invocation.argumentsJson(),
-                "🛡️ 工具调用已拒绝 [" + decision.code() + "]: " + decision.message(),
+                denialText(decision),
                 0,
                 false,
                 List.of());
+    }
+
+    private static String denialText(Decision decision) {
+        return "🛡️ 工具调用已拒绝 [" + decision.code() + "]: " + decision.message();
     }
 
     private static ToolExecutionResult missingResult(ToolInvocation invocation) {

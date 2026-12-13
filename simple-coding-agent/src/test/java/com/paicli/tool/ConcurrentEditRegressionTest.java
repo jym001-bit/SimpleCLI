@@ -15,7 +15,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -199,6 +203,48 @@ class ConcurrentEditRegressionTest {
             String editOnRewrite = rewritten.replace(MARKER_A, MARKER_A + "_DONE");
             assertTrue(finalContent.equals(rewritten) || finalContent.equals(editOnRewrite),
                     "round " + round + ": 出现了撕裂或非法中间态");
+        }
+    }
+
+    @Test
+    void differentFilesInOneWorkspaceWaitForTheSharedProcessLock(@TempDir Path tempDir) throws Exception {
+        ToolRegistry first = new ToolRegistry();
+        ToolRegistry second = new ToolRegistry();
+        first.setProjectPath(tempDir.toString());
+        second.setProjectPath(tempDir.toString());
+        CountDownLatch holdingWriteLock = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch secondStarted = new CountDownLatch(1);
+        first.setWriteFileObserver((path, diff) -> {
+            holdingWriteLock.countDown();
+            try {
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(e);
+            }
+        });
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var left = executor.submit(() -> first.executeToolOutput("write_file", "{\"path\":\"a.txt\",\"content\":\"A\"}"));
+            assertTrue(holdingWriteLock.await(5, TimeUnit.SECONDS));
+            var right = executor.submit(() -> {
+                secondStarted.countDown();
+                return second.executeToolOutput("write_file", "{\"path\":\"b.txt\",\"content\":\"B\"}");
+            });
+            assertTrue(secondStarted.await(5, TimeUnit.SECONDS));
+            assertThrows(TimeoutException.class, () -> right.get(250, TimeUnit.MILLISECONDS),
+                    "a second file in the same workspace must wait rather than fail to acquire the JVM-overlapping lock");
+            release.countDown();
+            assertTrue(left.get(5, TimeUnit.SECONDS).successful());
+            ToolOutput secondResult = right.get(5, TimeUnit.SECONDS);
+            assertTrue(secondResult.successful(), secondResult.text());
+            assertEquals("A", Files.readString(tempDir.resolve("a.txt")));
+            assertEquals("B", Files.readString(tempDir.resolve("b.txt")));
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
         }
     }
 

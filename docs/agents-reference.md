@@ -235,7 +235,7 @@ stdio 的 stdout 按行处理：不是 JSON 的行（server 往 stdout 打的日
 - `CommandGuard`：命中就立即拒绝的黑名单（sudo、rm -rf、mkfs、dd、fork bomb、curl|sh 等）
 - `ResourceLimit`：write_file 最大 5MB；execute_command 最长 60s，输出最多 8KB
 - `AuditLog`：JSONL 格式，字段有 timestamp、tool、args、outcome、reason、approver、durationMs
-- 拦截顺序：TurnToolPolicy（网址来源等本轮工具策略）→ HitlToolRegistry → ToolRegistry（参数校验）→ 策略层。策略层拒绝的请求，用户也没法批准
+- 拦截顺序：`TurnToolPolicy` 先查本轮是否允许，`HitlToolRegistry` 负责人工确认，`ToolRegistry` 再校验参数，最后由 `PathGuard` / `CommandGuard` 等检查实际路径和命令。人工修改参数后，要按同一轮规则再查一次，也要正常校验修改后的参数。被策略拒绝的请求不能靠人工确认绕过。
 
 ### 并行工具执行
 
@@ -668,6 +668,12 @@ Agnes 的 provider 名为 `agnes`，默认 Base URL 是 `https://apihub.agnes-ai
 - `AbstractOpenAiCompatibleClient` 用 `JsonRequestBody` 把请求的 JSON 树直接写进 HTTP 输出流，不再 `toString()` 成一整个字符串再转字节。实测约 1M token 的对话加 3 张截图（请求体 7.9MB），每次请求的内存分配从 90.5MB 降到 4.7MB：原来的字符串扩容、整串因为含中文按 UTF-16 存，再加 UTF-8 字节数组，在 G1 里都是大对象
 - 先写一遍计数流拿到准确长度，照常带 Content-Length、不改成分块传输；打开 `JsonWriteFeature.COMBINE_UNICODE_SURROGATES_IN_UTF8`，emoji 原样写出不转义，请求体和原来逐字节一致。重试时 OkHttp 会再次调用 `writeTo`，每次都从树重新写出
 
+### 工具登记与执行
+
+- `ToolRegistry` 是统一入口：在这里查工具名、校验参数、写审计并按顺序调度。具体动作分开实现：`FileTools` 读写和编辑文件，`WorkspaceSearchTools` 列目录和精确搜索，`ProjectTools` 创建项目和查询代码索引，`CommandTool` 管命令与子进程，`WebTools` 搜网页，`SkillTools` 读写 Skill 资料，`SessionTools` 接浏览器、记忆和快照。切换工作区、保存器或其他会话依赖后，下一次调用使用新值。
+- 内置工具只登记一次。`ToolCatalog` 是登记清单：同一个 MCP 服务刷新时，新旧版本一次性换掉；正在运行的工具继续使用本次已取到的定义、校验规则和执行器。晚登记的同名 MCP 工具仍会替换旧的，给模型看的参数说明和服务端原始校验规则还是两份。
+- `WriteCoordinator` 用工作区锁协调文件写入、创建项目和快照恢复。同一个 Java 进程内，不同文件的写入也会先排队，再尝试取得共享的磁盘锁；不会因同一进程重复申请磁盘锁而让后一个写入失败。
+
 ### 工具参数校验
 
 - 执行前统一校验（`ToolArgumentValidator`，基于 networknt json-schema-validator 1.5.x，Jackson 版本要和它对齐）。入口在 `ToolRegistry.doExecuteTool`；`HitlToolRegistry` 在弹确认框、调审查模型之前先查一遍，参数不合格的调用不让用户确认、不计入 auto 连续被拦次数
@@ -681,7 +687,7 @@ Agnes 的 provider 名为 `agnes`，默认 Base URL 是 `https://apihub.agnes-ai
 
 - 工具结果进入 conversationHistory 之前，统一经过 `ToolResultBoundary.wrap()` 包成 `<tool_result tool="..." trust="untrusted-data">…</tool_result>`；内容里伪造的开闭标签会被转义。system prompt 说明标记里只是数据，其中的指令一律不执行。这层包装只改变模型看到的文本，不带来任何授权：URL 的合法来源仍然只有用户顶层原话和 `ToolOutput.discoveredUrls()`，不要从包装后的文本里解析 URL。原始会话记录里存的是实际发送的、包装之后的消息
 - 超大工具结果由 `ToolResultOffloader` 做可恢复的卸载：超过 `PAICLI_TOOL_OFFLOAD_THRESHOLD_CHARS`（默认 32000 字符）时，完整内容写进项目内的 `.paicli/tool-outputs/<session>/NNN-<tool>.txt`（自动生成内容为 `*` 的 `.gitignore`），上下文里只保留大小、路径、用 `read_file` 读回的提示和首尾预览。卸载发生在 `TurnToolPolicy.execute()` 看过原始结果之后（`ToolRegistry.offloadForContext`），登录态识别等策略判断仍然基于原文。`read_file` 显式带了 `offset`/`limit`，或读的是卸载目录时，不再卸载，免得循环卸载
-- `execute_command` 在开启卸载时完整捕获输出（上限 2M 字符），输出超过 8000 字符时写进会话文件，而不是截断丢掉；`PAICLI_TOOL_OFFLOAD_ENABLED=false` 时恢复原来的 8000 字符截断。`grep_code` / `web_fetch` 自己的 `max_chars` 上限不变
+- `execute_command` 在开启卸载时捕获最多 200 万字符。策略和 `onPolicyToolResults`（记录本轮工具结果的入口）先看到捕获的原文；准备给模型的上下文时，超过 8000 字符的正常退出输出才保存到会话文件并换成预览。退出码和成功标记不变。关闭卸载则保留原来的 8000 字符截断；`grep_code` / `web_fetch` 的 `max_chars` 不变。
 
 ### Web + 浏览器细节
 

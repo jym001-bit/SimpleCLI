@@ -50,8 +50,8 @@ public final class WriteCoordinator {
     private final Map<String, AtomicLong> versions = new ConcurrentHashMap<>();
     /** 每文件最近一次协调写入的替换区段（结果内容坐标），用于同一处并发编辑的冲突判定。 */
     private final Map<String, RecordedWrite> lastWrites = new ConcurrentHashMap<>();
-    /** 跨进程协作锁只在本线程尚未持有时获取一次；工作区锁内嵌套文件锁直接复用。 */
-    private static final ThreadLocal<Boolean> OS_LOCK_HELD = new ThreadLocal<>();
+    /** 同 JVM 必须先排队；FileChannel.lock 对重叠锁会抛异常，不会等待。 */
+    private final ReentrantLock osLockGate = new ReentrantLock();
     private final AtomicBoolean osLockBroken = new AtomicBoolean(false);
 
     private WriteCoordinator(Path root) {
@@ -95,15 +95,14 @@ public final class WriteCoordinator {
             throw new IllegalStateException("等待写入协调锁时被中断（任务可能已取消）", interrupted);
         }
         try {
-            fileLock.lockInterruptibly();
-            try {
-                return withOsLock(work);
-            } finally {
-                fileLock.unlock();
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("等待写入协调锁时被中断（任务可能已取消）", interrupted);
+            return withOsLock(() -> {
+                fileLock.lock();
+                try {
+                    return work.run();
+                } finally {
+                    fileLock.unlock();
+                }
+            });
         } finally {
             workspaceGate.readLock().unlock();
         }
@@ -188,9 +187,24 @@ public final class WriteCoordinator {
     }
 
     private <T> T withOsLock(LockedWork<T> work) throws IOException {
-        if (OS_LOCK_HELD.get() != null || osLockBroken.get()) {
-            return work.run();
+        try {
+            osLockGate.lockInterruptibly();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("等待写入协调锁时被中断（任务可能已取消）", interrupted);
         }
+        try {
+            // 同一线程在工作区锁内再次进入时，复用已经持有的跨进程锁。
+            if (osLockGate.getHoldCount() > 1 || osLockBroken.get()) {
+                return work.run();
+            }
+            return withCrossProcessLock(work);
+        } finally {
+            osLockGate.unlock();
+        }
+    }
+
+    private <T> T withCrossProcessLock(LockedWork<T> work) throws IOException {
         Path lockFile = root.resolve(".paicli").resolve("write.lock");
         try {
             Files.createDirectories(lockFile.getParent());
@@ -219,11 +233,9 @@ public final class WriteCoordinator {
             disableOsLock(unavailable);
             return work.run();
         }
-        OS_LOCK_HELD.set(Boolean.TRUE);
         try {
             return work.run();
         } finally {
-            OS_LOCK_HELD.remove();
             try {
                 lock.release();
             } catch (IOException ignored) {

@@ -5,6 +5,7 @@ import com.paicli.policy.AuditLog;
 import com.paicli.tool.ToolOutput;
 import com.paicli.tool.ToolRegistry;
 
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -154,6 +155,14 @@ public class HitlToolRegistry extends ToolRegistry {
 
         // 批准（含修改参数）- 使用 effectiveArguments 获取最终参数；父类执行路径会负责 allow audit
         String effectiveArgs = result.effectiveArguments(argumentsJson);
+        if (!Objects.equals(effectiveArgs, argumentsJson)) {
+            String denial = revisedArgumentDenial(name, effectiveArgs);
+            if (denial != null) {
+                getAuditLog().record(AuditLog.AuditEntry.denyByPolicy(
+                        name, effectiveArgs, denial, elapsedMillis(start), null));
+                return ToolOutput.failure(denial);
+            }
+        }
         return super.doExecuteTool(name, effectiveArgs);
     }
 
