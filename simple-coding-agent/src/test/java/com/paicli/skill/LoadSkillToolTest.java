@@ -4,8 +4,8 @@ import com.paicli.llm.LlmClient;
 import com.paicli.tool.LoadedSkillMessages;
 import com.paicli.tool.ToolResultBoundary;
 import com.paicli.tool.ToolRegistry;
-import com.paicli.agent.ToolExecutionResult;
-import com.paicli.agent.ToolInvocation;
+import com.paicli.core.ToolExecutionResult;
+import com.paicli.core.ToolInvocation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

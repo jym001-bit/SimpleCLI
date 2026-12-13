@@ -400,7 +400,7 @@ private boolean advance(Map<String, Integer> previous, Map<String, Integer> next
 模型被提醒之后，还原样重复到连续 5 轮，程序就不再给它机会了。它会关掉所有工具，再请求模型一次，让它基于已有结果收尾。
 
 ```java
-// src/main/java/com/paicli/agent/AgentBudget.java，finalizationInstruction 节选
+// simple-agent-core/src/main/java/com/paicli/core/AgentBudget.java，finalizationInstruction 节选
 return "执行预算安全阀已触发：" + describeExit(reason) + "。\n"
         + "不要再调用任何工具。请只基于当前会话和已有工具结果，给出最佳努力的部分完成结果。\n"
         + "必须明确说明：1. 已完成；2. 已验证；3. 未完成或阻塞；4. 建议下一步。\n"

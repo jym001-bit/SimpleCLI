@@ -1,5 +1,7 @@
 package com.paicli.agent;
 
+import com.paicli.core.AgentBudget;
+
 import java.util.Objects;
 
 /** Execution termination, independent of rendered text and mode-specific scheduling state. */

@@ -1,6 +1,7 @@
 package com.paicli.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paicli.core.ToolExecutionResult;
 import com.paicli.context.ContextProfile;
 import com.paicli.eval.benchmark.relay.TeamObservationWire;
 import com.paicli.llm.LlmClient;

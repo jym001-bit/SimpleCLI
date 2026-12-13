@@ -38,6 +38,12 @@
             <artifactId>simple-tui</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- relay / headless / live 主类直接 import 内核契约（ToolExecutionResult 等），显式声明。 -->
+        <dependency>
+            <groupId>com.paicli</groupId>
+            <artifactId>simple-agent-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>

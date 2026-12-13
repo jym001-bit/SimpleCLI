@@ -1,6 +1,6 @@
 package com.paicli.eval.headless;
 
-import com.paicli.agent.ToolExecutionResult;
+import com.paicli.core.ToolExecutionResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

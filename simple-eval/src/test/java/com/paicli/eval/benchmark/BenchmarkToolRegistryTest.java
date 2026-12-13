@@ -1,7 +1,7 @@
 package com.paicli.eval.benchmark;
 
-import com.paicli.agent.ToolExecutionResult;
-import com.paicli.agent.ToolInvocation;
+import com.paicli.core.ToolExecutionResult;
+import com.paicli.core.ToolInvocation;
 import com.paicli.tool.ToolOutput;
 import org.junit.jupiter.api.Test;
 
@@ -128,14 +128,14 @@ class BenchmarkToolRegistryTest {
     @Test
     void executionObserverReceivesTrustedResultsInInvocationOrder() {
         BenchmarkToolRegistry registry = new BenchmarkToolRegistry(BenchmarkToolProfile.REASONING_ONLY);
-        List<com.paicli.agent.ToolExecutionResult> observed = new ArrayList<>();
+        List<com.paicli.core.ToolExecutionResult> observed = new ArrayList<>();
         registry.setExecutionObserver(observed::add);
 
         var policy = com.paicli.tool.TurnToolPolicy.forExplicitTask("Read local files only", false, false);
-        List<com.paicli.agent.ToolExecutionResult> returned = policy.execute(registry, List.of(
-                new com.paicli.agent.ToolInvocation(
+        List<com.paicli.core.ToolExecutionResult> returned = policy.execute(registry, List.of(
+                new com.paicli.core.ToolInvocation(
                         "call-2", "write_file", "{\"path\":\"blocked.txt\",\"content\":\"x\"}"),
-                new com.paicli.agent.ToolInvocation(
+                new com.paicli.core.ToolInvocation(
                         "call-1", "read_file", "{\"path\":\"README.md\"}")), policy.expose(registry.getToolDefinitions()));
 
         assertEquals(returned, observed);
@@ -156,14 +156,14 @@ class BenchmarkToolRegistryTest {
         java.nio.file.Files.writeString(workspace.resolve("input.txt"), "known control");
         var registry = new BenchmarkToolRegistry(BenchmarkToolProfile.READ_ONLY);
         registry.setProjectPath(workspace.toString());
-        List<com.paicli.agent.ToolExecutionResult> observed = new ArrayList<>();
+        List<com.paicli.core.ToolExecutionResult> observed = new ArrayList<>();
         registry.setExecutionObserver(observed::add);
         var policy = com.paicli.tool.TurnToolPolicy.forExplicitTask("Read local files only", false, false);
         var calls = List.of(
-                new com.paicli.agent.ToolInvocation("deny-first", "write_file", "{\"path\":\"blocked.txt\",\"content\":\"x\"}"),
-                new com.paicli.agent.ToolInvocation("read", "read_file", "{\"path\":\"input.txt\"}"),
-                new com.paicli.agent.ToolInvocation("deny-middle", "mcp__calendar__approve", "{}"),
-                new com.paicli.agent.ToolInvocation("list", "list_dir", "{\"path\":\".\"}"));
+                new com.paicli.core.ToolInvocation("deny-first", "write_file", "{\"path\":\"blocked.txt\",\"content\":\"x\"}"),
+                new com.paicli.core.ToolInvocation("read", "read_file", "{\"path\":\"input.txt\"}"),
+                new com.paicli.core.ToolInvocation("deny-middle", "mcp__calendar__approve", "{}"),
+                new com.paicli.core.ToolInvocation("list", "list_dir", "{\"path\":\".\"}"));
         var returned = policy.execute(registry, calls, policy.expose(registry.getToolDefinitions()));
         assertEquals(returned, observed);
         assertEquals(calls.stream().map(c -> c.id()).toList(), observed.stream().map(r -> r.id()).toList());
@@ -178,8 +178,8 @@ class BenchmarkToolRegistryTest {
         registry.setExecutionObserver(null);
 
         var policy = com.paicli.tool.TurnToolPolicy.forExplicitTask("Read local files only", false, false);
-        List<com.paicli.agent.ToolExecutionResult> results = policy.execute(registry, List.of(
-                new com.paicli.agent.ToolInvocation(
+        List<com.paicli.core.ToolExecutionResult> results = policy.execute(registry, List.of(
+                new com.paicli.core.ToolInvocation(
                         "call-1", "read_file", "{\"path\":\"README.md\"}")), policy.expose(registry.getToolDefinitions()));
 
         assertEquals(1, results.size());

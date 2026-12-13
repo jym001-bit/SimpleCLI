@@ -1,7 +1,8 @@
 package com.paicli.agent;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paicli.core.AgentBudget;
+import com.paicli.core.ToolActionKeys;
+import com.paicli.core.ToolExecutionResult;
 import com.paicli.memory.InternalUserMessages;
 
 import java.nio.charset.StandardCharsets;
@@ -13,7 +14,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /**
@@ -30,7 +30,6 @@ public final class RunawayGuard {
 
     static final int DEFAULT_REMIND_AFTER = 3;
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final int MAX_ERROR_TEXT_CHARS = 4096;
     private static final int MAX_ERROR_FAMILY_CHARS = 1024;
     private static final List<ErrorCategory> ERROR_CATEGORIES = List.of(
@@ -152,35 +151,9 @@ public final class RunawayGuard {
         }
         return Optional.of("text:" + collapsed);
     }
-    //工具名 ＋ 统一格式后的参数 → 动作标识
+    //工具名 ＋ 统一格式后的参数 → 动作标识；实现在内核的 ToolActionKeys，预算门的停滞签名共用同一套表示
     static String actionKey(String toolName, String argumentsJson) {
-        return digest(toolName + "\0" + canonicalArguments(argumentsJson));
-    }
-
-    /** 参数按键名排序后再比较，模型换了键的顺序也算同一个动作。 */
-    private static String canonicalArguments(String argumentsJson) {
-        if (argumentsJson == null || argumentsJson.isBlank()) {
-            return "";
-        }
-        try {
-            return MAPPER.writeValueAsString(canonicalize(MAPPER.readTree(argumentsJson)));
-        } catch (Exception e) {
-            return argumentsJson.trim();
-        }
-    }
-
-    private static Object canonicalize(JsonNode node) {
-        if (node.isObject()) {
-            Map<String, Object> sorted = new TreeMap<>();
-            node.fields().forEachRemaining(field -> sorted.put(field.getKey(), canonicalize(field.getValue())));
-            return sorted;
-        }
-        if (node.isArray()) {
-            return java.util.stream.StreamSupport.stream(node.spliterator(), false)
-                    .map(RunawayGuard::canonicalize)
-                    .toList();
-        }
-        return node;
+        return ToolActionKeys.actionKey(toolName, argumentsJson);
     }
 
     private static String digest(String value) {

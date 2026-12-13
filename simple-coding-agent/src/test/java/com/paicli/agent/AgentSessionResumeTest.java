@@ -1,5 +1,7 @@
 package com.paicli.agent;
 
+import com.paicli.core.ToolExecutionResult;
+import com.paicli.core.ToolInvocation;
 import com.paicli.history.ConversationLedger;
 import com.paicli.history.SessionResume;
 import com.paicli.llm.LlmClient;

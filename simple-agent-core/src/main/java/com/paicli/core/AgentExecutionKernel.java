@@ -1,4 +1,4 @@
-package com.paicli.agent;
+package com.paicli.core;
 
 import com.paicli.llm.LlmClient;
 import com.paicli.llm.LlmTraceLogger;

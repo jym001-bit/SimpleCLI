@@ -2,8 +2,8 @@ package com.paicli.eval.live;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.paicli.agent.ToolExecutionResult;
-import com.paicli.agent.ToolInvocation;
+import com.paicli.core.ToolExecutionResult;
+import com.paicli.core.ToolInvocation;
 import com.paicli.agent.Agent;
 import com.paicli.config.PaiCliConfig;
 import com.paicli.hitl.ApprovalRequest;

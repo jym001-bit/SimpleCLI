@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.paicli</groupId>
+        <artifactId>paicli-parent</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>simple-agent-core</artifactId>
+    <packaging>jar</packaging>
+
+    <name>simple-agent-core</name>
+    <description>Agent 内核层：AgentExecutionKernel 共享循环（取消与预算门、模型轮、经网关的工具调度）以及预算门与工具调度契约（AgentBudget、ToolInvocation、ToolExecutionResult）。只依赖模型层 simple-ai；三种执行方式的 LoopBody 实现和工具、界面实现都留在应用层</description>
+
+    <dependencies>
+        <!-- 版本统一由父工程 dependencyManagement 管理，这里只声明用哪些依赖。 -->
+        <!-- 模型层接口（LlmClient、LlmTraceLogger、com.paicli.ai.runtime 取消原语）在 simple-ai 模块 -->
+        <dependency>
+            <groupId>com.paicli</groupId>
+            <artifactId>simple-ai</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- 日志写到 SLF4J；由应用选择 Logback 等具体实现。 -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <!-- 动作标识（ToolActionKeys）的参数规范化用 Jackson；版本由父工程管理。 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+        <!-- 内核测试用 Mockito 桩住 LlmClient -->
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+        </dependency>
+    </dependencies>
+</project>

@@ -3,6 +3,8 @@ package com.paicli.agent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.paicli.core.ToolExecutionResult;
+import com.paicli.core.ToolInvocation;
 import com.paicli.history.ConversationLedger;
 import com.paicli.llm.GLMClient;
 import com.paicli.llm.LlmClient;

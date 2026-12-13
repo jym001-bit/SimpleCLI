@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
-import com.paicli.agent.AgentBudget;
+import com.paicli.core.AgentBudget;
 import com.paicli.llm.LlmClient;
 
 /** Owns one root run's cancellation signal and confirms when its execution thread has exited. */

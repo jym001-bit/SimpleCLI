@@ -2,6 +2,9 @@ package com.paicli.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paicli.core.AgentBudget;
+import com.paicli.core.AgentExecutionKernel;
+import com.paicli.core.ToolExecutionResult;
 import com.paicli.history.ConversationLedger;
 import com.paicli.llm.LlmClient;
 import com.paicli.lsp.LspDiagnosticReport;

@@ -1,5 +1,7 @@
 package com.paicli.agent;
 
+import com.paicli.core.ToolExecutionResult;
+import com.paicli.core.ToolInvocation;
 import com.paicli.llm.LlmClient;
 import com.paicli.plan.ExecutionPlan;
 import com.paicli.plan.Planner;

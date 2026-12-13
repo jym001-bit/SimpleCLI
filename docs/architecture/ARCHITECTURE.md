@@ -9,7 +9,9 @@
 
 ## 模块怎么分
 
-依赖方向固定：`simple-coding-agent` → `simple-tui` + `simple-ai`，两个底层模块互不引用、也不反向引用应用；评测 `simple-eval` → 应用 + 两个底层模块，应用不依赖评测（`AppClassesNeverReferenceEvalTest` 扫描应用字节码守卫这个方向）。
+产品分为四个运行模块。应用 `simple-coding-agent` 依赖终端组件 `simple-tui`、内核 `simple-agent-core` 和模型 `simple-ai`；内核在项目内只依赖模型，模型和终端组件不依赖其他项目模块。第五个模块 `simple-eval` 是独立评测，依赖应用及用到的公共类型；应用不依赖评测（`AppClassesNeverReferenceEvalTest` 会扫描应用的编译产物）。
+
+- `simple-agent-core`：Agent 执行内核（`com.paicli.core` 包）。`AgentExecutionKernel` 统一检查取消和预算，接着调用模型、安排工具执行；`AgentBudget` 和 `ToolActionKeys` 分别管理预算和判定重复的工具动作；`ToolInvocation` / `ToolExecutionResult` 表示调用和返回值。项目内只依赖模型层，`CoreClassesOnlyReferenceModelLayerTest` 检查内核编译产物是否引用了其他模块。具体工具、三种执行方式各自的策略，以及带应用验收结论的 `ExecutionOutcome` 仍留在应用里。
 
 - `simple-ai`：`LlmClient`、协议解析、模型能力、供应商客户端、重试与取消信号（`com.paicli.llm` + `com.paicli.ai.runtime`）。应用层提供配置优先级、密钥、模型切换和保存（`config/LlmClientFactory`、`config/ModelCatalog`）。Langfuse 追踪是可选的：模型模块单独运行时没有追踪实现；应用的 jar 会自动找到原有实现。
 - `simple-tui`：终端纯组件（`com.paicli.tui`）：宽度探测、ANSI 转义、Markdown 渲染、表格、行内状态栏/活动显示/折叠块、计划审阅按键解析、代码高亮（`highlight/` 子包）。只依赖 JLine。应用层的 `render/`（行内与纯文本 Renderer）和 `tui/lanterna/`（全屏界面装配）把模型增量、工具进度和结束事件映射到这些组件；`Renderer` 接口保留在应用侧，作为迁移期的兼容入口。

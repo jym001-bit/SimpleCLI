@@ -1,5 +1,6 @@
 package com.paicli.agent;
 
+import com.paicli.core.AgentBudget;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

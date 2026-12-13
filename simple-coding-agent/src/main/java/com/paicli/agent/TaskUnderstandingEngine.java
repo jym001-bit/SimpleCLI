@@ -2,6 +2,8 @@ package com.paicli.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paicli.core.AgentBudget;
+import com.paicli.core.AgentExecutionKernel;
 import com.paicli.llm.LlmClient;
 import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.runtime.RootTaskScope;

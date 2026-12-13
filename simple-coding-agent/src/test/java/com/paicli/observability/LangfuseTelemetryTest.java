@@ -1,7 +1,7 @@
 package com.paicli.observability;
 
 import com.paicli.llm.LlmClient;
-import com.paicli.agent.ToolExecutionResult;
+import com.paicli.core.ToolExecutionResult;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;

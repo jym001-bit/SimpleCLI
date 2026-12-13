@@ -67,7 +67,7 @@ flowchart LR
 
 另外，[TokenBudget](../src/main/java/com/paicli/memory/TokenBudget.java) 管理短期记忆的可用空间和消耗统计。它还保留一个默认 90% 的兼容重载，但 `MemoryManager` 当前走 `ContextProfile` 的动态比例。200,000 窗口下，短期记忆预算约为窗口的 45%，即 90,000；其自身压缩触发点约为 `90,000 × 83.5% = 75,150`。**短期记忆压缩**与**实际发给模型的 `conversationHistory` 压缩**是两道不同的机制，后者是控制下一轮请求长度的关键。
 
-[AgentBudget](../src/main/java/com/paicli/agent/AgentBudget.java) 当前默认 Token 硬上限相当于无限；窗口 80% 的 `agentTokenBudget` 主要用于软提示。默认还有最多 50 轮、连续 3 轮相同工具调用则停止等兜底。累计 Token 消耗大于窗口是正常现象，因为窗口约束每一次请求，而累计值把多次请求相加。
+[AgentBudget](../simple-agent-core/src/main/java/com/paicli/core/AgentBudget.java) 当前默认 Token 硬上限相当于无限；窗口 80% 的 `agentTokenBudget` 主要用于软提示。默认还有最多 50 轮、连续 3 轮相同工具调用则停止等兜底。累计 Token 消耗大于窗口是正常现象，因为窗口约束每一次请求，而累计值把多次请求相加。
 
 ### 2.4 为什么叫「边界感知压缩」
 

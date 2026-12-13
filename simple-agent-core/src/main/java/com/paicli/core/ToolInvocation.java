@@ -1,4 +1,4 @@
-package com.paicli.agent;
+package com.paicli.core;
 
 /**
  * 一次待执行的工具调用：模型决策（LlmClient.ToolCall）与具体工具注册表之间的中立形态。

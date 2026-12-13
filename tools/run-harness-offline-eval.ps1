@@ -62,7 +62,8 @@ try {
     $version = (& git rev-parse --short HEAD).Trim()
     $dirty = -not [string]::IsNullOrWhiteSpace(((& git status --porcelain) -join "`n"))
     $sourceFiles = @('simple-coding-agent/src/main/java/com/paicli/agent/Agent.java',
-                     'simple-coding-agent/src/main/java/com/paicli/agent/AgentBudget.java',
+                     'simple-agent-core/src/main/java/com/paicli/core/AgentBudget.java',
+                     'simple-agent-core/src/main/java/com/paicli/core/AgentExecutionKernel.java',
                      'simple-coding-agent/src/main/java/com/paicli/observability/LangfuseTelemetry.java',
                      'simple-coding-agent/src/main/java/com/paicli/tool/ToolRegistry.java')
     $sourceHashes = ($sourceFiles | ForEach-Object { (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $root $_)).Hash }) -join ''

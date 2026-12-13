@@ -1,7 +1,7 @@
 package com.paicli.tool;
 
-import com.paicli.agent.ToolExecutionResult;
-import com.paicli.agent.ToolInvocation;
+import com.paicli.core.ToolExecutionResult;
+import com.paicli.core.ToolInvocation;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

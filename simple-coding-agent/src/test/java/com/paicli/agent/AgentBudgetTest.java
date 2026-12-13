@@ -1,5 +1,6 @@
 package com.paicli.agent;
 
+import com.paicli.core.AgentBudget;
 import com.paicli.llm.LlmClient;
 import org.junit.jupiter.api.Test;
 

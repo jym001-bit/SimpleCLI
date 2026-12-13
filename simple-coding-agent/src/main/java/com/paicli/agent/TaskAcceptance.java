@@ -2,6 +2,7 @@ package com.paicli.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paicli.core.ToolExecutionResult;
 import com.paicli.policy.PathGuard;
 
 import java.io.IOException;

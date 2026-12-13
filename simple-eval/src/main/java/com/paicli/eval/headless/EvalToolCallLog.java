@@ -2,7 +2,7 @@ package com.paicli.eval.headless;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.paicli.agent.ToolExecutionResult;
+import com.paicli.core.ToolExecutionResult;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

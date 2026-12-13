@@ -46,12 +46,12 @@ mvn test -DskipTests=false                  # 全量
 
 ## 架构
 
-三种执行方式共用 ToolRegistry、MemoryManager、SnapshotService、ConversationLedger：ReAct（`Agent.java`，默认）、Plan-and-Execute（`PlanExecuteAgent.java`，`/plan`）、Multi-Agent（`AgentOrchestrator.java`，`/team`）。循环次序（取消/预算门、模型轮、经网关的工具调度）统一由 `AgentExecutionKernel.runLoop` 持有，三种方式各给一份 LoopBody 阶段实现和各自固定的失败策略；三份六场景固定序列钉子锁住这套次序，改循环必须先过钉子。
+三种执行方式共用 ToolRegistry、MemoryManager、SnapshotService、ConversationLedger：ReAct（`Agent.java`，默认）、Plan-and-Execute（`PlanExecuteAgent.java`，`/plan`）、Multi-Agent（`AgentOrchestrator.java`，`/team`）。循环次序（取消/预算门、模型轮、经网关的工具调度）统一由 `AgentExecutionKernel.runLoop` 持有（内核在 `simple-agent-core` 模块的 `com.paicli.core` 包，只依赖模型层），三种方式各给一份 LoopBody 阶段实现和各自固定的失败策略；三份六场景固定序列钉子锁住这套次序，改循环必须先过钉子。
 
-仓库是 Maven 聚合工程：根 `pom.xml` 管 Java 版本、依赖和测试配置。应用 `simple-coding-agent` 单向依赖 `simple-ai`（模型接口、供应商客户端、协议、重试和取消信号）和 `simple-tui`（终端宽度探测、ANSI、Markdown 渲染、状态栏、行内显示件、计划审阅按键解析，只依赖 JLine）。评测 `simple-eval`（`com.paicli.eval` 包）单向依赖应用，应用不依赖它；它的聚合 jar 复制到根 `target/paicli-eval-1.0-SNAPSHOT.jar`，评测主类命令一律 `java -cp` 它运行。`LlmClientFactory` 和 `ModelCatalog` 留在应用的 `config/`，负责读取密钥、选择模型和保存配置；`Renderer` 接口和行内/全屏实现留在应用侧，把模型增量、工具进度和结束事件映射到 `simple-tui` 的纯组件。可运行 jar 仍复制到根 `target/`，启动命令不变。测试从各模块目录运行，引用仓库根的套件数据时用 `SuitePaths` 定位。
+仓库是 Maven 聚合工程：根 `pom.xml` 管 Java 版本、依赖和测试配置。应用 `simple-coding-agent` 单向依赖 `simple-ai`（模型接口、供应商客户端、协议、重试和取消信号）、`simple-agent-core`（Agent 执行内核、预算门、工具调度契约，只依赖 simple-ai）和 `simple-tui`（终端宽度探测、ANSI、Markdown 渲染、状态栏、行内显示件、计划审阅按键解析，只依赖 JLine）。评测 `simple-eval`（`com.paicli.eval` 包）单向依赖应用，应用不依赖它；它的聚合 jar 复制到根 `target/paicli-eval-1.0-SNAPSHOT.jar`，评测主类命令一律 `java -cp` 它运行。`LlmClientFactory` 和 `ModelCatalog` 留在应用的 `config/`，负责读取密钥、选择模型和保存配置；`Renderer` 接口和行内/全屏实现留在应用侧，把模型增量、工具进度和结束事件映射到 `simple-tui` 的纯组件。可运行 jar 仍复制到根 `target/`，启动命令不变。测试从各模块目录运行，引用仓库根的套件数据时用 `SuitePaths` 定位。
 
 ```
-simple-ai/src/main/java/com/paicli/：llm/（模型接口与供应商客户端）+ ai/runtime/（取消原语）
+simple-ai/src/main/java/com/paicli/：llm/（模型接口与供应商客户端）+ ai/runtime/（取消原语）；simple-agent-core/src/main/java/com/paicli/core/：AgentExecutionKernel 共享循环、AgentBudget 预算门、ToolActionKeys 动作标识、ToolInvocation/ToolExecutionResult 调度契约
 simple-tui/src/main/java/com/paicli/tui/：宽度、ANSI、Markdown、状态栏、输入解析、代码高亮（纯组件）
 simple-coding-agent/src/main/java/com/paicli/
 ├── agent/  cli/  plan/  memory/  context/  history/  prompt/

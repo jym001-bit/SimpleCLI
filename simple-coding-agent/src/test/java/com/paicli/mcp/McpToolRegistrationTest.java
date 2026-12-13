@@ -1,8 +1,8 @@
 package com.paicli.mcp;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.paicli.agent.ToolExecutionResult;
-import com.paicli.agent.ToolInvocation;
+import com.paicli.core.ToolExecutionResult;
+import com.paicli.core.ToolInvocation;
 import com.paicli.llm.LlmClient;
 import com.paicli.tool.ToolOutput;
 import com.paicli.mcp.protocol.McpToolDescriptor;

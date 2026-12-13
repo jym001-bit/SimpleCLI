@@ -3,7 +3,7 @@ package com.paicli.observability;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paicli.llm.LlmClient;
-import com.paicli.agent.ToolExecutionResult;
+import com.paicli.core.ToolExecutionResult;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;

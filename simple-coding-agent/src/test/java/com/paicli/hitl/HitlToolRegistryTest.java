@@ -8,7 +8,7 @@ import com.paicli.browser.BrowserGuard;
 import com.paicli.browser.BrowserSession;
 import com.paicli.browser.SensitivePagePolicy;
 import com.paicli.mcp.protocol.McpToolDescriptor;
-import com.paicli.agent.ToolInvocation;
+import com.paicli.core.ToolInvocation;
 import com.paicli.tool.TurnToolPolicy;
 
 import java.nio.file.Files;

@@ -32,6 +32,12 @@
             <artifactId>simple-tui</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Agent 内核层（AgentExecutionKernel 共享循环、预算门、工具调度契约 ToolInvocation/ToolExecutionResult）在 simple-agent-core 模块 -->
+        <dependency>
+            <groupId>com.paicli</groupId>
+            <artifactId>simple-agent-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.opentelemetry</groupId>
             <artifactId>opentelemetry-sdk</artifactId>

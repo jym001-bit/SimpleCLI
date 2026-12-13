@@ -1,4 +1,7 @@
 package com.paicli.agent;
+import com.paicli.core.AgentBudget;
+import com.paicli.core.AgentExecutionKernel;
+import com.paicli.core.ToolExecutionResult;
 import com.paicli.observability.LangfuseTelemetry;
 
 import com.paicli.llm.LlmClient;

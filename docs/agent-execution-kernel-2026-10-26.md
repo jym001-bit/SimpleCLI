@@ -63,9 +63,9 @@ flowchart LR
 
 ## 代码与结果文件
 
-- 共享内核：`src/main/java/com/paicli/agent/AgentExecutionKernel.java`
+- 共享内核：`simple-agent-core/src/main/java/com/paicli/core/AgentExecutionKernel.java`（2026-12-13 拆出 simple-agent-core 模块前在 `simple-coding-agent/src/main/java/com/paicli/agent/`）
 - 迁移执行路径：`src/main/java/com/paicli/agent/Agent.java`、`PlanExecuteAgent.java`、`SubAgent.java`
-- 定向测试：`src/test/java/com/paicli/agent/AgentExecutionKernelTest.java`
+- 定向测试：`simple-agent-core/src/test/java/com/paicli/core/AgentExecutionKernelTest.java`
 - 本轮真实模型结果：`benchmarks/harness-live/results/agent-execution-kernel-2026-10-26.json`
 - 本轮云端 Trace 核验：`benchmarks/harness-live/results/agent-execution-kernel-cloud-2026-10-26.json`
 - 本轮离线结果：`benchmarks/harness-offline/results/agent-execution-kernel-final-2026-10-26.json`

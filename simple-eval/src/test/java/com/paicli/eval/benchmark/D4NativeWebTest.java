@@ -2,7 +2,7 @@ package com.paicli.eval.benchmark;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.paicli.agent.ToolExecutionResult;
+import com.paicli.core.ToolExecutionResult;
 import com.paicli.agent.Agent;
 import com.paicli.eval.benchmark.mock.D4WebMock;
 import com.paicli.llm.LlmClient;

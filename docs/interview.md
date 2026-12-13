@@ -123,7 +123,7 @@ for (Task skipped : plan.skipDependentsOf(task.getId())) { ... }
 
 考察点：Agent 失控防护。
 
-源码位置：提醒在 `src/main/java/com/paicli/agent/RunawayGuard.java:70-114`；兜底在 `src/main/java/com/paicli/agent/AgentBudget.java:107-134`；收尾在 `src/main/java/com/paicli/agent/Agent.java:347-398`
+源码位置：提醒在 `src/main/java/com/paicli/agent/RunawayGuard.java:70-114`；兜底在 `simple-agent-core/src/main/java/com/paicli/core/AgentBudget.java:107-134`；收尾在 `src/main/java/com/paicli/agent/Agent.java:347-398`
 
 关键代码：
 ```java
