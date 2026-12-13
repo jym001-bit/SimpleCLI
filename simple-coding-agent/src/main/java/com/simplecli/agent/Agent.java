@@ -261,27 +261,45 @@ public class Agent {
         appendConversationMessage(ImageReferenceParser.userMessage(
                 userInput,
                 Path.of(toolRegistry.getProjectPath())), "user_input");
-        StringBuilder reasoningTranscript = new StringBuilder();//LLM返回的推理文版
-        StreamRenderer streamRenderer = new StreamRenderer(renderer());//流式片段
-        StringBuilder partialToolResults = new StringBuilder();
-        TaskAcceptance acceptance = TaskAcceptance.fromContract(contract, toolRegistry.getProjectPath());
-
-        long startNanos = System.nanoTime();
-        //他们都是观察整个任务的消息
-        AgentBudget budget = AgentBudget.fromSystemProperties();//计算token 检查token预算
-        RunawayGuard runawayGuard = new RunawayGuard();//观察 重复行为
-        pushStatus(budget, startNanos, "running");
-
-        // 主退出条件 = LLM 自己决定（不再调用工具就返回）；
+        // 每次运行构造一个循环体，独占本轮的预算、流式渲染器、推理文本和部分结果累积；
+        // 各阶段动作由内核按共享次序调用。主退出条件 = LLM 自己决定（不再调用工具就返回），
         // budget 仅在显式 token / 硬轮数预算命中或检测到死循环时兜底；默认不限制轮数。
-        while (true) {
-            if (isRunCancelled()) {
-                log.info("ReAct run cancelled before iteration");
-                LangfuseTelemetry.recordFailure("CANCELLED");
-                pushStatus(budget, startNanos, "idle");
-                return incompleteOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。",
-                        partialToolResults, streamRenderer);
-            }
+        ReactLoopBody loop = new ReactLoopBody(turnToolPolicy, turnSystemPrompt, contract,
+                submittedUserInput, retainStreamedContent);
+        return AgentExecutionKernel.runLoop(llmClient, conversationHistory, loop.streamRenderer,
+                loop.budget, log, "react", loop);
+    }
+
+    /**
+     * ReAct 在共享循环里的各阶段动作（次序由 {@link AgentExecutionKernel#runLoop} 负责）。
+     * 实例是一次运行独占的：预算、流式渲染、推理文本、部分结果都不跨运行复用。
+     */
+    private final class ReactLoopBody implements AgentExecutionKernel.LoopBody<ExecutionOutcome> {
+        final AgentBudget budget = AgentBudget.fromSystemProperties();
+        final StreamRenderer streamRenderer = new StreamRenderer(renderer());
+        private final TaskAcceptance acceptance;
+        private final RunawayGuard runawayGuard = new RunawayGuard();
+        private final StringBuilder reasoningTranscript = new StringBuilder();
+        private final StringBuilder partialToolResults = new StringBuilder();
+        private final long startNanos = System.nanoTime();
+        private final TurnToolPolicy turnToolPolicy;
+        private final String turnSystemPrompt;
+        private final String submittedUserInput;
+        private final boolean retainStreamedContent;
+        private TurnToolPolicy.ToolExposure exposure;
+
+        ReactLoopBody(TurnToolPolicy turnToolPolicy, String turnSystemPrompt, TaskContract contract,
+                      String submittedUserInput, boolean retainStreamedContent) {
+            this.turnToolPolicy = turnToolPolicy;
+            this.turnSystemPrompt = turnSystemPrompt;
+            this.submittedUserInput = submittedUserInput;
+            this.retainStreamedContent = retainStreamedContent;
+            this.acceptance = TaskAcceptance.fromContract(contract, toolRegistry.getProjectPath());
+            pushStatus(budget, startNanos, "running");
+        }
+
+        @Override
+        public AgentExecutionKernel.IterationPreparation prepareIteration(int iteration) {
             // 调 LLM 前只评估真正发送的 conversationHistory。会话记忆快速路径和完整摘要
             // 回退路径都由同一个协调器管理，不再复制一份影子短期记忆。
             injectPendingLspDiagnostics();
@@ -289,149 +307,161 @@ public class Agent {
                 maybeCompactHistory();//检查上下文压缩
                 return null;
             });
-            AgentExecutionKernel.IterationAdmission admission = AgentExecutionKernel.admitIteration(budget);
-            if (admission.state() == AgentExecutionKernel.IterationState.CANCELLED) {
-                log.info("ReAct run cancelled at iteration admission");
-                LangfuseTelemetry.recordFailure("CANCELLED");
-                pushStatus(budget, startNanos, "idle");
-                return incompleteOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。",
-                        partialToolResults, streamRenderer);
-            }
-            if (admission.state() == AgentExecutionKernel.IterationState.BUDGET_EXHAUSTED) {
-                return finalizePartialResult(
-                        admission.exitReason(), budget, startNanos, reasoningTranscript, streamRenderer,
-                        turnSystemPrompt, retainStreamedContent, partialToolResults);
-            }
+            List<LlmClient.Tool> toolDefinitions = llmClient.supportsTools()
+                    ? toolRegistry.getToolDefinitions()
+                    : null;
+            exposure = turnToolPolicy.expose(toolDefinitions);
+            updateSystemPromptForTools(turnSystemPrompt, exposure.definitions());
+            logRequestContext("react iteration=" + iteration, exposure.definitions());
+            streamRenderer.beginThinking();
+            return new AgentExecutionKernel.IterationPreparation(
+                    exposure.definitions(),
+                    invocations -> turnToolPolicy.execute(toolRegistry, invocations, exposure));
+        }
 
-            int iteration = admission.iteration();
+        @Override
+        public ExecutionOutcome budgetExhausted(AgentBudget.ExitReason exitReason) {
+            return finalizePartialResult(exitReason, budget, startNanos, reasoningTranscript, streamRenderer,
+                    turnSystemPrompt, retainStreamedContent, partialToolResults);
+        }
 
-            try {
-                List<LlmClient.Tool> toolDefinitions = llmClient.supportsTools()
-                        ? toolRegistry.getToolDefinitions()
-                        : null;
-                TurnToolPolicy.ToolExposure toolExposure = turnToolPolicy.expose(toolDefinitions);
-                updateSystemPromptForTools(turnSystemPrompt, toolExposure.definitions());
-                logRequestContext("react iteration=" + iteration, toolExposure.definitions());
-                streamRenderer.beginThinking();
-                // 调用 LLM
-                AgentExecutionKernel.ModelTurn modelTurn = AgentExecutionKernel.requestModelTurn(
-                        llmClient,
-                        conversationHistory,
-                        toolExposure.definitions(),
-                        streamRenderer,
-                        budget,
-                        log,
-                        "react iteration=" + iteration
-                );
-                if (modelTurn.cancelled()) {
-                    log.info("ReAct run cancelled during model turn");
-                    LangfuseTelemetry.recordFailure("CANCELLED");
-                    streamRenderer.finish();
-                    pushStatus(budget, startNanos, "idle");
-                    return incompleteOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。",
-                            partialToolResults, streamRenderer);
-                }
-                LlmClient.ChatResponse response = modelTurn.response();
+        @Override
+        public ExecutionOutcome cancelledBeforeIteration() {
+            log.info("ReAct run cancelled before iteration");
+            LangfuseTelemetry.recordFailure("CANCELLED");
+            pushStatus(budget, startNanos, "idle");
+            return incompleteOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。",
+                    partialToolResults, streamRenderer);
+        }
 
-                // 如果有工具调用
-                if (response.hasToolCalls()) {
-                    appendReasoning(reasoningTranscript, response.reasoningContent());
-                    log.info("LLM requested {} tool call(s) in iteration {}", response.toolCalls().size(), iteration);
-                    budget.recordToolCalls(response.toolCalls());//停止判断
-                    // 添加助手消息（包含工具调用）
-                    appendConversationMessage(LlmClient.Message.assistant(
+        @Override
+        public ExecutionOutcome cancelledDuringModelTurn() {
+            log.info("ReAct run cancelled during model turn");
+            LangfuseTelemetry.recordFailure("CANCELLED");
+            streamRenderer.finish();
+            pushStatus(budget, startNanos, "idle");
+            return incompleteOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。",
+                    partialToolResults, streamRenderer);
+        }
+
+        @Override
+        public ExecutionOutcome finalResponse(LlmClient.ChatResponse response) {
+            appendReasoning(reasoningTranscript, response.reasoningContent());
+            // Keep the delivery view compatible with providers that do not require
+            // final-turn reasoning replay, while the raw ledger preserves the complete response.
+            conversationHistory.add(LlmClient.Message.assistant(response.content()));
+            conversationLedger.appendMessage(
+                    "react",
+                    "agent",
+                    "llm_response",
+                    LlmClient.Message.assistant(
                             response.reasoningContent(),
-                            response.content(),
-                            response.toolCalls()
-                    ), "llm_response");
+                            response.content()));
 
-                    // 在工具执行前就 flush 本轮流式渲染器，避免 TerminalMarkdownRenderer
-                    // 内部 pending 缓冲区（仅按换行 flush）里的文本被 HITL 提示"跨过"
-                    // 造成标题和内容错位。重置后下一轮迭代的 reasoning/content 会重新打印标题。
-                    streamRenderer.resetBetweenIterations();
-                    renderer().appendToolCalls(
-                            turnToolPolicy.visibleToolCalls(response.toolCalls(), toolExposure));
-
-                    LoadedSkillMessages.Injection skills = LoadedSkillMessages.prepare(
-                            executeToolCalls(response.toolCalls(), iteration, turnToolPolicy, toolExposure),
-                            toolRegistry.getSkillRegistry(),
-                            conversationHistory);
-                    List<ToolExecutionResult> toolResults = skills.results();
-                    acceptance.observe(toolResults);
-                    for (ToolExecutionResult toolResult : toolResults) {
-                        partialToolResults.append(toolResult.result()).append('\n');
-                        appendConversationMessage(
-                                LlmClient.Message.tool(toolResult.id(), ToolResultBoundary.wrap(toolResult)),
-                                "tool_execution");
-                    }
-                    appendImageToolMessages(toolResults);
-                    appendLoadedSkillMessage(skills.message());
-                    runawayGuard.observe(toolResults).ifPresent(this::appendRunawayReminder);//把本轮工具结果给检测器
-                    pushStatus(budget, startNanos, "running");
-
-                    // 继续循环，让 LLM 根据工具结果继续思考
-                    continue;
-                }
-
-                // 没有工具调用，直接返回结果
-                appendReasoning(reasoningTranscript, response.reasoningContent());
-                // Keep the delivery view compatible with providers that do not require
-                // final-turn reasoning replay, while the raw ledger preserves the complete response.
-                conversationHistory.add(LlmClient.Message.assistant(response.content()));
-                conversationLedger.appendMessage(
-                        "react",
-                        "agent",
-                        "llm_response",
-                        LlmClient.Message.assistant(
-                                response.reasoningContent(),
-                                response.content()));
-
-                // 记录 token 使用
-                memoryManager.recordTokenUsage(budget.totalInputTokens(), budget.totalOutputTokens(), budget.totalCachedInputTokens());
-                reportAutomaticallySavedFacts(submittedUserInput);
-                pushStatus(budget, startNanos, "idle");
-                log.info("ReAct run finished: inputTokens={}, outputTokens={}, reasoningChars={}, answerChars={}",
-                        budget.totalInputTokens(),
-                        budget.totalOutputTokens(),
-                        response.reasoningContent() == null ? 0 : response.reasoningContent().length(),
-                        response.content() == null ? 0 : response.content().length());
-                if (log.isDebugEnabled()) {
-                    log.debug("Assistant answer preview: {}", preview(response.content(), 500));
-                }
-
-                boolean unexecutedToolCall = llmClient.looksLikeUnexecutedToolCall(response.content());
-                if (streamRenderer.hasStreamedOutput()) {
-                    streamRenderer.finish();
-                    if (unexecutedToolCall) {
-                        renderer().stream().println(AnsiStyle.subtle(UNEXECUTED_TOOL_CALL_NOTICE));
-                    }
-                    String full = response.content() == null ? "" : response.content().trim();
-                    return new ExecutionOutcome(ExecutionOutcome.Reason.COMPLETED, full,
-                            returnFinalResponseWhenStreamed ? full : "", acceptance.verify());
-                }
-                streamRenderer.clearThinkingPanel();
-                String answer = formatUserFacingResponse(reasoningTranscript.toString(), response.content());
-                String finalAnswer = unexecutedToolCall ? answer + "\n\n" + UNEXECUTED_TOOL_CALL_NOTICE : answer;
-                return new ExecutionOutcome(ExecutionOutcome.Reason.COMPLETED,
-                        finalAnswer, finalAnswer, acceptance.verify());
-
-            } catch (IOException e) {
-                log.error("LLM call failed in ReAct loop", e);
-                LangfuseTelemetry.recordFailure("LLM_IO_ERROR");
-                streamRenderer.finish();
-                pushStatus(budget, startNanos, "idle");
-                return incompleteOutcome(isRunCancelled() ? ExecutionOutcome.Reason.CANCELLED
-                                : ExecutionOutcome.Reason.MODEL_ERROR,
-                        isRunCancelled() ? "⏹️ 已取消当前任务。" : "❌ 调用 LLM 失败: " + e.getMessage(),
-                        partialToolResults, streamRenderer);
-            } catch (RuntimeException e) {
-                if (!retainStreamedContent) throw e; // Preserve the legacy String API exception behavior.
-                streamRenderer.finish();
-                pushStatus(budget, startNanos, "idle");
-                return incompleteOutcome(isRunCancelled() ? ExecutionOutcome.Reason.CANCELLED
-                                : ExecutionOutcome.Reason.EXECUTION_ERROR,
-                        "❌ 执行失败: " + e.getMessage(), partialToolResults, streamRenderer);
+            // 记录 token 使用
+            memoryManager.recordTokenUsage(budget.totalInputTokens(), budget.totalOutputTokens(), budget.totalCachedInputTokens());
+            reportAutomaticallySavedFacts(submittedUserInput);
+            pushStatus(budget, startNanos, "idle");
+            log.info("ReAct run finished: inputTokens={}, outputTokens={}, reasoningChars={}, answerChars={}",
+                    budget.totalInputTokens(),
+                    budget.totalOutputTokens(),
+                    response.reasoningContent() == null ? 0 : response.reasoningContent().length(),
+                    response.content() == null ? 0 : response.content().length());
+            if (log.isDebugEnabled()) {
+                log.debug("Assistant answer preview: {}", preview(response.content(), 500));
             }
+
+            boolean unexecutedToolCall = llmClient.looksLikeUnexecutedToolCall(response.content());
+            if (streamRenderer.hasStreamedOutput()) {
+                streamRenderer.finish();
+                if (unexecutedToolCall) {
+                    renderer().stream().println(AnsiStyle.subtle(UNEXECUTED_TOOL_CALL_NOTICE));
+                }
+                String full = response.content() == null ? "" : response.content().trim();
+                return new ExecutionOutcome(ExecutionOutcome.Reason.COMPLETED, full,
+                        returnFinalResponseWhenStreamed ? full : "", acceptance.verify());
+            }
+            streamRenderer.clearThinkingPanel();
+            String answer = formatUserFacingResponse(reasoningTranscript.toString(), response.content());
+            String finalAnswer = unexecutedToolCall ? answer + "\n\n" + UNEXECUTED_TOOL_CALL_NOTICE : answer;
+            return new ExecutionOutcome(ExecutionOutcome.Reason.COMPLETED,
+                    finalAnswer, finalAnswer, acceptance.verify());
+        }
+
+        @Override
+        public ExecutionOutcome modelIoFailure(IOException failure) {
+            log.error("LLM call failed in ReAct loop", failure);
+            LangfuseTelemetry.recordFailure("LLM_IO_ERROR");
+            streamRenderer.finish();
+            pushStatus(budget, startNanos, "idle");
+            return incompleteOutcome(isRunCancelled() ? ExecutionOutcome.Reason.CANCELLED
+                            : ExecutionOutcome.Reason.MODEL_ERROR,
+                    isRunCancelled() ? "⏹️ 已取消当前任务。" : "❌ 调用 LLM 失败: " + failure.getMessage(),
+                    partialToolResults, streamRenderer);
+        }
+
+        @Override
+        public ExecutionOutcome executionError(RuntimeException failure) {
+            if (!retainStreamedContent) throw failure; // Preserve the legacy String API exception behavior.
+            streamRenderer.finish();
+            pushStatus(budget, startNanos, "idle");
+            return incompleteOutcome(isRunCancelled() ? ExecutionOutcome.Reason.CANCELLED
+                            : ExecutionOutcome.Reason.EXECUTION_ERROR,
+                    "❌ 执行失败: " + failure.getMessage(), partialToolResults, streamRenderer);
+        }
+
+        @Override
+        public void beforeToolExecution(int iteration, LlmClient.ChatResponse response) {
+            appendReasoning(reasoningTranscript, response.reasoningContent());
+            log.info("LLM requested {} tool call(s) in iteration {}", response.toolCalls().size(), iteration);
+            budget.recordToolCalls(response.toolCalls());//停止判断
+            // 添加助手消息（包含工具调用）
+            appendConversationMessage(LlmClient.Message.assistant(
+                    response.reasoningContent(),
+                    response.content(),
+                    response.toolCalls()
+            ), "llm_response");
+
+            // 在工具执行前就 flush 本轮流式渲染器，避免 TerminalMarkdownRenderer
+            // 内部 pending 缓冲区（仅按换行 flush）里的文本被 HITL 提示"跨过"
+            // 造成标题和内容错位。重置后下一轮迭代的 reasoning/content 会重新打印标题。
+            streamRenderer.resetBetweenIterations();
+            renderer().appendToolCalls(
+                    turnToolPolicy.visibleToolCalls(response.toolCalls(), exposure));
+
+            for (LlmClient.ToolCall toolCall : response.toolCalls()) {
+                String toolName = toolCall.function().name();
+                log.info("Scheduling tool: {} (iteration={})", toolName, iteration);
+                log.debug("Tool args [{}]: {}", toolName, toolCall.function().arguments());
+            }
+            if (response.toolCalls().size() > 1) {
+                log.info("Executing {} tool calls; read-only calls run in parallel (iteration={})",
+                        response.toolCalls().size(), iteration);
+            }
+        }
+
+        @Override
+        public void afterToolExecution(int iteration, List<ToolExecutionResult> toolResults) {
+            for (ToolExecutionResult result : toolResults) {
+                log.debug("Tool result preview [{}]: {}", result.name(), preview(result.result(), 300));
+                emitToolResultSummary(result);
+            }
+            LoadedSkillMessages.Injection skills = LoadedSkillMessages.prepare(
+                    toolResults,
+                    toolRegistry.getSkillRegistry(),
+                    conversationHistory);
+            List<ToolExecutionResult> executedResults = skills.results();
+            acceptance.observe(executedResults);
+            for (ToolExecutionResult toolResult : executedResults) {
+                partialToolResults.append(toolResult.result()).append('\n');
+                appendConversationMessage(
+                        LlmClient.Message.tool(toolResult.id(), ToolResultBoundary.wrap(toolResult)),
+                        "tool_execution");
+            }
+            appendImageToolMessages(executedResults);
+            appendLoadedSkillMessage(skills.message());
+            runawayGuard.observe(executedResults).ifPresent(Agent.this::appendRunawayReminder);//把本轮工具结果给检测器
+            pushStatus(budget, startNanos, "running");
         }
     }
 
@@ -1055,29 +1085,6 @@ public class Agent {
             reasoningTranscript.append("\n\n");
         }
         reasoningTranscript.append(reasoningContent.trim());
-    }
-
-    private List<ToolExecutionResult> executeToolCalls(List<LlmClient.ToolCall> toolCalls,
-                                                       int iteration,
-                                                       TurnToolPolicy turnToolPolicy,
-                                                       TurnToolPolicy.ToolExposure toolExposure) {
-        for (LlmClient.ToolCall toolCall : toolCalls) {
-            String toolName = toolCall.function().name();
-            log.info("Scheduling tool: {} (iteration={})", toolName, iteration);
-            log.debug("Tool args [{}]: {}", toolName, toolCall.function().arguments());
-        }
-
-        if (toolCalls.size() > 1) {
-            log.info("Executing {} tool calls; read-only calls run in parallel (iteration={})", toolCalls.size(), iteration);
-        }
-        List<ToolExecutionResult> results = AgentExecutionKernel.executeToolCalls(
-                toolCalls,
-                invocations -> turnToolPolicy.execute(toolRegistry, invocations, toolExposure));
-        for (ToolExecutionResult result : results) {
-            log.debug("Tool result preview [{}]: {}", result.name(), preview(result.result(), 300));
-            emitToolResultSummary(result);
-        }
-        return results;
     }
 
     private void emitToolResultSummary(ToolExecutionResult result) {
