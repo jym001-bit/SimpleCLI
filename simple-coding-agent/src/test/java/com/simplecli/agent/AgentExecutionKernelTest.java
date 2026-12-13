@@ -1,7 +1,7 @@
 package com.simplecli.agent;
 
 import com.simplecli.llm.LlmClient;
-import com.simplecli.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -14,7 +14,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class AgentExecutionKernelTest {
-    private com.simplecli.runtime.CancellationToken token;
+    private com.simplecli.ai.runtime.CancellationToken token;
 
     @AfterEach
     void clearCancellation() {

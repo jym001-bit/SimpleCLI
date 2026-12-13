@@ -24,19 +24,19 @@ class AbstractOpenAiCompatibleClientRetryTest {
             server.enqueue(success("unrelated request completed").setBodyDelay(1, java.util.concurrent.TimeUnit.SECONDS));
             TestClient client = client(server);
             var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
-            var firstToken = new java.util.concurrent.atomic.AtomicReference<com.simplecli.runtime.CancellationToken>();
+            var firstToken = new java.util.concurrent.atomic.AtomicReference<com.simplecli.ai.runtime.CancellationToken>();
             try {
                 var first = executor.submit(() -> {
-                    var token = com.simplecli.runtime.CancellationContext.startRun();
+                    var token = com.simplecli.ai.runtime.CancellationContext.startRun();
                     firstToken.set(token);
                     try { return client.chat(List.of(LlmClient.Message.user("cancel this request")), null); }
-                    finally { com.simplecli.runtime.CancellationContext.clear(token); }
+                    finally { com.simplecli.ai.runtime.CancellationContext.clear(token); }
                 });
                 org.junit.jupiter.api.Assertions.assertNotNull(server.takeRequest(3, java.util.concurrent.TimeUnit.SECONDS));
                 var second = executor.submit(() -> {
-                    var token = com.simplecli.runtime.CancellationContext.startRun();
+                    var token = com.simplecli.ai.runtime.CancellationContext.startRun();
                     try { return client.chat(List.of(LlmClient.Message.user("keep this request")), null); }
-                    finally { com.simplecli.runtime.CancellationContext.clear(token); }
+                    finally { com.simplecli.ai.runtime.CancellationContext.clear(token); }
                 });
                 org.junit.jupiter.api.Assertions.assertNotNull(server.takeRequest(3, java.util.concurrent.TimeUnit.SECONDS));
 
@@ -57,13 +57,13 @@ class AbstractOpenAiCompatibleClientRetryTest {
 
     @Test
     void alreadyCancelledRunDoesNotOpenAnHttpRequest() throws Exception {
-        var token = com.simplecli.runtime.CancellationContext.startRun();
+        var token = com.simplecli.ai.runtime.CancellationContext.startRun();
         try (MockWebServer server = new MockWebServer()) {
             TestClient client = client(server);
             token.cancel();
             assertThrows(IOException.class, () -> client.chat(List.of(LlmClient.Message.user("stop")), null));
             assertEquals(0, server.getRequestCount());
-        } finally { com.simplecli.runtime.CancellationContext.clear(token); }
+        } finally { com.simplecli.ai.runtime.CancellationContext.clear(token); }
     }
 
     @Test

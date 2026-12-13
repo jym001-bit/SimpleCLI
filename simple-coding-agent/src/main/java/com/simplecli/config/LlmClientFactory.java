@@ -1,6 +1,18 @@
-package com.simplecli.llm;
+package com.simplecli.config;
 
-import com.simplecli.config.SimpleCliConfig;
+import com.simplecli.llm.AbstractOpenAiCompatibleClient;
+import com.simplecli.llm.AgnesClient;
+import com.simplecli.llm.DeepSeekClient;
+import com.simplecli.llm.FreeLlmApiClient;
+import com.simplecli.llm.GLMClient;
+import com.simplecli.llm.HunyuanClient;
+import com.simplecli.llm.KimiClient;
+import com.simplecli.llm.LlmClient;
+import com.simplecli.llm.ModelProfile;
+import com.simplecli.llm.OpenCodeGoClient;
+import com.simplecli.llm.ProfiledLlmClient;
+import com.simplecli.llm.StepClient;
+import com.simplecli.llm.XfyunMaaSClient;
 
 public class LlmClientFactory {
 

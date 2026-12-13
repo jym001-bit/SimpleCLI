@@ -7,10 +7,10 @@ import com.simplecli.agent.ExecutionOutcome;
 import com.simplecli.agent.PlanExecuteAgent;
 import com.simplecli.config.SimpleCliConfig;
 import com.simplecli.llm.LlmClient;
-import com.simplecli.llm.LlmClientFactory;
+import com.simplecli.config.LlmClientFactory;
 import com.simplecli.observability.LangfuseTelemetry;
-import com.simplecli.runtime.CancellationContext;
-import com.simplecli.runtime.CancellationToken;
+import com.simplecli.ai.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationToken;
 
 import java.io.IOException;
 import java.io.OutputStream;

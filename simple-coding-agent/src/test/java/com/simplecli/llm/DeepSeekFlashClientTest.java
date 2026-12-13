@@ -2,6 +2,7 @@ package com.simplecli.llm;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.simplecli.config.LlmClientFactory;
 import com.simplecli.config.SimpleCliConfig;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;

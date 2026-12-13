@@ -22,8 +22,8 @@ import com.simplecli.history.ConversationLedger;
 import com.simplecli.harness.BetterHarnessOptions;
 import com.simplecli.harness.BetterHarnessRunner;
 import com.simplecli.llm.LlmClient;
-import com.simplecli.llm.ModelCatalog;
-import com.simplecli.llm.LlmClientFactory;
+import com.simplecli.config.ModelCatalog;
+import com.simplecli.config.LlmClientFactory;
 import com.simplecli.memory.LongTermMemory;
 import com.simplecli.memory.MemoryCommandArgs;
 import com.simplecli.memory.MemoryEntry;
@@ -46,8 +46,8 @@ import com.simplecli.policy.AuditLog;
 import com.simplecli.rag.CodeRetriever;
 import com.simplecli.rag.CodeRelation;
 import com.simplecli.rag.SearchResultFormatter;
-import com.simplecli.runtime.CancellationContext;
-import com.simplecli.runtime.CancellationToken;
+import com.simplecli.ai.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationToken;
 import com.simplecli.runtime.RootTaskScope;
 import com.simplecli.runtime.RootTaskLlmClient;
 import com.simplecli.observability.LangfuseTelemetry;
@@ -3304,17 +3304,17 @@ public class Main {
     static ModelSelection resolveModelSelection(String raw, SimpleCliConfig config) {
         String value = raw == null ? "" : raw.trim();
         int slash = value.indexOf('/');
-        if (slash > 0 && com.simplecli.llm.ModelCatalog.BUILTINS.containsKey(value.substring(0, slash))) {
+        if (slash > 0 && com.simplecli.config.ModelCatalog.BUILTINS.containsKey(value.substring(0, slash))) {
             String model = value.substring(slash + 1);
-            if (!com.simplecli.llm.ModelCatalog.validModelId(model)) throw new IllegalArgumentException("模型 ID 无效");
+            if (!com.simplecli.config.ModelCatalog.validModelId(model)) throw new IllegalArgumentException("模型 ID 无效");
             return new ModelSelection(value.substring(0, slash), model, true);
         }
-        if (!com.simplecli.llm.ModelCatalog.BUILTINS.containsKey(value)) {
+        if (!com.simplecli.config.ModelCatalog.BUILTINS.containsKey(value)) {
             List<String> matches = new ArrayList<>();
-            for (String provider : com.simplecli.llm.ModelCatalog.BUILTINS.keySet()) {
-                if (com.simplecli.llm.ModelCatalog.entries(config, provider).containsKey(value)) matches.add(provider);
+            for (String provider : com.simplecli.config.ModelCatalog.BUILTINS.keySet()) {
+                if (com.simplecli.config.ModelCatalog.entries(config, provider).containsKey(value)) matches.add(provider);
             }
-            if (matches.size() > 1 && com.simplecli.llm.ModelCatalog.BUILTINS.get("deepseek").contains(value))
+            if (matches.size() > 1 && com.simplecli.config.ModelCatalog.BUILTINS.get("deepseek").contains(value))
                 return new ModelSelection("deepseek", value, true);
             if (matches.size() > 1) throw new IllegalArgumentException("模型 ID 属于多个供应商，请使用 /model <provider>/<模型ID>");
             if (matches.size() == 1) return new ModelSelection(matches.get(0), value, true);

@@ -1,8 +1,8 @@
 package com.simplecli.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.simplecli.runtime.CancellationContext;
-import com.simplecli.runtime.CancellationToken;
+import com.simplecli.ai.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationToken;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

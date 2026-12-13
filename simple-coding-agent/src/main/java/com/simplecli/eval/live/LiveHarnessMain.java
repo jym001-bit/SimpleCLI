@@ -7,7 +7,7 @@ import com.simplecli.config.SimpleCliConfig;
 import com.simplecli.hitl.ApprovalRequest;
 import com.simplecli.hitl.ApprovalResult;
 import com.simplecli.llm.LlmClient;
-import com.simplecli.llm.LlmClientFactory;
+import com.simplecli.config.LlmClientFactory;
 import com.simplecli.observability.LangfuseTelemetry;
 import com.simplecli.render.Renderer;
 import com.simplecli.render.StatusInfo;

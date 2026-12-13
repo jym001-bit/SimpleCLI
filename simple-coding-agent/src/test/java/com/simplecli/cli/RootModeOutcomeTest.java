@@ -5,7 +5,7 @@ import com.simplecli.config.SimpleCliConfig;
 import com.simplecli.hitl.HitlHandler;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.memory.MemoryManager;
-import com.simplecli.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.runtime.RootTaskScope;
 import com.simplecli.runtime.RootTaskLlmClient;
 import com.simplecli.tool.ToolRegistry;

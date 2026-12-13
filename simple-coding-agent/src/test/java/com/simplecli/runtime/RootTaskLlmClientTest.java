@@ -1,5 +1,6 @@
 package com.simplecli.runtime;
 
+import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.agent.TaskUnderstandingEngine;
 import com.simplecli.llm.LlmClient;
 import org.junit.jupiter.api.Test;

@@ -1,7 +1,7 @@
 package com.simplecli.agent;
 
 import com.simplecli.llm.LlmClient;
-import com.simplecli.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.tool.ToolRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

@@ -1,6 +1,8 @@
 package com.simplecli.cli;
 
 import com.simplecli.config.SimpleCliConfig;
+import com.simplecli.config.LlmClientFactory;
+import com.simplecli.config.ModelCatalog;
 import com.simplecli.llm.*;
 import com.simplecli.util.AnsiStyle;
 import com.simplecli.util.TerminalTable;

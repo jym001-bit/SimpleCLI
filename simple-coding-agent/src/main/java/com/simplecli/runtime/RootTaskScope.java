@@ -1,5 +1,7 @@
 package com.simplecli.runtime;
 
+import com.simplecli.ai.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationToken;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.Callable;

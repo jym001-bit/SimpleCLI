@@ -1,7 +1,7 @@
 package com.simplecli.agent;
 
 import com.simplecli.llm.LlmFailureClassifier;
-import com.simplecli.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationContext;
 
 import java.io.IOException;
 

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.simplecli.config.SimpleCliConfig;
 import com.simplecli.llm.LlmClient;
-import com.simplecli.llm.LlmClientFactory;
+import com.simplecli.config.LlmClientFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;

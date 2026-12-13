@@ -1,7 +1,7 @@
 package com.simplecli.llm;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.simplecli.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationContext;
 
 import javax.net.ssl.SSLException;
 import java.io.EOFException;

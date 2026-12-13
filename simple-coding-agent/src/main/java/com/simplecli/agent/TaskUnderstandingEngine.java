@@ -3,7 +3,7 @@ package com.simplecli.agent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.simplecli.llm.LlmClient;
-import com.simplecli.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.runtime.RootTaskScope;
 import com.simplecli.observability.LangfuseTelemetry;
 import org.slf4j.Logger;

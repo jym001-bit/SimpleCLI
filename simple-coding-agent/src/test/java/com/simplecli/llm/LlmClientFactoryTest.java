@@ -1,5 +1,6 @@
 package com.simplecli.llm;
 
+import com.simplecli.config.LlmClientFactory;
 import com.simplecli.config.SimpleCliConfig;
 import org.junit.jupiter.api.Test;
 

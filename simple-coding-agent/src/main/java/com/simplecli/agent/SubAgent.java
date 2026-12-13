@@ -386,7 +386,7 @@ public class SubAgent {
                 return AgentMessage.result(name, role, response.content());
 
             } catch (IOException e) {
-                if (com.simplecli.runtime.CancellationContext.isCancelled()) {
+                if (com.simplecli.ai.runtime.CancellationContext.isCancelled()) {
                     streamRenderer.finish();
                     return cancelledResult(partialToolResults, streamRenderer);
                 }

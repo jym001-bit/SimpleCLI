@@ -1,5 +1,6 @@
 package com.simplecli.runtime;
 
+import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.llm.LlmClient;
 import java.io.IOException;
 import java.util.List;

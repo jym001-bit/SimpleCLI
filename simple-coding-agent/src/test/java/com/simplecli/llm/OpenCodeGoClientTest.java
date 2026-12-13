@@ -1,5 +1,7 @@
 package com.simplecli.llm;
 
+import com.simplecli.config.LlmClientFactory;
+import com.simplecli.config.ModelCatalog;
 import com.simplecli.config.SimpleCliConfig;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;

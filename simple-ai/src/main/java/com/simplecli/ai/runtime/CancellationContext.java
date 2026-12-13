@@ -1,4 +1,4 @@
-package com.simplecli.runtime;
+package com.simplecli.ai.runtime;
 
 public final class CancellationContext {
     private static final InheritableThreadLocal<CancellationToken> LOCAL = new InheritableThreadLocal<>();

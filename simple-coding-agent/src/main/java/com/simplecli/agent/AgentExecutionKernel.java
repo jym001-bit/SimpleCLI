@@ -2,7 +2,7 @@ package com.simplecli.agent;
 
 import com.simplecli.llm.LlmClient;
 import com.simplecli.llm.LlmTraceLogger;
-import com.simplecli.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.tool.ToolRegistry;
 import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
 import com.simplecli.tool.ToolRegistry.ToolInvocation;

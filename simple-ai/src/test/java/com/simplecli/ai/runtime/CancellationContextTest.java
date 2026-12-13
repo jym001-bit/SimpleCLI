@@ -1,4 +1,4 @@
-package com.simplecli.runtime;
+package com.simplecli.ai.runtime;
 
 import org.junit.jupiter.api.Test;
 

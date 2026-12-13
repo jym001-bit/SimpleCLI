@@ -4,7 +4,7 @@ import com.simplecli.mcp.mention.AtMentionCompleter;
 import com.simplecli.mcp.resources.McpResourceDescriptor;
 import com.simplecli.skill.Skill;
 import com.simplecli.config.SimpleCliConfig;
-import com.simplecli.llm.ModelCatalog;
+import com.simplecli.config.ModelCatalog;
 import org.jline.reader.Candidate;
 import org.jline.reader.Completer;
 import org.jline.reader.LineReader;

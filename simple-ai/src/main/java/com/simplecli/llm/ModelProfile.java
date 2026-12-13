@@ -27,4 +27,9 @@ public record ModelProfile(String template, Integer contextWindow, Boolean image
     public static ModelProfile discovered() {
         return new ModelProfile(null, 128_000, false, null, null, null, null, null, "discovered");
     }
+
+    /** 模型 ID 的统一格式规则；发现列表与手工登记共用同一条校验。 */
+    public static boolean validModelId(String model) {
+        return model != null && model.matches("[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}");
+    }
 }

@@ -16,7 +16,7 @@ import com.simplecli.prompt.ProjectMemoryLoader;
 import com.simplecli.render.PlainRenderer;
 import com.simplecli.render.Renderer;
 import com.simplecli.render.StatusInfo;
-import com.simplecli.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.runtime.RootTaskScope;
 import com.simplecli.skill.SkillIndexFormatter;
 import com.simplecli.skill.SkillRegistry;
@@ -621,7 +621,7 @@ public class Agent {
     /** 当前状态栏快照：ctx 表示下一轮请求仍会携带的上下文估算，不含累计 in/out 用量。 */
     public StatusInfo currentStatus(String phase) {
         String normalizedPhase = phase == null || phase.isBlank() ? "idle" : phase;
-        String model = llmClient == null ? "—" : com.simplecli.llm.ModelCatalog.statusName(llmClient.getProviderName(), llmClient.getModelName());
+        String model = llmClient == null ? "—" : com.simplecli.config.ModelCatalog.statusName(llmClient.getProviderName(), llmClient.getModelName());
         long contextWindow = llmClient == null ? 0L : llmClient.maxContextWindow();
         boolean hitl = Boolean.TRUE.equals(hitlEnabledSupplier.get());
         long contextTokens = estimateCurrentContextTokens();
@@ -1019,7 +1019,7 @@ public class Agent {
     /** 把当前预算/耗时/HITL 状态推送给 renderer 状态栏。 */
     private void pushStatus(AgentBudget budget, long startNanos, String phase) {
         try {
-            String model = llmClient == null ? "—" : com.simplecli.llm.ModelCatalog.statusName(llmClient.getProviderName(), llmClient.getModelName());
+            String model = llmClient == null ? "—" : com.simplecli.config.ModelCatalog.statusName(llmClient.getProviderName(), llmClient.getModelName());
             long totalTokens = budget == null ? 0L
                     : (long) budget.totalInputTokens() + budget.totalOutputTokens();
             long contextWindow = llmClient == null ? 0L : llmClient.maxContextWindow();

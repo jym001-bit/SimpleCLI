@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.util.List;
 
 /** Keep the provider's transport and tool-call adapter, overriding only declared capabilities. */
-final class ProfiledLlmClient implements LlmClient {
+public final class ProfiledLlmClient implements LlmClient {
     private final AbstractOpenAiCompatibleClient delegate;
     private final String model;
     private final ModelProfile profile;
@@ -15,7 +15,7 @@ final class ProfiledLlmClient implements LlmClient {
         this.profile = profile;
     }
 
-    AbstractOpenAiCompatibleClient transport() { return delegate; }
+    public AbstractOpenAiCompatibleClient transport() { return delegate; }
 
     public ChatResponse chat(List<Message> messages, List<Tool> tools) throws IOException {
         return delegate.chat(messages, tools);

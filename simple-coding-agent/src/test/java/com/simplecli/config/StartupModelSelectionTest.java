@@ -2,8 +2,8 @@ package com.simplecli.config;
 
 import com.simplecli.agent.Agent;
 import com.simplecli.llm.DeepSeekClient;
-import com.simplecli.llm.LlmClientFactory;
-import com.simplecli.llm.ModelCatalog;
+import com.simplecli.config.LlmClientFactory;
+import com.simplecli.config.ModelCatalog;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

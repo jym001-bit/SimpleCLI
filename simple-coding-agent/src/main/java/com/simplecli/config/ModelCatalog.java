@@ -1,6 +1,7 @@
-package com.simplecli.llm;
+package com.simplecli.config;
 
-import com.simplecli.config.SimpleCliConfig;
+import com.simplecli.llm.LlmClient;
+import com.simplecli.llm.ModelProfile;
 import java.io.IOException;
 import java.util.*;
 
@@ -54,8 +55,9 @@ public final class ModelCatalog {
         if (!BUILTINS.containsKey(provider)) throw new IllegalArgumentException("不支持的供应商: " + provider);
     }
 
+    /** 规则本体在模型层 ModelProfile.validModelId，这里保留原入口只做委托。 */
     public static boolean validModelId(String model) {
-        return model != null && model.matches("[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}");
+        return ModelProfile.validModelId(model);
     }
 
     public static Map<String, ModelProfile> entries(SimpleCliConfig config, String provider) {

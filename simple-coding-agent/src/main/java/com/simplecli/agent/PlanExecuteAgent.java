@@ -13,7 +13,7 @@ import com.simplecli.prompt.PromptAssembler;
 import com.simplecli.prompt.PromptContext;
 import com.simplecli.prompt.PromptMode;
 import com.simplecli.prompt.ProjectMemoryLoader;
-import com.simplecli.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.skill.SkillIndexFormatter;
 import com.simplecli.skill.SkillRegistry;
 import com.simplecli.util.AnsiStyle;

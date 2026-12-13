@@ -2,8 +2,8 @@ package com.simplecli.llm;
 
 import com.simplecli.agent.ExecutionOutcome;
 import com.simplecli.agent.FailureRecoveryPolicy;
-import com.simplecli.runtime.CancellationContext;
-import com.simplecli.runtime.CancellationToken;
+import com.simplecli.ai.runtime.CancellationContext;
+import com.simplecli.ai.runtime.CancellationToken;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
