@@ -345,6 +345,7 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 - `java -jar target/paicli-1.0-SNAPSHOT.jar serve --http --port 8080` 启动 localhost Runtime API
 - Runtime API 端点：`POST /v1/threads`、`POST /v1/threads/{id}/turns`、`GET /v1/threads/{id}/events`
 - Runtime API 强制要求 `PAICLI_RUNTIME_API_KEY` 或 `-Dpaicli.runtime.api.key`
+- 每个 turn / 后台任务独立计入根任务模型请求预算（`paicli.root.model.request.limit`）：HTTP 和后台的无界面入口统一计数，预算耗尽记为明确的预算终止原因，不是通用执行错误
 - 详细文档见 `docs/phase-20-runtime-api.md`
 
 ### 第二十一期：图片复制粘贴输入（MVP）

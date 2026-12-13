@@ -17,6 +17,7 @@ import com.paicli.render.PlainRenderer;
 import com.paicli.render.Renderer;
 import com.paicli.render.StatusInfo;
 import com.paicli.runtime.CancellationContext;
+import com.paicli.runtime.RootTaskScope;
 import com.paicli.skill.SkillIndexFormatter;
 import com.paicli.skill.SkillRegistry;
 import com.paicli.util.AnsiStyle;
@@ -191,6 +192,11 @@ public class Agent {
             return outcome.acceptance() == null
                     ? new ExecutionOutcome(outcome.reason(), outcome.content(), outcome.displayContent(),
                             TaskAcceptance.notEvaluated()) : outcome;
+        } catch (RootTaskScope.RootRequestBudgetExceededException budgetStop) {
+            // 预算异常先转成明确终止原因，禁止被下面的通用异常处理覆盖成执行错误
+            return new ExecutionOutcome(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED,
+                    "⚠️ 根任务模型请求预算已耗尽。", "⚠️ 根任务模型请求预算已耗尽。",
+                    TaskAcceptance.notEvaluated());
         } catch (RuntimeException failure) {
             return new ExecutionOutcome(isRunCancelled() ? ExecutionOutcome.Reason.CANCELLED
                     : ExecutionOutcome.Reason.EXECUTION_ERROR, "❌ 执行失败: " + failure.getMessage(),

@@ -1195,6 +1195,48 @@ public class Main {
 
     // 包内可见：预算回归测试直接调用无界面执行入口，验证请求计数与终止原因
     static com.paicli.agent.ExecutionOutcome runHeadlessTask(String prompt, LlmClient llmClient) {
+        // 统一请求预算：HTTP Runtime API、后台任务共用这个无界面入口，请求一律经
+        // 根任务计数；调用方已建根任务（每个 turn / 每个后台任务一个）时直接沿用
+        LlmClient counted = RootTaskLlmClient.wrap(llmClient);
+        RootTaskScope existing = RootTaskScope.current();
+        if (existing != null) {
+            return rewriteBudgetStop(runHeadlessAgent(prompt, counted), existing);
+        }
+        // 没有根任务时在公共执行入口创建一次：预算、取消和验收都挂在它上面
+        try (RootTaskScope root = new RootTaskScope()) {
+            com.paicli.agent.ExecutionOutcome outcome;
+            try {
+                outcome = root.run(() -> runHeadlessAgent(prompt, counted));
+            } catch (java.util.concurrent.CancellationException cancelled) {
+                outcome = new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。");
+            } catch (RootTaskScope.RootRequestBudgetExceededException budget) {
+                outcome = new ExecutionOutcome(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED,
+                        "⚠️ 根任务模型请求预算已耗尽。");
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                outcome = new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。");
+            } catch (Exception failure) {
+                outcome = new ExecutionOutcome(ExecutionOutcome.Reason.EXECUTION_ERROR,
+                        "❌ 执行失败: " + failure.getMessage());
+            }
+            root.confirmStopped();
+            return rewriteBudgetStop(outcome, root);
+        }
+    }
+
+    /** 预算耗尽时保留正文与验收，只把原因改写成明确的预算终止，不被通用执行错误覆盖。 */
+    private static com.paicli.agent.ExecutionOutcome rewriteBudgetStop(
+            com.paicli.agent.ExecutionOutcome outcome, RootTaskScope scope) {
+        if (scope.admissionBlocked() && outcome.reason() != ExecutionOutcome.Reason.CANCELLED) {
+            return new ExecutionOutcome(scope.requestLimitReached()
+                    ? ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED
+                    : ExecutionOutcome.Reason.TOKEN_BUDGET_EXCEEDED,
+                    outcome.content(), outcome.displayContent(), outcome.acceptance());
+        }
+        return outcome;
+    }
+
+    private static com.paicli.agent.ExecutionOutcome runHeadlessAgent(String prompt, LlmClient llmClient) {
         ToolRegistry registry = new ToolRegistry();
         registry.setProjectPath(Path.of(".").toAbsolutePath().normalize().toString());
         com.paicli.tool.CommandSandboxStatus sandboxStatus = registry.configureCommandSandbox(

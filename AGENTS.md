@@ -89,6 +89,7 @@ src/main/java/com/paicli/
 - 取消信号只从当前线程绑定的根任务继承，线程池执行任务时显式绑定；不能从全局变量借用另一个任务的 Token。后台任务的 canceled 表示已请求取消，`cleanup_state` 另记执行线程是否确认退出；不能把状态变化当成资源已经停止。
 - 后台任务领取带归属（owner）和租约（lease_until）：启动恢复只回收租约已过期的行，别的实例仍在执行的不动；旧版本遗留的、无租约信息的 RUNNING 行保持原状等人工确认；回写和取消都校验归属与执行代次，迟到的旧执行不得覆盖重领后的行
 - `RootTaskScope` 的停止信号由执行线程在结果与清理状态提交完成后经 `confirmStopped()` 发出，任务函数返回不算确认；`cancel()` 等到确认才返回，等待超时保留未确认状态，迟到结果不得覆盖取消终态
+- 无界面执行（HTTP Runtime API、后台任务）同样计入根任务请求预算：入口统一经 `RootTaskLlmClient` 包装，没有根任务时先创建一次；预算耗尽保留为明确的 `MODEL_REQUEST_BUDGET_EXCEEDED` 终止原因，不得落成通用执行错误
 
 - `execute_command` 在 Windows 宿主机用 Windows PowerShell，在 Linux/macOS 用 Bash；命令沙箱启用时仍由对应沙箱构造命令。`glob_files` / `grep_code` 输出统一用 `/` 分隔相对路径
 - 三种执行方式都通过 `executeTools()` 执行工具，不要自己写循环挨个调用
