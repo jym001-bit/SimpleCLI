@@ -28,7 +28,7 @@ class MainPlanAgentFactoryTest {
         reactAgent.setConversationLedger(ledger);
         MemoryManager sharedMemoryManager = reactAgent.getMemoryManager();
 
-        PlanExecuteAgent planAgent = Main.createPlanAgent(
+        PlanExecuteAgent planAgent = InteractiveCliSession.createPlanAgent(
                 llmClient,
                 reactAgent,
                 (goal, plan) -> PlanExecuteAgent.PlanReviewDecision.cancel()

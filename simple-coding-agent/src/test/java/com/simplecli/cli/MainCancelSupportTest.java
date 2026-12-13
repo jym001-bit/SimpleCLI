@@ -22,7 +22,7 @@ import java.util.concurrent.CancellationException;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 钉住 CLI 取消边界（Main.runOutcomeWithCancelSupport）的现状语义：
+ * 钉住 CLI 取消边界（CliTerminalInput.runOutcomeWithCancelSupport）的现状语义：
  * 四类停止条件到 ExecutionOutcome 的映射、令牌在工作线程上的绑定传播、
  * root==null 时调用线程上下文的清理。阶段 5 抽统一执行服务后这些语义必须逐字不变。
  */
@@ -123,7 +123,7 @@ class MainCancelSupportTest {
     }
 
     private static ExecutionOutcome run(RootTaskScope root, Callable<ExecutionOutcome> task) throws Exception {
-        Method method = Main.class.getDeclaredMethod("runOutcomeWithCancelSupport",
+        Method method = CliTerminalInput.class.getDeclaredMethod("runOutcomeWithCancelSupport",
                 org.jline.terminal.Terminal.class, PrintStream.class, RootTaskScope.class, Callable.class);
         method.setAccessible(true);
         PrintStream sink = new PrintStream(new ByteArrayOutputStream());

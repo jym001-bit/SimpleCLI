@@ -9,7 +9,7 @@ class CliCommandParserTest {
 
     @Test
     void resolvesDeepSeekFlashAsExplicitModel() {
-        Main.ModelSelection selection = Main.resolveModelSelection("deepseek-flash");
+        CliModelConfigCommands.ModelSelection selection = CliModelConfigCommands.resolveModelSelection("deepseek-flash");
         assertEquals("deepseek", selection.provider());
         assertEquals("deepseek-flash", selection.model());
         assertEquals(true, selection.explicitModel());
@@ -57,61 +57,61 @@ class CliCommandParserTest {
 
     @Test
     void resolvesConcreteModelNameToProviderAndModel() {
-        Main.ModelSelection step = Main.resolveModelSelection("step-custom-model");
+        CliModelConfigCommands.ModelSelection step = CliModelConfigCommands.resolveModelSelection("step-custom-model");
         assertEquals("step", step.provider());
         assertEquals("step-custom-model", step.model());
         assertEquals(true, step.explicitModel());
 
-        Main.ModelSelection glm = Main.resolveModelSelection("glm-4v-plus");
+        CliModelConfigCommands.ModelSelection glm = CliModelConfigCommands.resolveModelSelection("glm-4v-plus");
         assertEquals("glm", glm.provider());
         assertEquals("glm-4v-plus", glm.model());
 
-        Main.ModelSelection provider = Main.resolveModelSelection("step");
+        CliModelConfigCommands.ModelSelection provider = CliModelConfigCommands.resolveModelSelection("step");
         assertEquals("step", provider.provider());
         assertNull(provider.model());
         assertEquals(false, provider.explicitModel());
 
-        Main.ModelSelection defaultGlm = Main.resolveModelSelection("glm");
+        CliModelConfigCommands.ModelSelection defaultGlm = CliModelConfigCommands.resolveModelSelection("glm");
         assertEquals("glm", defaultGlm.provider());
         assertEquals("glm-5.1", defaultGlm.model());
         assertEquals(true, defaultGlm.explicitModel());
 
-        Main.ModelSelection explicitGlm = Main.resolveModelSelection("glm-5.1");
+        CliModelConfigCommands.ModelSelection explicitGlm = CliModelConfigCommands.resolveModelSelection("glm-5.1");
         assertEquals("glm", explicitGlm.provider());
         assertEquals("glm-5.1", explicitGlm.model());
         assertEquals(true, explicitGlm.explicitModel());
 
-        Main.ModelSelection kimi = Main.resolveModelSelection("kimi-k2.6");
+        CliModelConfigCommands.ModelSelection kimi = CliModelConfigCommands.resolveModelSelection("kimi-k2.6");
         assertEquals("kimi", kimi.provider());
         assertEquals("kimi-k2.6", kimi.model());
         assertEquals(true, kimi.explicitModel());
 
-        Main.ModelSelection moonshot = Main.resolveModelSelection("moonshot");
+        CliModelConfigCommands.ModelSelection moonshot = CliModelConfigCommands.resolveModelSelection("moonshot");
         assertEquals("kimi", moonshot.provider());
         assertNull(moonshot.model());
         assertEquals(false, moonshot.explicitModel());
 
-        Main.ModelSelection freeLlmApi = Main.resolveModelSelection("free-llm-api");
+        CliModelConfigCommands.ModelSelection freeLlmApi = CliModelConfigCommands.resolveModelSelection("free-llm-api");
         assertEquals("freellmapi", freeLlmApi.provider());
         assertNull(freeLlmApi.model());
         assertEquals(false, freeLlmApi.explicitModel());
 
-        Main.ModelSelection xfyun = Main.resolveModelSelection("maas");
+        CliModelConfigCommands.ModelSelection xfyun = CliModelConfigCommands.resolveModelSelection("maas");
         assertEquals("xfyun", xfyun.provider());
         assertNull(xfyun.model());
         assertEquals(false, xfyun.explicitModel());
 
-        Main.ModelSelection agnes = Main.resolveModelSelection("agnes-2.0-flash");
+        CliModelConfigCommands.ModelSelection agnes = CliModelConfigCommands.resolveModelSelection("agnes-2.0-flash");
         assertEquals("agnes", agnes.provider());
         assertEquals("agnes-2.0-flash", agnes.model());
         assertEquals(true, agnes.explicitModel());
 
-        Main.ModelSelection hunyuan = Main.resolveModelSelection("hunyuan");
+        CliModelConfigCommands.ModelSelection hunyuan = CliModelConfigCommands.resolveModelSelection("hunyuan");
         assertEquals("hunyuan", hunyuan.provider());
         assertNull(hunyuan.model());
         assertEquals(false, hunyuan.explicitModel());
 
-        Main.ModelSelection hy4 = Main.resolveModelSelection("hy4-preview");
+        CliModelConfigCommands.ModelSelection hy4 = CliModelConfigCommands.resolveModelSelection("hy4-preview");
         assertEquals("hunyuan", hy4.provider());
         assertEquals("hy4-preview", hy4.model());
         assertEquals(true, hy4.explicitModel());
@@ -128,7 +128,7 @@ class CliCommandParserTest {
 
     @Test
     void parsesProviderConfigUpdate() {
-        Main.ProviderConfigUpdate update = Main.parseProviderConfigUpdate(
+        CliModelConfigCommands.ProviderConfigUpdate update = CliModelConfigCommands.parseProviderConfigUpdate(
                 "provider free-llm-api --base-url http://localhost:5173/v1 --api-key sk-test --model auto --default");
 
         assertNull(update.error());
@@ -141,7 +141,7 @@ class CliCommandParserTest {
 
     @Test
     void parsesXfyunProviderConfigUpdate() {
-        Main.ProviderConfigUpdate update = Main.parseProviderConfigUpdate(
+        CliModelConfigCommands.ProviderConfigUpdate update = CliModelConfigCommands.parseProviderConfigUpdate(
                 "provider xfyun --base-url https://maas-api.cn-huabei-1.xf-yun.com/v2 --api-key sk-test --model Qwen3.6-35B-A3B --lora-id 0 --default");
 
         assertNull(update.error());
@@ -155,7 +155,7 @@ class CliCommandParserTest {
 
     @Test
     void parsesAgnesProviderConfigUpdate() {
-        Main.ProviderConfigUpdate update = Main.parseProviderConfigUpdate(
+        CliModelConfigCommands.ProviderConfigUpdate update = CliModelConfigCommands.parseProviderConfigUpdate(
                 "provider agnes-ai --base-url https://apihub.agnes-ai.com/v1 --api-key sk-test --model agnes-2.0-flash --default");
 
         assertNull(update.error());
@@ -168,7 +168,7 @@ class CliCommandParserTest {
 
     @Test
     void parsesHunyuanProviderConfigUpdateFromHy4Alias() {
-        Main.ProviderConfigUpdate update = Main.parseProviderConfigUpdate(
+        CliModelConfigCommands.ProviderConfigUpdate update = CliModelConfigCommands.parseProviderConfigUpdate(
                 "provider hy4 --base-url https://tokenhub.tencentmaas.com/v1 --api-key sk-test --model hy4-preview --default");
 
         assertNull(update.error());
@@ -181,7 +181,7 @@ class CliCommandParserTest {
 
     @Test
     void redactsApiKeyInSubmittedInput() {
-        String redacted = Main.redactSensitiveInput(
+        String redacted = CliStatusDisplay.redactSensitiveInput(
                 "/config provider freellmapi --api-key sk-secret --model auto");
 
         assertEquals("/config provider freellmapi --api-key *** --model auto", redacted);
