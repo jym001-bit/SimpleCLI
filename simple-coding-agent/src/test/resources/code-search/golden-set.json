@@ -3,8 +3,8 @@
     "id": "unknown-slash-command",
     "question": "未识别的 /xxx 命令在哪里直接报未知命令，而不是交给 Agent？",
     "pattern": "未知命令",
-    "glob": "**/Main.java",
-    "expectedPath": "src/main/java/com/paicli/cli/Main.java",
+    "glob": "**/InteractiveCliSession.java",
+    "expectedPath": "src/main/java/com/paicli/cli/InteractiveCliSession.java",
     "expectedText": "ui.println(\"❌ 未知命令: \" + command.payload())"
   },
   {
