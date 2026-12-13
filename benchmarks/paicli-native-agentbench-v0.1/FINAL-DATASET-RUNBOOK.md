@@ -92,7 +92,7 @@ PUBLIC_REPO=/Users/itwanger/Documents/GitHub/paicli
 PRIVATE_SOURCE=/private/tmp/paicli-final-owner/private-final-source-v1
 FROZEN_ROOT=/private/tmp/paicli-final-owner/frozen/final-v1-freeze-001
 
-java -cp "$PUBLIC_REPO/target/paicli-1.0-SNAPSHOT.jar" \
+java -cp "$PUBLIC_REPO/target/paicli-eval-1.0-SNAPSHOT.jar" \
   com.paicli.eval.benchmark.finalset.FinalDatasetFreezeMain freeze \
   --source "$PRIVATE_SOURCE" \
   --destination "$FROZEN_ROOT" \
@@ -144,7 +144,7 @@ manifest 和 marker 自身最终为 `0400`。marker 存在但 digest 不匹配�
 PUBLIC_REPO=/Users/itwanger/Documents/GitHub/paicli
 FROZEN_ROOT=/private/tmp/paicli-final-owner/frozen/final-v1-freeze-001
 
-java -cp "$PUBLIC_REPO/target/paicli-1.0-SNAPSHOT.jar" \
+java -cp "$PUBLIC_REPO/target/paicli-eval-1.0-SNAPSHOT.jar" \
   com.paicli.eval.benchmark.finalset.FinalDatasetFreezeMain verify \
   --frozen "$FROZEN_ROOT" \
   --public-repo "$PUBLIC_REPO"
@@ -230,7 +230,7 @@ generator 当前为 16/28 个 `NOT_INTEGRATED` 原型。剩余 D2–D5/E/F、COD
 candidate/runner SHA 和对应生产批次，不能沿用旧摘要宣称同一构建。
 
 ```bash
-java -cp /absolute/build/paicli.jar \
+java -cp /absolute/build/paicli-eval.jar \
   com.paicli.eval.benchmark.FormalBenchmarkCoordinatorMain \
   --frozen-root /absolute/private/frozen \
   --public-repository-root /absolute/public/paicli \

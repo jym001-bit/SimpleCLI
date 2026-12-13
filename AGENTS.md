@@ -48,7 +48,7 @@ mvn test -DskipTests=false                  # 全量
 
 三种执行方式共用 ToolRegistry、MemoryManager、SnapshotService、ConversationLedger：ReAct（`Agent.java`，默认）、Plan-and-Execute（`PlanExecuteAgent.java`，`/plan`）、Multi-Agent（`AgentOrchestrator.java`，`/team`）。循环次序（取消/预算门、模型轮、经网关的工具调度）统一由 `AgentExecutionKernel.runLoop` 持有，三种方式各给一份 LoopBody 阶段实现和各自固定的失败策略；三份六场景固定序列钉子锁住这套次序，改循环必须先过钉子。
 
-仓库是 Maven 聚合工程：根 `pom.xml` 管 Java 版本、依赖和测试配置。应用 `simple-coding-agent` 单向依赖 `simple-ai`（模型接口、供应商客户端、协议、重试和取消信号）和 `simple-tui`（终端宽度探测、ANSI、Markdown 渲染、状态栏、行内显示件、计划审阅按键解析，只依赖 JLine）。`LlmClientFactory` 和 `ModelCatalog` 留在应用的 `config/`，负责读取密钥、选择模型和保存配置；`Renderer` 接口和行内/全屏实现留在应用侧，把模型增量、工具进度和结束事件映射到 `simple-tui` 的纯组件。可运行 jar 仍复制到根 `target/`，启动命令不变。测试从各模块目录运行，引用仓库根的套件数据时用 `SuitePaths` 定位。
+仓库是 Maven 聚合工程：根 `pom.xml` 管 Java 版本、依赖和测试配置。应用 `simple-coding-agent` 单向依赖 `simple-ai`（模型接口、供应商客户端、协议、重试和取消信号）和 `simple-tui`（终端宽度探测、ANSI、Markdown 渲染、状态栏、行内显示件、计划审阅按键解析，只依赖 JLine）。评测 `simple-eval`（`com.paicli.eval` 包）单向依赖应用，应用不依赖它；它的聚合 jar 复制到根 `target/paicli-eval-1.0-SNAPSHOT.jar`，评测主类命令一律 `java -cp` 它运行。`LlmClientFactory` 和 `ModelCatalog` 留在应用的 `config/`，负责读取密钥、选择模型和保存配置；`Renderer` 接口和行内/全屏实现留在应用侧，把模型增量、工具进度和结束事件映射到 `simple-tui` 的纯组件。可运行 jar 仍复制到根 `target/`，启动命令不变。测试从各模块目录运行，引用仓库根的套件数据时用 `SuitePaths` 定位。
 
 ```
 simple-ai/src/main/java/com/paicli/：llm/（模型接口与供应商客户端）+ ai/runtime/（取消原语）
@@ -58,8 +58,8 @@ simple-coding-agent/src/main/java/com/paicli/
 ├── tool/ (ToolRegistry)  hitl/  policy/ (PathGuard, CommandGuard, AuditLog)
 ├── config/ (LlmClientFactory、ModelCatalog)  web/  browser/  mcp/  skill/  rag/
 ├── lsp/  snapshot/  runtime/ (api + task)  image/  wechat/  harness/
-├── render/（Renderer 与行内/纯文本实现）  tui/（lanterna/ 全屏装配 + pane/config/hitl/history 子包）
-└── eval/ (LLM-as-a-Judge + benchmark)
+└── render/（Renderer 与行内/纯文本实现）  tui/（lanterna/ 全屏装配 + pane/config/hitl/history 子包）
+simple-eval/src/main/java/com/paicli/eval/：runner（黑盒 runner）+ headless + benchmark（协调、评分、Docker 中继）+ live（留档）
 ```
 
 - 内置工具 18 个：`read_file`、`write_file`、`edit_file`、`list_dir`、`glob_files`、`grep_code`、`execute_command`、`create_project`、`search_code`、`web_search`、`web_fetch`、`browser_connect`、`browser_disconnect`、`browser_status`、`save_memory`、`load_skill`、`save_skill_reference`、`revert_turn`。MCP 工具运行时注册，名字是 `mcp__{server}__{tool}`
@@ -181,7 +181,7 @@ simple-coding-agent/src/main/java/com/paicli/
 
 ## 从哪里开始读
 
-先看本文件 → `README.md`。进程入口选择看 `Main`；命令行会话和命令分发看 `InteractiveCliSession` + `CliCommandParser`；各通道如何共用任务预算和取消看 `runtime/ExecutionService`。规划看 `PlanExecuteAgent` + `Planner` + `ExecutionPlan`；工具看 `ToolRegistry` + `Agent`；模型看 `llm/*Client` + `LlmClientFactory`；Multi-Agent 看 `AgentOrchestrator` + `SubAgent`；MCP 看 `McpServerManager` + `McpClient`；界面输出看 `render/Renderer` + `RendererFactory`；评测看 `eval/benchmark/BenchmarkCoordinatorMain` + `BenchmarkWorkerMain`。
+先看本文件 → `README.md`。进程入口选择看 `Main`；命令行会话和命令分发看 `InteractiveCliSession` + `CliCommandParser`；各通道如何共用任务预算和取消看 `runtime/ExecutionService`。规划看 `PlanExecuteAgent` + `Planner` + `ExecutionPlan`；工具看 `ToolRegistry` + `Agent`；模型看 `llm/*Client` + `LlmClientFactory`；Multi-Agent 看 `AgentOrchestrator` + `SubAgent`；MCP 看 `McpServerManager` + `McpClient`；界面输出看 `render/Renderer` + `RendererFactory`；评测看 simple-eval 模块里的 `eval/benchmark/BenchmarkCoordinatorMain` + `BenchmarkWorkerMain`。
 
 ## 还没做到的
 

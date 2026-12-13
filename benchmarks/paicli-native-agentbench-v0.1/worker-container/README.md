@@ -22,7 +22,7 @@ mvn -DskipTests package
 RUNNER_JAR=target/paicli-1.0-SNAPSHOT-agentbench-runner.jar
 CANDIDATE_JAR=target/paicli-1.0-SNAPSHOT.jar
 
-java -cp target/classes \
+java -cp simple-eval/target/classes \
   com.paicli.eval.benchmark.BenchmarkRunnerArtifactPolicy \
   "${RUNNER_JAR}"
 
@@ -30,10 +30,10 @@ shasum -a 256 "${RUNNER_JAR}"
 shasum -a 256 "${CANDIDATE_JAR}"
 ```
 
-`agentbench-runner` classifier 只包含 `BenchmarkRelayWorkerMain*`、`BenchmarkToolRegistry*`、`BenchmarkToolProfile*` 与 `eval/benchmark/relay/**`，Manifest 入口固定为 `BenchmarkRelayWorkerMain`；它不包含 Agent、LLM provider 或产品 `ToolRegistry` 实现。产物策略会拒绝缺少入口、重复/路径逃逸条目、额外产品类或 provider 类，并输出一个不受 ZIP 条目顺序与时间戳影响的内容清单 SHA-256。独立单测无需先执行 package：
+`agentbench-runner` classifier 由 simple-eval 模块产出，只包含 `BenchmarkRelayWorkerMain*`、`BenchmarkToolRegistry*`、`BenchmarkToolProfile*`、`ScopedRequestFingerprints*`、`BenchmarkProviderFailureClassifier*`、`BenchmarkProviderEvidenceGate*` 与 `eval/benchmark/relay/**`，Manifest 入口固定为 `BenchmarkRelayWorkerMain`；它不包含 Agent、LLM provider 或产品 `ToolRegistry` 实现。产物策略会拒绝缺少入口、重复/路径逃逸条目、额外产品类或 provider 类，并输出一个不受 ZIP 条目顺序与时间戳影响的内容清单 SHA-256。独立单测无需先执行 package：
 
 ```bash
-mvn -DskipTests=false -Dtest=BenchmarkRunnerArtifactPolicyTest test
+mvn -DskipTests=false -Dtest=BenchmarkRunnerArtifactPolicyTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 容器内的目标启动顺序必须是 trusted runner 在前、Candidate 在后，避免 Candidate fat jar 中的同名 runner 类抢先加载；Agent、`LlmClient` 接口及第三方依赖仍由 Candidate fat jar 提供：

@@ -952,13 +952,14 @@ Tips for getting started:
 
 ## 项目结构
 
-根 `pom.xml` 统一管理构建配置。现在有三个模块，依赖只从应用指向模型和终端组件模块：
+根 `pom.xml` 统一管理构建配置。现在有四个模块，依赖方向固定：应用指向模型和终端组件模块，评测（`simple-eval`）单向指向应用，应用不依赖评测：
 
 - `simple-ai`：模型接口、消息和工具定义、供应商客户端、流式协议解析、重试和取消。保留 `com.paicli.llm.LlmClient` 及其嵌套类型，不读取应用配置或密钥。可单独运行 `mvn -pl simple-ai test -DskipTests=false`。
 - `simple-tui`：终端宽度探测、ANSI、Markdown 渲染、表格、行内状态栏和活动显示、计划审阅按键解析、代码高亮（`com.paicli.tui`）。只依赖 JLine，可单独运行 `mvn -pl simple-tui test -DskipTests=false`，不需要模型密钥。
 - `simple-coding-agent`：命令行、配置、工具、任务执行、界面。模型选择和保存由 `config/LlmClientFactory.java` 和 `config/ModelCatalog.java` 负责；Langfuse 追踪由应用接入；`render/` 的行内与纯文本 Renderer、`tui/lanterna/` 的全屏界面装配把模型事件映射到 `simple-tui` 组件。
+- `simple-eval`：评测（`com.paicli.eval` 包：AgentBench 黑盒 runner、headless 入口、协调器、评分与独立验证器），单向依赖应用，应用不依赖它。可单独运行 `mvn -pl simple-eval test -DskipTests=false`。
 
-从根目录 `mvn clean package` 后，可运行的 jar 仍是 `target/paicli-1.0-SNAPSHOT.jar`；`java -jar` 和 `start-paicli.bat` 的用法不变。
+从根目录 `mvn clean package` 后，可运行的 jar 仍是 `target/paicli-1.0-SNAPSHOT.jar`，`java -jar` 和 `start-paicli.bat` 的用法不变；评测聚合 jar 是 `target/paicli-eval-1.0-SNAPSHOT.jar`（评测命令一律 `java -cp` 它运行），trusted runner 仍是 `target/paicli-1.0-SNAPSHOT-agentbench-runner.jar`。
 
 ```
 simple-coding-agent/src/main/java/com/paicli

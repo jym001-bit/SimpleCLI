@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Ids = '',
     [string]$Output = 'target/harness-live/results.json',
     [switch]$Parallel,
@@ -17,12 +17,13 @@ try {
     $env:LANGFUSE_ENABLED = 'true'
     $env:PAICLI_LANGFUSE_ENABLED = 'true'
     $env:JAVA_TOOL_OPTIONS = '-Xmx512m -XX:+UseSerialGC -XX:ActiveProcessorCount=2'
-    $classpathFile = 'target/harness-live/classpath.txt'
-    if (-not (Test-Path $classpathFile)) {
-        & mvn dependency:build-classpath '-Dmdep.outputFile=target/harness-live/classpath.txt' -q
-        if ($LASTEXITCODE -ne 0) { throw 'Could not build Java dependency classpath' }
+    # 评测入口统一跑根 target 的 paicli-eval 聚合 jar（评测 + 应用 + 全部依赖都在里面）。
+    $evalJar = 'target/paicli-eval-1.0-SNAPSHOT.jar'
+    if (-not (Test-Path $evalJar)) {
+        & mvn -pl simple-eval -am -DskipTests package -q
+        if ($LASTEXITCODE -ne 0) { throw 'Could not package the eval jar' }
     }
-    $classpath = 'target/classes;' + (Get-Content -Raw -LiteralPath $classpathFile).Trim()
+    $classpath = $evalJar
     $version = (& git rev-parse --short HEAD).Trim()
     if (-not [string]::IsNullOrWhiteSpace(((& git status --porcelain) -join "`n"))) {
         $version += '+working-tree'

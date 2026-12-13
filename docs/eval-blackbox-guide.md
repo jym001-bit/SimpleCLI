@@ -258,12 +258,12 @@ taskId,mode,run,passed,valid,requests,inputTokens,outputTokens,elapsedSeconds,ex
 mvn -B -o -DskipTests package
 
 # 2. 出题自检（不跑模型）
-java -cp target/paicli-1.0-SNAPSHOT.jar \
+java -cp target/paicli-eval-1.0-SNAPSHOT.jar \
   com.paicli.eval.runner.ReferenceCheckMain \
   --tasks evals/tasks/tasks.json
 
 # 3. 跑评测
-java -cp target/paicli-1.0-SNAPSHOT.jar \
+java -cp target/paicli-eval-1.0-SNAPSHOT.jar \
   com.paicli.eval.runner.EvalRunnerMain \
   --tasks evals/tasks/tasks.json \
   --out evals/out/run.json --csv evals/out/run.csv \
@@ -271,7 +271,7 @@ java -cp target/paicli-1.0-SNAPSHOT.jar \
   --eval-rules-commit <当前规则提交>
 
 # 4. 汇总（可选）
-java -cp target/paicli-1.0-SNAPSHOT.jar \
+java -cp target/paicli-eval-1.0-SNAPSHOT.jar \
   com.paicli.eval.runner.ModeSummaryMain \
   --result evals/out/run.json
 ```

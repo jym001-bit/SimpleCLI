@@ -9,10 +9,11 @@
 
 ## 模块怎么分
 
-依赖方向只有一条：`simple-coding-agent` → `simple-tui` + `simple-ai`，两个底层模块互不引用、也不反向引用应用。
+依赖方向固定：`simple-coding-agent` → `simple-tui` + `simple-ai`，两个底层模块互不引用、也不反向引用应用；评测 `simple-eval` → 应用 + 两个底层模块，应用不依赖评测（`AppClassesNeverReferenceEvalTest` 扫描应用字节码守卫这个方向）。
 
 - `simple-ai`：`LlmClient`、协议解析、模型能力、供应商客户端、重试与取消信号（`com.paicli.llm` + `com.paicli.ai.runtime`）。应用层提供配置优先级、密钥、模型切换和保存（`config/LlmClientFactory`、`config/ModelCatalog`）。Langfuse 追踪是可选的：模型模块单独运行时没有追踪实现；应用的 jar 会自动找到原有实现。
 - `simple-tui`：终端纯组件（`com.paicli.tui`）：宽度探测、ANSI 转义、Markdown 渲染、表格、行内状态栏/活动显示/折叠块、计划审阅按键解析、代码高亮（`highlight/` 子包）。只依赖 JLine。应用层的 `render/`（行内与纯文本 Renderer）和 `tui/lanterna/`（全屏界面装配）把模型增量、工具进度和结束事件映射到这些组件；`Renderer` 接口保留在应用侧，作为迁移期的兼容入口。
+- `simple-eval`：评测层（`com.paicli.eval` 包）：AgentBench 黑盒 runner、headless 入口、协调器、评分与独立验证器。单向依赖应用，应用字节码里不出现任何 `com.paicli.eval` 引用（`AppClassesNeverReferenceEvalTest` 守卫）；聚合 jar 复制到根 `target/paicli-eval-1.0-SNAPSHOT.jar`，评测入口统一 `java -cp` 它运行，trusted runner 仍是根 `target/paicli-1.0-SNAPSHOT-agentbench-runner.jar`。
 
 ## 1. 启动装配顺序（实测 `Main.java`）
 
