@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 public class DurableTaskManager implements Closeable {
@@ -23,9 +24,15 @@ public class DurableTaskManager implements Closeable {
     private final TaskRunner runner;
     private final int workerCount;
     private final Connection connection;
-    private final Map<String, RootTaskScope> runningTasks = new ConcurrentHashMap<>();
+    private final Map<String, ClaimedRun> runningTasks = new ConcurrentHashMap<>();
+    /** 本实例的领取标识：写入 owner 列，回写/取消/续租都校验它。 */
+    private final String instanceId = "mgr_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     private static final Duration CANCEL_CLEANUP_WAIT = Duration.ofSeconds(2);
+    /** 运行租约：领取和续租都写到 lease_until，别的实例只恢复租约已过期的行。 */
+    private static final Duration LEASE_DURATION = Duration.ofSeconds(90);
+    private static final Duration LEASE_RENEW_INTERVAL = LEASE_DURATION.dividedBy(3);
     private ExecutorService workers;
+    private ScheduledExecutorService leaseKeeper;
     private volatile boolean running;
 
     public DurableTaskManager(Path dbPath, TaskRunner runner, int workerCount) throws SQLException {
@@ -85,6 +92,13 @@ public class DurableTaskManager implements Closeable {
         for (int i = 0; i < workerCount; i++) {
             workers.submit(this::workerLoop);
         }
+        leaseKeeper = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread thread = new Thread(r, "paicli-task-lease-keeper");
+            thread.setDaemon(true);
+            return thread;
+        });
+        leaseKeeper.scheduleWithFixedDelay(this::renewLeases, LEASE_RENEW_INTERVAL.toMillis(),
+                LEASE_RENEW_INTERVAL.toMillis(), TimeUnit.MILLISECONDS);
     }
     //把任务存入数据库
     public synchronized DurableTask enqueue(String prompt) {
@@ -145,14 +159,22 @@ public class DurableTaskManager implements Closeable {
 
     public boolean cancel(String id) {
         RootTaskScope scope;
+        RowClaim claim;
         synchronized (this) {
             Optional<DurableTask> current = find(id);
             if (current.isEmpty() || current.get().terminal()) return false;
-            scope = runningTasks.get(id);
+            claim = rowClaim(id);
+            // 归属校验：行被别的实例领取且仍在执行时，本实例不能替它取消，去所属进程取消
+            if (claim.owner() != null && !instanceId.equals(claim.owner())) {
+                return false;
+            }
+            ClaimedRun run = runningTasks.get(id);
+            scope = run == null ? null : run.scope();
             if (scope != null) scope.requestCancel();
-            markTerminal(id, TaskStatus.CANCELED, current.get().result(), "用户取消", current.get().startedAt(),
-                    ExecutionOutcome.Reason.CANCELLED);
-            updateCleanupState(id, scope == null ? TaskCleanupState.NOT_STARTED : TaskCleanupState.CANCEL_REQUESTED);
+            markTerminalFromCancel(id, claim.execution(), TaskStatus.CANCELED, current.get().result(), "用户取消",
+                    current.get().startedAt(), ExecutionOutcome.Reason.CANCELLED);
+            updateCleanupState(id, claim.execution(),
+                    scope == null ? TaskCleanupState.NOT_STARTED : TaskCleanupState.CANCEL_REQUESTED);
             notifyAll();
         }
         if (scope != null) {
@@ -160,7 +182,8 @@ public class DurableTaskManager implements Closeable {
             try { stopped = scope.awaitStopped(CANCEL_CLEANUP_WAIT); }
             catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             synchronized (this) {
-                updateCleanupState(id, stopped ? TaskCleanupState.STOPPED : TaskCleanupState.INCOMPLETE);
+                updateCleanupState(id, claim.execution(),
+                        stopped ? TaskCleanupState.STOPPED : TaskCleanupState.INCOMPLETE);
             }
         }
         return true;
@@ -172,16 +195,17 @@ public class DurableTaskManager implements Closeable {
 
     private void workerLoop() {
         while (running) {
-            DurableTask task = null;
             try {
                 RootTaskScope scope = new RootTaskScope();//任务运行的控制对象
-                task = claimNext(scope);
-                if (task == null) {
+                Claim claim = claimNext(scope);
+                if (claim == null) {
                     synchronized (this) {
                         wait(300);
                     }
                     continue;
                 }
+                DurableTask task = claim.task();
+                ClaimedRun run = claim.run();
                 String taskId = task.id();
                 Instant startedAt = Instant.now();
                 String prompt = task.prompt();
@@ -193,8 +217,9 @@ public class DurableTaskManager implements Closeable {
                     synchronized (this) {
                         DurableTask latest = find(taskId).orElse(null);
                         if (latest != null && !latest.terminal()) {
-                            markTerminal(taskId, TaskStatus.fromOutcome(outcome), outcome.content(),
-                                    outcome.completed() ? null : outcome.reason().name(), startedAt, outcome.reason());
+                            markTerminalFromWorker(taskId, run.execution(), TaskStatus.fromOutcome(outcome),
+                                    outcome.content(), outcome.completed() ? null : outcome.reason().name(),
+                                    startedAt, outcome.reason());
                         } else if (latest != null && latest.status() == TaskStatus.CANCELED
                                 && outcome.reason() == ExecutionOutcome.Reason.CANCELLED) {
                             retainCancelledContent(taskId, outcome.content());
@@ -203,20 +228,20 @@ public class DurableTaskManager implements Closeable {
                 } catch (InterruptedException e) {
                     Thread.interrupted();
                     synchronized (this) {
-                        markTerminal(taskId, TaskStatus.CANCELED, "", "任务线程被中断", startedAt,
-                                ExecutionOutcome.Reason.CANCELLED);
+                        markTerminalFromWorker(taskId, run.execution(), TaskStatus.CANCELED, "", "任务线程被中断",
+                                startedAt, ExecutionOutcome.Reason.CANCELLED);
                     }
                 } catch (Exception e) {
                     synchronized (this) {
                         DurableTask latest = find(taskId).orElse(null);
                         if (latest != null && !latest.terminal()) {
-                            markTerminal(taskId, TaskStatus.FAILED, "", e.getMessage(), startedAt,
-                                    ExecutionOutcome.Reason.EXECUTION_ERROR);
+                            markTerminalFromWorker(taskId, run.execution(), TaskStatus.FAILED, "", e.getMessage(),
+                                    startedAt, ExecutionOutcome.Reason.EXECUTION_ERROR);
                         }
                     }
                 } finally {
-                    runningTasks.remove(taskId, scope);
-                    synchronized (this) { updateCleanupState(taskId, TaskCleanupState.STOPPED); }
+                    runningTasks.remove(taskId, run);
+                    synchronized (this) { updateCleanupState(taskId, run.execution(), TaskCleanupState.STOPPED); }
                     Thread.interrupted(); // This worker may now process an independent queued task.
                 }
             } catch (InterruptedException e) {
@@ -228,7 +253,11 @@ public class DurableTaskManager implements Closeable {
         }
     }
 
-    private synchronized DurableTask claimNext(RootTaskScope scope) throws SQLException {
+    /**
+     * 领取时打上本实例归属（owner）和运行租约（lease_until），并把执行代次 +1。
+     * 回写、取消、续租都校验这两个字段，避免迟到结果覆盖重领后的新执行。
+     */
+    private synchronized Claim claimNext(RootTaskScope scope) throws SQLException {
         if (!running) return null;
         connection.setAutoCommit(false);
         try {
@@ -253,23 +282,36 @@ public class DurableTaskManager implements Closeable {
             String now = Instant.now().toString();
             try (PreparedStatement update = connection.prepareStatement("""
                     UPDATE runtime_tasks
-                    SET status = ?, started_at = ?, updated_at = ?, cleanup_state = 'running'
+                    SET status = ?, started_at = ?, updated_at = ?, cleanup_state = 'running',
+                        owner = ?, lease_until = ?, execution = COALESCE(execution, 0) + 1
                     WHERE id = ? AND status = ?
                     """)) {
                 update.setString(1, TaskStatus.RUNNING.value());
                 update.setString(2, now);
                 update.setString(3, now);
-                update.setString(4, task.id());
-                update.setString(5, TaskStatus.ENQUEUED.value());
+                update.setString(4, instanceId);
+                update.setString(5, Instant.now().plus(LEASE_DURATION).toString());
+                update.setString(6, task.id());
+                update.setString(7, TaskStatus.ENQUEUED.value());
                 //变化0行 回滚
                 if (update.executeUpdate() == 0) {
                     connection.rollback();
                     return null;
                 }
             }
+            int execution;
+            try (PreparedStatement read = connection.prepareStatement(
+                    "SELECT COALESCE(execution, 0) FROM runtime_tasks WHERE id = ?")) {
+                read.setString(1, task.id());
+                try (ResultSet rs = read.executeQuery()) {
+                    rs.next();
+                    execution = rs.getInt(1);
+                }
+            }
             connection.commit();
-            runningTasks.put(task.id(), scope);
-            return find(task.id()).orElse(task);
+            ClaimedRun run = new ClaimedRun(scope, execution);
+            runningTasks.put(task.id(), run);
+            return new Claim(find(task.id()).orElse(task), run);
         } catch (SQLException e) {
             connection.rollback();
             throw e;
@@ -278,14 +320,49 @@ public class DurableTaskManager implements Closeable {
         }
     }
 
-    private synchronized void markTerminal(String id, TaskStatus status, String result, String error,
-                                           Instant startedAt, ExecutionOutcome.Reason reason) {
+    /** 续租：执行中的任务把 lease_until 推远；行已不归本实例时停发新操作。 */
+    private void renewLeases() {
+        Instant expiry = Instant.now().plus(LEASE_DURATION);
+        for (Map.Entry<String, ClaimedRun> entry : runningTasks.entrySet()) {
+            String id = entry.getKey();
+            ClaimedRun run = entry.getValue();
+            try {
+                int renewed;
+                synchronized (this) {
+                    try (PreparedStatement ps = connection.prepareStatement("""
+                            UPDATE runtime_tasks SET lease_until = ?, updated_at = ?
+                            WHERE id = ? AND status = 'running' AND owner = ? AND execution = ?
+                            """)) {
+                        ps.setString(1, expiry.toString());
+                        ps.setString(2, Instant.now().toString());
+                        ps.setString(3, id);
+                        ps.setString(4, instanceId);
+                        ps.setInt(5, run.execution());
+                        renewed = ps.executeUpdate();
+                    }
+                }
+                if (renewed == 0) {
+                    // 租约丢失（行被恢复重领或已终态）：停止本执行的新操作，余下部分交给当前归属方
+                    run.scope().requestCancel();
+                }
+            } catch (SQLException ignored) {
+                // 数据库暂时不可用时跳过本轮续租，下一轮再试
+            }
+        }
+    }
+
+    /**
+     * 执行线程回写终态：行必须仍归属本实例且代次一致。
+     * 行被恢复重领（归属或代次变了）时回写 0 行，迟到结果不得覆盖新执行。
+     */
+    private synchronized void markTerminalFromWorker(String id, int execution, TaskStatus status, String result,
+                                                     String error, Instant startedAt, ExecutionOutcome.Reason reason) {
         String now = Instant.now().toString();
         long durationMs = startedAt == null ? 0 : Math.max(0, Instant.now().toEpochMilli() - startedAt.toEpochMilli());
         try (PreparedStatement ps = connection.prepareStatement("""
                 UPDATE runtime_tasks
                 SET status = ?, result = ?, error = ?, finished_at = ?, duration_ms = ?, updated_at = ?, reason = ?
-                WHERE id = ? AND status IN ('enqueued', 'running')
+                WHERE id = ? AND status IN ('enqueued', 'running') AND owner = ? AND execution = ?
                 """)) {
             ps.setString(1, status.value());
             ps.setString(2, result == null ? "" : result);
@@ -295,19 +372,63 @@ public class DurableTaskManager implements Closeable {
             ps.setString(6, now);
             ps.setString(7, reason.name());
             ps.setString(8, id);
+            ps.setString(9, instanceId);
+            ps.setInt(10, execution);
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException("更新后台任务失败: " + e.getMessage(), e);
         }
     }
 
-    private synchronized void updateCleanupState(String id, TaskCleanupState state) {
+    /**
+     * 用户取消：未领取的行（owner/execution 为空）可直接取消；本实例领取的按当前代次取消。
+     * 代次不一致说明行刚被恢复重领，取消不生效。
+     */
+    private synchronized void markTerminalFromCancel(String id, Integer execution, TaskStatus status, String result,
+                                                     String error, Instant startedAt, ExecutionOutcome.Reason reason) {
+        String now = Instant.now().toString();
+        long durationMs = startedAt == null ? 0 : Math.max(0, Instant.now().toEpochMilli() - startedAt.toEpochMilli());
+        try (PreparedStatement ps = connection.prepareStatement("""
+                UPDATE runtime_tasks
+                SET status = ?, result = ?, error = ?, finished_at = ?, duration_ms = ?, updated_at = ?, reason = ?
+                WHERE id = ? AND status IN ('enqueued', 'running')
+                  AND (owner IS NULL OR owner = ?) AND (execution IS NULL OR execution = ?)
+                """)) {
+            ps.setString(1, status.value());
+            ps.setString(2, result == null ? "" : result);
+            ps.setString(3, error);
+            ps.setString(4, now);
+            ps.setLong(5, durationMs);
+            ps.setString(6, now);
+            ps.setString(7, reason.name());
+            ps.setString(8, id);
+            ps.setString(9, instanceId);
+            if (execution == null) {
+                ps.setNull(10, Types.INTEGER);
+            } else {
+                ps.setInt(10, execution);
+            }
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("更新后台任务失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 清理状态同样按归属与代次写：迟到的旧执行不得把重领后的行标成 stopped。 */
+    private synchronized void updateCleanupState(String id, Integer execution, TaskCleanupState state) {
         try (PreparedStatement ps = connection.prepareStatement("""
                 UPDATE runtime_tasks SET cleanup_state = ?
                 WHERE id = ? AND (cleanup_state IS NULL OR cleanup_state <> 'stopped')
+                  AND (owner IS NULL OR owner = ?) AND (execution IS NULL OR execution = ?)
                 """)) {
             ps.setString(1, state.name().toLowerCase(java.util.Locale.ROOT));
             ps.setString(2, id);
+            ps.setString(3, instanceId);
+            if (execution == null) {
+                ps.setNull(4, Types.INTEGER);
+            } else {
+                ps.setInt(4, execution);
+            }
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException("更新任务清理状态失败: " + e.getMessage(), e);
@@ -348,28 +469,72 @@ public class DurableTaskManager implements Closeable {
             stmt.execute("CREATE INDEX IF NOT EXISTS idx_runtime_tasks_created ON runtime_tasks(created_at)");
             boolean hasReason = false;
             boolean hasCleanupState = false;
+            boolean hasOwner = false;
             try (ResultSet columns = stmt.executeQuery("PRAGMA table_info(runtime_tasks)")) {
                 while (columns.next()) {
                     if ("reason".equals(columns.getString("name"))) hasReason = true;
                     if ("cleanup_state".equals(columns.getString("name"))) hasCleanupState = true;
+                    if ("owner".equals(columns.getString("name"))) hasOwner = true;
                 }
             }
             if (!hasReason) stmt.execute("ALTER TABLE runtime_tasks ADD COLUMN reason TEXT");
             if (!hasCleanupState) stmt.execute("ALTER TABLE runtime_tasks ADD COLUMN cleanup_state TEXT");
+            if (!hasOwner) {
+                // 归属与租约：旧库没有这些列时按可空新增，旧行的 NULL 表示归属未知
+                stmt.execute("ALTER TABLE runtime_tasks ADD COLUMN owner TEXT");
+                stmt.execute("ALTER TABLE runtime_tasks ADD COLUMN lease_until TEXT");
+                stmt.execute("ALTER TABLE runtime_tasks ADD COLUMN execution INTEGER");
+            }
         }
     }
 
+    /**
+     * 启动恢复：只把租约已过期的运行行放回队列（原执行者已崩溃或长时间无续租）。
+     * 租约仍有效的行说明别的管理器还在执行，绝不能重置重领；
+     * 旧版本遗留的 RUNNING 行没有租约信息，无法确认是否仍在别处执行，保持原状等人工确认。
+     */
     private synchronized void recoverRunningTasks() throws SQLException {
+        String now = Instant.now().toString();
         try (PreparedStatement ps = connection.prepareStatement("""
                 UPDATE runtime_tasks
-                SET status = ?, updated_at = ?, cleanup_state = 'incomplete'
-                WHERE status = ?
+                SET status = ?, updated_at = ?, cleanup_state = 'incomplete', owner = NULL, lease_until = NULL
+                WHERE status = ? AND lease_until IS NOT NULL AND lease_until < ?
                 """)) {
             ps.setString(1, TaskStatus.ENQUEUED.value());
-            ps.setString(2, Instant.now().toString());
+            ps.setString(2, now);
             ps.setString(3, TaskStatus.RUNNING.value());
+            ps.setString(4, now);
             ps.executeUpdate();
         }
+    }
+
+    /** 行的归属快照：owner 为空表示从未被领取（旧库或未启动）。 */
+    private synchronized RowClaim rowClaim(String id) {
+        try (PreparedStatement ps = connection.prepareStatement(
+                "SELECT owner, execution FROM runtime_tasks WHERE id = ?")) {
+            ps.setString(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return new RowClaim(null, null);
+                }
+                int execution = rs.getInt("execution");
+                return new RowClaim(rs.getString("owner"), rs.wasNull() ? null : execution);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("读取后台任务归属失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 领取结果：任务行加上本次执行的信息。 */
+    private record Claim(DurableTask task, ClaimedRun run) {
+    }
+
+    /** 一个执行中的领取：scope 用于取消，execution 是回写校验的执行代次。 */
+    private record ClaimedRun(RootTaskScope scope, int execution) {
+    }
+
+    /** 行归属快照，取消时校验用。 */
+    private record RowClaim(String owner, Integer execution) {
     }
 
     private DurableTask fromRow(ResultSet rs) throws SQLException {
@@ -410,14 +575,20 @@ public class DurableTaskManager implements Closeable {
     @Override
     public void close() {
         ExecutorService pool;
-        Map<String, RootTaskScope> active;
+        ScheduledExecutorService keeper;
+        Map<String, ClaimedRun> active;
         synchronized (this) {
             running = false;
             notifyAll();
             pool = workers;
+            keeper = leaseKeeper;
+            leaseKeeper = null;
             active = Map.copyOf(runningTasks);
         }
-        active.values().forEach(RootTaskScope::requestCancel);
+        if (keeper != null) {
+            keeper.shutdownNow();
+        }
+        active.values().forEach(run -> run.scope().requestCancel());
         if (pool != null) {
             pool.shutdownNow();
             try {
@@ -427,9 +598,9 @@ public class DurableTaskManager implements Closeable {
             }
         }
         synchronized (this) {
-            for (Map.Entry<String, RootTaskScope> entry : active.entrySet()) {
-                if (!entry.getValue().isStopped()) {
-                    updateCleanupState(entry.getKey(), TaskCleanupState.INCOMPLETE);
+            for (Map.Entry<String, ClaimedRun> entry : active.entrySet()) {
+                if (!entry.getValue().scope().isStopped()) {
+                    updateCleanupState(entry.getKey(), entry.getValue().execution(), TaskCleanupState.INCOMPLETE);
                 }
             }
             try { connection.close(); }
