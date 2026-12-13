@@ -4,17 +4,29 @@ import com.paicli.agent.ExecutionOutcome;
 import com.paicli.llm.LlmClient;
 import com.paicli.runtime.RootTaskLlmClient;
 import com.paicli.runtime.RootTaskScope;
+import com.paicli.runtime.api.RuntimeApiServer;
+import com.paicli.runtime.api.RuntimeThreadStore;
+import com.paicli.runtime.task.DurableTask;
+import com.paicli.runtime.task.DurableTaskManager;
+import com.paicli.runtime.task.TaskStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * P2 回归：无界面执行（HTTP Runtime API、后台任务）必须计入根任务请求预算
@@ -73,6 +85,130 @@ class HeadlessRequestBudgetTest {
             restore("user.home", oldHome);
             restore("paicli.log.dir", oldLogDir);
         }
+    }
+
+    /**
+     * 08-P2 验收（后台任务入口）：任务经统一无界面入口执行，预算 1 次时第 2 次请求被拒，
+     * 任务行保持既有 failed 状态语义，但终止原因必须是明确的 MODEL_REQUEST_BUDGET_EXCEEDED，
+     * 不能落成通用执行错误。
+     */
+    @Test
+    void backgroundTaskBudgetExhaustionKeepsExplicitReason(@TempDir Path tempDir) throws Exception {
+        String oldLimit = System.getProperty("paicli.root.model.request.limit");
+        String oldHome = System.getProperty("user.home");
+        String oldLogDir = System.getProperty("paicli.log.dir");
+        System.setProperty("paicli.root.model.request.limit", "1");
+        System.setProperty("user.home", tempDir.toString());
+        pointLogsBackAtRealHome(oldHome);
+        try {
+            CountingClient provider = provider();
+            try (DurableTaskManager manager = new DurableTaskManager(tempDir.resolve("tasks.db"),
+                    prompt -> Main.runHeadlessTask(prompt, provider), 1)) {
+                manager.start();
+                DurableTask task = manager.enqueue(PROMPT);
+                DurableTask terminal = waitForTerminal(manager, task.id());
+                assertEquals(TaskStatus.FAILED, terminal.status(), "预算耗尽保持既有 failed 状态语义");
+                assertEquals(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED, terminal.reason(),
+                        "后台任务的终止原因必须是明确的预算终止");
+                assertEquals(1, provider.calls.get(), "预算 1 次时底层供应商最多收到 1 次请求");
+            }
+        } finally {
+            restore("paicli.root.model.request.limit", oldLimit);
+            restore("user.home", oldHome);
+            restore("paicli.log.dir", oldLogDir);
+        }
+    }
+
+    /**
+     * 08-P2 验收（HTTP Runtime API 入口）：turn 经统一无界面入口执行，预算 1 次时
+     * 第 2 次请求被拒，终态事件必须是 turn.failed 且 reason 为 MODEL_REQUEST_BUDGET_EXCEEDED。
+     */
+    @Test
+    void httpTurnBudgetExhaustionKeepsExplicitReason(@TempDir Path tempDir) throws Exception {
+        String oldLimit = System.getProperty("paicli.root.model.request.limit");
+        String oldHome = System.getProperty("user.home");
+        String oldLogDir = System.getProperty("paicli.log.dir");
+        System.setProperty("paicli.root.model.request.limit", "1");
+        System.setProperty("user.home", tempDir.toString());
+        pointLogsBackAtRealHome(oldHome);
+        try {
+            CountingClient provider = provider();
+            try (RuntimeThreadStore store = new RuntimeThreadStore(tempDir.resolve("runtime.db"));
+                 RuntimeApiServer server = new RuntimeApiServer(store,
+                         prompt -> Main.runHeadlessTask(prompt, provider), 0, "secret")) {
+                server.start();
+                HttpClient client = HttpClient.newHttpClient();
+                String base = "http://127.0.0.1:" + server.port();
+                HttpResponse<String> created = client.send(
+                        http(client, base + "/v1/threads", "POST", ""),
+                        HttpResponse.BodyHandlers.ofString());
+                assertEquals(200, created.statusCode());
+                String threadId = extract(created.body(), "thread_");
+                HttpResponse<String> turn = client.send(
+                        http(client, base + "/v1/threads/" + threadId + "/turns", "POST",
+                                "{\"input\":\"" + PROMPT + "\"}"),
+                        HttpResponse.BodyHandlers.ofString());
+                assertEquals(202, turn.statusCode(), "turn 一律先 202 异步受理");
+                String events = waitForTurnTerminal(client, base, threadId);
+                assertTrue(events.contains("turn.failed"), "预算耗尽的 turn 以 failed 终态收尾: " + events);
+                assertTrue(events.contains("MODEL_REQUEST_BUDGET_EXCEEDED"),
+                        "终态事件必须携带明确的预算终止原因: " + events);
+                assertEquals(1, provider.calls.get(), "预算 1 次时底层供应商最多收到 1 次请求");
+            }
+        } finally {
+            restore("paicli.root.model.request.limit", oldLimit);
+            restore("user.home", oldHome);
+            restore("paicli.log.dir", oldLogDir);
+        }
+    }
+
+    /** 轮询任务行直到终态，超时失败。 */
+    private static DurableTask waitForTerminal(DurableTaskManager manager, String id) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (System.nanoTime() < deadline) {
+            DurableTask task = manager.find(id).orElseThrow();
+            if (task.terminal()) {
+                return task;
+            }
+            Thread.sleep(20);
+        }
+        fail("task did not finish in time");
+        return null;
+    }
+
+    private static HttpRequest http(HttpClient client, String url, String method, String body) {
+        HttpRequest.BodyPublisher publisher = body == null || body.isEmpty()
+                ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(body);
+        return HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(3))
+                .header("Authorization", "Bearer secret")
+                .header("Content-Type", "application/json")
+                .method(method, publisher)
+                .build();
+    }
+
+    /** 轮询事件流直到出现终态事件，返回全部事件文本。 */
+    private static String waitForTurnTerminal(HttpClient client, String base, String threadId) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (System.nanoTime() < deadline) {
+            HttpResponse<String> response = client.send(
+                    http(client, base + "/v1/threads/" + threadId + "/events", "GET", ""),
+                    HttpResponse.BodyHandlers.ofString());
+            if (response.body().contains("turn.completed") || response.body().contains("turn.failed")) {
+                return response.body();
+            }
+            Thread.sleep(30);
+        }
+        fail("turn did not reach a terminal event in time");
+        return "";
+    }
+
+    private static String extract(String body, String prefix) {
+        int start = body.indexOf(prefix);
+        assertTrue(start >= 0, body);
+        int end = body.indexOf('"', start);
+        return body.substring(start, end);
     }
 
     /**
