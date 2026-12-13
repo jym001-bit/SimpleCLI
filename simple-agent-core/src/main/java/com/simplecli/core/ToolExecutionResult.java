@@ -1,4 +1,4 @@
-package com.simplecli.agent;
+package com.simplecli.core;
 
 import com.simplecli.llm.LlmClient;
 

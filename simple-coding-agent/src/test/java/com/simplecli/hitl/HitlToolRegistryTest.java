@@ -8,7 +8,7 @@ import com.simplecli.browser.BrowserGuard;
 import com.simplecli.browser.BrowserSession;
 import com.simplecli.browser.SensitivePagePolicy;
 import com.simplecli.mcp.protocol.McpToolDescriptor;
-import com.simplecli.agent.ToolInvocation;
+import com.simplecli.core.ToolInvocation;
 import com.simplecli.tool.TurnToolPolicy;
 
 import java.nio.file.Files;

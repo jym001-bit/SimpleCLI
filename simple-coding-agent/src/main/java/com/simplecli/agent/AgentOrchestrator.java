@@ -1,4 +1,5 @@
 package com.simplecli.agent;
+import com.simplecli.core.ToolExecutionResult;
 import com.simplecli.observability.LangfuseTelemetry;
 
 import com.simplecli.history.ConversationLedger;

@@ -3,6 +3,8 @@ package com.simplecli.agent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.simplecli.core.ToolExecutionResult;
+import com.simplecli.core.ToolInvocation;
 import com.simplecli.history.ConversationLedger;
 import com.simplecli.llm.GLMClient;
 import com.simplecli.llm.LlmClient;

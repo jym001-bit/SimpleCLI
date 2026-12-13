@@ -1,6 +1,7 @@
 package com.simplecli.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.simplecli.core.ToolExecutionResult;
 import com.simplecli.context.ContextProfile;
 import com.simplecli.eval.benchmark.relay.TeamObservationWire;
 import com.simplecli.llm.LlmClient;

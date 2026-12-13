@@ -2,6 +2,9 @@ package com.simplecli.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.simplecli.core.AgentBudget;
+import com.simplecli.core.AgentExecutionKernel;
+import com.simplecli.core.ToolExecutionResult;
 import com.simplecli.history.ConversationLedger;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.lsp.LspDiagnosticReport;

@@ -1,5 +1,6 @@
 package com.simplecli.agent;
 
+import com.simplecli.core.AgentBudget;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

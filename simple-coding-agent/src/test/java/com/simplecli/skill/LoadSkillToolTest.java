@@ -4,8 +4,8 @@ import com.simplecli.llm.LlmClient;
 import com.simplecli.tool.LoadedSkillMessages;
 import com.simplecli.tool.ToolResultBoundary;
 import com.simplecli.tool.ToolRegistry;
-import com.simplecli.agent.ToolExecutionResult;
-import com.simplecli.agent.ToolInvocation;
+import com.simplecli.core.ToolExecutionResult;
+import com.simplecli.core.ToolInvocation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

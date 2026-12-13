@@ -1,6 +1,6 @@
 package com.simplecli.eval.benchmark.relay;
 
-import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.core.ToolExecutionResult;
 import com.simplecli.llm.LlmClient;
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -92,7 +92,7 @@ public final class RelayLlmClient implements LlmClient {
     }
 
     /** Native post-policy result, before the terminal preview is truncated. Not a model-callable tool. */
-    public synchronized void observeF3ToolResult(com.simplecli.agent.ToolExecutionResult result) {
+    public synchronized void observeF3ToolResult(com.simplecli.core.ToolExecutionResult result) {
         try {
             if (session.toolProfile() != BenchmarkRelayProtocol.ToolProfile.MOCK_MCP_FILE_ONLY || f3ObservationFailed)
                 throw new IOException("F3 raw observation unavailable");

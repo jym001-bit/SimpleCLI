@@ -3,7 +3,7 @@ package com.simplecli.observability;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.simplecli.llm.LlmClient;
-import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.core.ToolExecutionResult;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;

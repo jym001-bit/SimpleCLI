@@ -1,8 +1,8 @@
 package com.simplecli.mcp;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.simplecli.agent.ToolExecutionResult;
-import com.simplecli.agent.ToolInvocation;
+import com.simplecli.core.ToolExecutionResult;
+import com.simplecli.core.ToolInvocation;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.tool.ToolOutput;
 import com.simplecli.mcp.protocol.McpToolDescriptor;

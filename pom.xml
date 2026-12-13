@@ -16,6 +16,8 @@
     <modules>
         <!-- simple-ai 是模型层，被应用层依赖，先构建 -->
         <module>simple-ai</module>
+        <!-- simple-agent-core 是 Agent 内核层（共享循环、预算门、工具调度契约），只依赖模型层 -->
+        <module>simple-agent-core</module>
         <!-- simple-tui 是终端组件层，被应用层依赖，不依赖模型 -->
         <module>simple-tui</module>
         <module>simple-coding-agent</module>

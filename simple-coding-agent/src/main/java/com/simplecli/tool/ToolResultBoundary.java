@@ -1,7 +1,7 @@
 package com.simplecli.tool;
 
-import com.simplecli.agent.ToolExecutionResult;
-import com.simplecli.agent.ToolInvocation;
+import com.simplecli.core.ToolExecutionResult;
+import com.simplecli.core.ToolInvocation;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 

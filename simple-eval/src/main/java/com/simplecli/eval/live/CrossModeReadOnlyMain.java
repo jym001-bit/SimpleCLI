@@ -2,8 +2,8 @@ package com.simplecli.eval.live;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.simplecli.agent.ToolExecutionResult;
-import com.simplecli.agent.ToolInvocation;
+import com.simplecli.core.ToolExecutionResult;
+import com.simplecli.core.ToolInvocation;
 import com.simplecli.agent.*;
 import com.simplecli.config.SimpleCliConfig;
 import com.simplecli.llm.*;

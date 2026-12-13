@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
-import com.simplecli.agent.AgentBudget;
+import com.simplecli.core.AgentBudget;
 import com.simplecli.llm.LlmClient;
 
 /** Owns one root run's cancellation signal and confirms when its execution thread has exited. */

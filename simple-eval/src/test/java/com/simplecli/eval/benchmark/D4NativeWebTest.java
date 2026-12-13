@@ -2,7 +2,7 @@ package com.simplecli.eval.benchmark;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.core.ToolExecutionResult;
 import com.simplecli.agent.Agent;
 import com.simplecli.eval.benchmark.mock.D4WebMock;
 import com.simplecli.llm.LlmClient;

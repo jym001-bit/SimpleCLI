@@ -1,7 +1,7 @@
 package com.simplecli.observability;
 
 import com.simplecli.llm.LlmClient;
-import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.core.ToolExecutionResult;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;

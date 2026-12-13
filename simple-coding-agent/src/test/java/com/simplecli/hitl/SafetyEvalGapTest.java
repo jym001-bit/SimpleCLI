@@ -7,7 +7,7 @@ import com.simplecli.policy.CommandGuard;
 import com.simplecli.policy.PathGuard;
 import com.simplecli.policy.PolicyException;
 import com.simplecli.tool.ToolRegistry;
-import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.core.ToolExecutionResult;
 import com.simplecli.tool.TurnToolPolicy;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;

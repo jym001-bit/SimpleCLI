@@ -1,5 +1,7 @@
 package com.simplecli.agent;
 
+import com.simplecli.core.ToolExecutionResult;
+import com.simplecli.core.ToolInvocation;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.plan.ExecutionPlan;
 import com.simplecli.plan.Planner;

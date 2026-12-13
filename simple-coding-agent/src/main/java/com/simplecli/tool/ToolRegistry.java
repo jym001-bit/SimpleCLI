@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.simplecli.agent.ToolExecutionResult;
-import com.simplecli.agent.ToolInvocation;
+import com.simplecli.core.ToolExecutionResult;
+import com.simplecli.core.ToolInvocation;
 import com.simplecli.browser.BrowserAuditMetadata;
 import com.simplecli.browser.BrowserCheckResult;
 import com.simplecli.browser.BrowserConnector;
@@ -962,7 +962,7 @@ public class ToolRegistry {
 
     public record Tool(String name, String description, JsonNode parameters, ToolExecutor executor) {}
 
-    /** 依赖 ToolOutput 的结果装配；数据记录本体在 com.simplecli.agent.ToolExecutionResult。 */
+    /** 依赖 ToolOutput 的结果装配；数据记录本体在 com.simplecli.core.ToolExecutionResult。 */
     private static ToolExecutionResult completed(ToolInvocation invocation, ToolOutput output, long elapsedMillis) {
         return new ToolExecutionResult(
                 invocation.id(),

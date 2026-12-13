@@ -1,6 +1,6 @@
 package com.simplecli.eval.headless;
 
-import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.core.ToolExecutionResult;
 import com.simplecli.hitl.HitlHandler;
 import com.simplecli.hitl.HitlToolRegistry;
 

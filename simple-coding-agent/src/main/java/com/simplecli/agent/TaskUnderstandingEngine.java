@@ -2,6 +2,8 @@ package com.simplecli.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.simplecli.core.AgentBudget;
+import com.simplecli.core.AgentExecutionKernel;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.runtime.RootTaskScope;

@@ -1,4 +1,7 @@
 package com.simplecli.agent;
+import com.simplecli.core.AgentBudget;
+import com.simplecli.core.AgentExecutionKernel;
+import com.simplecli.core.ToolExecutionResult;
 import com.simplecli.observability.LangfuseTelemetry;
 
 import com.simplecli.llm.LlmClient;

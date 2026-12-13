@@ -1,5 +1,7 @@
 package com.simplecli.agent;
 
+import com.simplecli.core.AgentBudget;
+
 import java.util.Objects;
 
 /** Execution termination, independent of rendered text and mode-specific scheduling state. */
