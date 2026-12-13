@@ -1193,7 +1193,8 @@ public class Main {
         return defaultPort;
     }
 
-    private static com.paicli.agent.ExecutionOutcome runHeadlessTask(String prompt, LlmClient llmClient) {
+    // 包内可见：预算回归测试直接调用无界面执行入口，验证请求计数与终止原因
+    static com.paicli.agent.ExecutionOutcome runHeadlessTask(String prompt, LlmClient llmClient) {
         ToolRegistry registry = new ToolRegistry();
         registry.setProjectPath(Path.of(".").toAbsolutePath().normalize().toString());
         com.paicli.tool.CommandSandboxStatus sandboxStatus = registry.configureCommandSandbox(
