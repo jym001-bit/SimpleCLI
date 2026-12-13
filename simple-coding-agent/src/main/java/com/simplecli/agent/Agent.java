@@ -264,10 +264,17 @@ public class Agent {
         // 每次运行构造一个循环体，独占本轮的预算、流式渲染器、推理文本和部分结果累积；
         // 各阶段动作由内核按共享次序调用。主退出条件 = LLM 自己决定（不再调用工具就返回），
         // budget 仅在显式 token / 硬轮数预算命中或检测到死循环时兜底；默认不限制轮数。
+        // 失败转结果是 ReAct 自己的策略，所以 IOException / RuntimeException 在这里分派。
         ReactLoopBody loop = new ReactLoopBody(turnToolPolicy, turnSystemPrompt, contract,
                 submittedUserInput, retainStreamedContent);
-        return AgentExecutionKernel.runLoop(llmClient, conversationHistory, loop.streamRenderer,
-                loop.budget, log, "react", loop);
+        try {
+            return AgentExecutionKernel.runLoop(llmClient, conversationHistory, loop.streamRenderer,
+                    loop.budget, log, "react", loop);
+        } catch (IOException failure) {
+            return loop.modelIoFailure(failure);
+        } catch (RuntimeException failure) {
+            return loop.executionError(failure);
+        }
     }
 
     /**
@@ -345,7 +352,7 @@ public class Agent {
         }
 
         @Override
-        public ExecutionOutcome finalResponse(LlmClient.ChatResponse response) {
+        public ExecutionOutcome finalResponse(int iteration, LlmClient.ChatResponse response) {
             appendReasoning(reasoningTranscript, response.reasoningContent());
             // Keep the delivery view compatible with providers that do not require
             // final-turn reasoning replay, while the raw ledger preserves the complete response.
@@ -388,8 +395,8 @@ public class Agent {
                     finalAnswer, finalAnswer, acceptance.verify());
         }
 
-        @Override
-        public ExecutionOutcome modelIoFailure(IOException failure) {
+        /** ReAct 自己的失败策略：模型请求 IO 失败转成不完整结果（再判一次取消态决定文案）。 */
+        private ExecutionOutcome modelIoFailure(IOException failure) {
             log.error("LLM call failed in ReAct loop", failure);
             LangfuseTelemetry.recordFailure("LLM_IO_ERROR");
             streamRenderer.finish();
@@ -400,8 +407,8 @@ public class Agent {
                     partialToolResults, streamRenderer);
         }
 
-        @Override
-        public ExecutionOutcome executionError(RuntimeException failure) {
+        /** ReAct 自己的失败策略：循环内的运行时异常按旧入口语义分派。 */
+        private ExecutionOutcome executionError(RuntimeException failure) {
             if (!retainStreamedContent) throw failure; // Preserve the legacy String API exception behavior.
             streamRenderer.finish();
             pushStatus(budget, startNanos, "idle");

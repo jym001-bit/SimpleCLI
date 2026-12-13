@@ -114,8 +114,10 @@ public final class AgentExecutionKernel {
 
     /**
      * 共享的执行循环次序：①检查取消与预算准入，再由应用侧维护上下文并给出工具清单
-     * ②请求一次模型轮（取消与异常都先过门），无工具调用就是最终正文 ③带工具调用的轮次先回灌
-     * 助手消息，再经网关执行工具、把结果回填。每个阶段的具体动作由应用侧 {@link LoopBody} 实现。
+     * ②请求一次模型轮（取消先过门），无工具调用就是最终正文 ③带工具调用的轮次先回灌
+     * 助手消息，再经网关执行工具、把结果回填。每个阶段的具体动作由应用侧 {@link LoopBody}
+     * 实现；模型请求的 IOException 和循环内的运行时异常不在这里分派——转成结果还是原样
+     * 抛出属于各模式的失败策略，由调用方自己的 catch 决定。
      */
     public static <T> T runLoop(LlmClient client,
                                 List<LlmClient.Message> messages,
@@ -123,7 +125,7 @@ public final class AgentExecutionKernel {
                                 AgentBudget budget,
                                 Logger logger,
                                 String operation,
-                                LoopBody<T> body) {
+                                LoopBody<T> body) throws IOException {
         Objects.requireNonNull(body, "body");
         while (true) {
             if (CancellationContext.isCancelled() || Thread.currentThread().isInterrupted()) {
@@ -137,33 +139,25 @@ public final class AgentExecutionKernel {
                 return body.budgetExhausted(admission.exitReason());
             }
             int iteration = admission.iteration();
-            try {
-                IterationPreparation preparation = body.prepareIteration(iteration);
-                ModelTurn modelTurn = requestModelTurn(
-                        client,
-                        messages,
-                        preparation.tools(),
-                        streamHandler,
-                        budget,
-                        logger,
-                        operation + " iteration=" + iteration);
-                if (modelTurn.cancelled()) {
-                    return body.cancelledDuringModelTurn();
-                }
-                LlmClient.ChatResponse response = modelTurn.response();
-                if (response.hasToolCalls()) {
-                    body.beforeToolExecution(iteration, response);
-                    List<ToolExecutionResult> toolResults =
-                            executeToolCalls(response.toolCalls(), preparation.gateway());
-                    body.afterToolExecution(iteration, toolResults);
-                    continue;
-                }
-                return body.finalResponse(response);
-            } catch (IOException failure) {
-                return body.modelIoFailure(failure);
-            } catch (RuntimeException failure) {
-                return body.executionError(failure);
+            IterationPreparation preparation = body.prepareIteration(iteration);
+            ModelTurn modelTurn = requestModelTurn(
+                    client,
+                    messages,
+                    preparation.tools(),
+                    streamHandler,
+                    budget,
+                    logger,
+                    operation + " iteration=" + iteration);
+            if (modelTurn.cancelled()) {
+                return body.cancelledDuringModelTurn();
             }
+            LlmClient.ChatResponse response = modelTurn.response();
+            if (response.hasToolCalls()) {
+                body.beforeToolExecution(iteration, response);
+                body.afterToolExecution(iteration, executeToolCalls(response.toolCalls(), preparation.gateway()));
+                continue;
+            }
+            return body.finalResponse(iteration, response);
         }
     }
 
@@ -183,8 +177,9 @@ public final class AgentExecutionKernel {
 
     /**
      * 循环每个阶段的具体动作由应用侧实现，返回值 {@code T} 是该模式的执行结果类型
-     * （ReAct 是 ExecutionOutcome，Plan 单任务和 Team Worker 迁移时再各自给出）。
-     * 内核只负责次序、取消与预算门、模型请求生命周期和经网关的工具调度。
+     * （ReAct 是 ExecutionOutcome，Plan 单任务是 TaskRunResult，Team Worker 迁移时再给出）。
+     * 内核只负责次序、取消与预算门、模型请求生命周期和经网关的工具调度；失败转结果
+     * 还是原样抛出由调用方的 catch 决定，不设钩子。
      */
     public interface LoopBody<T> {
         /** ① 本轮上下文维护（LSP 诊断注入、历史压缩）与工具清单。 */
@@ -200,13 +195,7 @@ public final class AgentExecutionKernel {
         T cancelledDuringModelTurn();
 
         /** ② 模型不再调用工具，给出最终正文。 */
-        T finalResponse(LlmClient.ChatResponse response);
-
-        /** ② 模型请求 IO 失败（应用侧再判一次取消态决定文案）。 */
-        T modelIoFailure(IOException failure);
-
-        /** 循环内的运行时异常：应用侧决定转成错误结果还是按旧入口语义原样抛出。 */
-        T executionError(RuntimeException failure);
+        T finalResponse(int iteration, LlmClient.ChatResponse response);
 
         /** ③ 助手消息带工具调用：追加消息、渲染、记预算（内核随后经网关执行这批调用）。 */
         void beforeToolExecution(int iteration, LlmClient.ChatResponse response);
