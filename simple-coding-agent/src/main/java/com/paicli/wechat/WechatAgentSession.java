@@ -1,13 +1,15 @@
 package com.paicli.wechat;
 
 import com.paicli.agent.Agent;
+import com.paicli.agent.ExecutionOutcome;
+import com.paicli.config.LlmClientFactory;
 import com.paicli.config.PaiCliConfig;
 import com.paicli.history.ConversationLedger;
 import com.paicli.llm.LlmClient;
-import com.paicli.config.LlmClientFactory;
 import com.paicli.render.Renderer;
-import com.paicli.ai.runtime.CancellationContext;
-import com.paicli.ai.runtime.CancellationToken;
+import com.paicli.runtime.ExecutionService;
+import com.paicli.runtime.RootTaskLlmClient;
+import com.paicli.runtime.RootTaskScope;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -21,23 +23,25 @@ import java.util.concurrent.Future;
 
 public class WechatAgentSession implements AutoCloseable {
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "paicli-wechat-agent");
+        Thread thread = new Thread(null, r, "paicli-wechat-agent", 0, false);
         thread.setDaemon(true);
         return thread;
     });
     private final WechatTerminalRenderer renderer;
     private final Agent agent;
-    private Future<String> running;
-    private CancellationToken runningToken;
+    private Future<ExecutionOutcome> running;
+    private RootTaskScope runningRoot;
 
     public WechatAgentSession(WechatAccount account, WechatMessageSender sender) {
         this(account, sender, null);
     }
 
     public WechatAgentSession(WechatAccount account, WechatMessageSender sender, Renderer localRenderer) {
+        this(account, sender, localRenderer, LlmClientFactory.createFromConfig(PaiCliConfig.load()));
+    }
+
+    WechatAgentSession(WechatAccount account, WechatMessageSender sender, Renderer localRenderer, LlmClient client) {
         Objects.requireNonNull(account, "account");
-        PaiCliConfig config = PaiCliConfig.load();
-        LlmClient client = LlmClientFactory.createFromConfig(config);
         if (client == null) {
             throw new IllegalStateException("未找到可用的 API Key，无法启动微信 Agent 会话");
         }
@@ -49,7 +53,7 @@ public class WechatAgentSession implements AutoCloseable {
         // 与 CLI 共用 PAICLI_COMMAND_SANDBOX；默认 OFF 时行为不变。
         registry.configureCommandSandbox(com.paicli.tool.CommandSandboxMode.fromConfiguration(), workspace);
         this.renderer = new WechatTerminalRenderer(localRenderer, sender);
-        this.agent = new Agent(client, registry);
+        this.agent = new Agent(RootTaskLlmClient.wrap(client), registry);
         try {
             this.agent.setConversationLedger(ConversationLedger.openDefault(
                     Path.of(System.getProperty("user.home"))));
@@ -68,50 +72,75 @@ public class WechatAgentSession implements AutoCloseable {
         return running != null && running.isDone();
     }
 
-    public synchronized Future<String> submit(String prompt) {
-        if (isRunning()) {
-            throw new IllegalStateException("当前已有微信任务在运行");
+    synchronized boolean hasPendingRun() {
+        return running != null;
+    }
+
+    public synchronized Future<ExecutionOutcome> submit(String prompt) {
+        if (running != null) {
+            throw new IllegalStateException("上一轮微信任务尚未收尾");
+        }
+        if (executor.isShutdown()) {
+            throw new IllegalStateException("微信会话已关闭");
         }
         renderer.resetWechatStream();
-        runningToken = CancellationContext.startRun();
-        Callable<String> task = () -> agent.run(prompt);
-        running = executor.submit(task);
+        RootTaskScope root = new RootTaskScope();
+        runningRoot = root;
+        running = executor.submit(() -> {
+            try {
+                return ExecutionService.runScoped(root, () -> agent.runWithOutcome(prompt));
+            } finally {
+                try {
+                    // 本轮收尾时发完剩余分段，避免它们串进下一条消息的回复。
+                    renderer.finishAssistantContent();
+                } finally {
+                    root.confirmStopped();
+                }
+            }
+        });
         return running;
     }
 
-    public synchronized String awaitCurrent() {
-        if (running == null) {
+    public String awaitCurrent() {
+        Future<ExecutionOutcome> task;
+        synchronized (this) {
+            task = running;
+        }
+        if (task == null) {
             return "";
         }
+        ExecutionOutcome outcome;
         try {
-            String result = running.get();
-            if (renderer.consumeSentContentFlag()) {
-                return "";
-            }
-            return result == null ? "" : result;
+            outcome = task.get();
         } catch (CancellationException e) {
-            return "已取消当前任务。";
+            outcome = new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "已取消当前任务。");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return "当前任务被中断。";
+            return "当前任务被中断。"; // 等待方被中断，尚未取走任务结果。
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
-            return "执行失败: " + (cause == null || cause.getMessage() == null ? "未知错误" : cause.getMessage());
-        } finally {
-            if (runningToken != null) {
-                CancellationContext.clear(runningToken);
-                runningToken = null;
+            outcome = new ExecutionOutcome(ExecutionOutcome.Reason.EXECUTION_ERROR,
+                    "执行失败: " + (cause == null || cause.getMessage() == null ? "未知错误" : cause.getMessage()));
+        }
+        synchronized (this) {
+            if (running != task) {
+                return "";
             }
+            boolean streamed = renderer.consumeSentContentFlag();
             running = null;
+            runningRoot = null;
+            return switch (outcome.reason()) {
+                case CANCELLED -> "已取消当前任务。";
+                case MODEL_REQUEST_BUDGET_EXCEEDED -> "⚠️ 根任务模型请求预算已耗尽。";
+                case TOKEN_BUDGET_EXCEEDED -> streamed ? "" : outcome.displayContent();
+                default -> streamed || outcome.displayContent() == null ? "" : outcome.displayContent();
+            };
         }
     }
 
     public synchronized void cancel() {
-        if (runningToken != null) {
-            runningToken.cancel();
-        }
-        if (running != null) {
-            running.cancel(true);
+        if (runningRoot != null && !runningRoot.isStopped()) {
+            runningRoot.requestCancel();
         }
     }
 
@@ -135,8 +164,8 @@ public class WechatAgentSession implements AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         cancel();
-        executor.shutdownNow();
+        executor.shutdown();
     }
 }
