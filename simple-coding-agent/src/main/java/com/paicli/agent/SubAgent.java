@@ -286,115 +286,147 @@ public class SubAgent {
         if (observation != null) observation.inputPrepared(
                 conversationHistory.size() - 1, conversationHistory.get(conversationHistory.size() - 1));
 
-        SubAgentStreamRenderer streamRenderer = new SubAgentStreamRenderer(name, role, out);
-
-        AgentBudget budget = AgentBudget.fromSystemProperties();
-        RunawayGuard runawayGuard = new RunawayGuard();
-        StringBuilder partialToolResults = new StringBuilder();
-
         // 与 Agent.java 对称：主退出条件 = LLM 自决，默认不限制轮数；budget 只承担安全阀职责。
-        while (true) {
-            AgentExecutionKernel.IterationAdmission admission = AgentExecutionKernel.admitIteration(budget);
-            if (admission.state() == AgentExecutionKernel.IterationState.CANCELLED) {
-                if (observation != null) observation.partial(budget.iteration(), "CANCELLED");
-                streamRenderer.finish();
-                return cancelledResult(partialToolResults, streamRenderer);
+        // 每个任务一个循环体，独占预算、流式渲染、部分结果累积；IO 失败转成 ERROR 消息
+        // 是 Worker 自己的策略，所以在这里 catch。
+        WorkerLoopBody loop = new WorkerLoopBody(activeToolPolicy, observation, out);
+        try {
+            return AgentExecutionKernel.runLoop(llmClient, conversationHistory, loop.streamRenderer,
+                    loop.budget, log, "sub-agent name=" + name + " role=" + role, loop);
+        } catch (IOException e) {
+            if (com.paicli.ai.runtime.CancellationContext.isCancelled()) {
+                loop.streamRenderer.finish();
+                return cancelledResult(loop.partialToolResults, loop.streamRenderer);
             }
-            if (admission.state() == AgentExecutionKernel.IterationState.BUDGET_EXHAUSTED) {
-                if (observation != null) observation.partial(budget.iteration(), admission.exitReason().name());
-                return finalizePartialResult(admission.exitReason(), budget, streamRenderer, out);
-            }
+            log.error("[{}] LLM call failed", name, e);
+            loop.streamRenderer.finish();
+            String partial = (loop.partialToolResults.toString() + loop.streamRenderer.currentContent).trim();
+            return AgentMessage.error(name, role, "LLM 调用失败: " + e.getMessage()
+                    + (partial.isBlank() ? "" : "\n已取得的部分结果（不代表任务完成）：\n" + partial));
+        }
+    }
 
-            int admittedIteration = admission.iteration();
+    /**
+     * Team Worker 在共享循环里的各阶段动作（次序由 {@link AgentExecutionKernel#runLoop} 负责）。
+     * 实例是一个任务独占的：预算、流式渲染、部分结果累积都不跨任务复用。
+     */
+    private final class WorkerLoopBody implements AgentExecutionKernel.LoopBody<AgentMessage> {
+        final SubAgentStreamRenderer streamRenderer;
+        final AgentBudget budget = AgentBudget.fromSystemProperties();
+        private final RunawayGuard runawayGuard = new RunawayGuard();
+        private final StringBuilder partialToolResults = new StringBuilder();
+        private final TurnToolPolicy activeToolPolicy;
+        private final AgentOrchestrator.ActivationObservation observation;
+        private final PrintStream out;
+        private TurnToolPolicy.ToolExposure exposure;
 
+        WorkerLoopBody(TurnToolPolicy activeToolPolicy, AgentOrchestrator.ActivationObservation observation,
+                       PrintStream out) {
+            this.activeToolPolicy = activeToolPolicy;
+            this.observation = observation;
+            this.out = out;
+            this.streamRenderer = new SubAgentStreamRenderer(name, role, out);
+        }
+
+        @Override
+        public AgentExecutionKernel.IterationPreparation prepareIteration(int iteration) {
             // 调 LLM 前评估 conversationHistory 是否接近 window 上限；超阈值压缩早期消息为摘要。
             injectPendingLspDiagnostics(out);
-            maybeCompactHistory(out, admittedIteration, observation);
+            maybeCompactHistory(out, iteration, observation);
 
-            try {
-                List<LlmClient.Tool> toolDefinitions = shouldUseTools() && llmClient.supportsTools()
-                        ? toolRegistry.getToolDefinitions()
-                        : null;
-                TurnToolPolicy.ToolExposure toolExposure = activeToolPolicy.expose(toolDefinitions);
-                AgentExecutionKernel.ModelTurn modelTurn = AgentExecutionKernel.requestModelTurn(
-                        llmClient,
-                        conversationHistory,
-                        toolExposure.definitions(),
-                        streamRenderer,
-                        budget,
-                        log,
-                        "sub-agent name=" + name + " role=" + role + " iteration=" + budget.iteration()
-                );
-                if (modelTurn.cancelled()) {
-                    if (observation != null) observation.partial(budget.iteration(), "CANCELLED");
-                    streamRenderer.finish();
-                    return cancelledResult(partialToolResults, streamRenderer);
-                }
-                LlmClient.ChatResponse response = modelTurn.response();
+            List<LlmClient.Tool> toolDefinitions = shouldUseTools() && llmClient.supportsTools()
+                    ? toolRegistry.getToolDefinitions()
+                    : null;
+            exposure = activeToolPolicy.expose(toolDefinitions);
+            return new AgentExecutionKernel.IterationPreparation(
+                    exposure.definitions(),
+                    invocations -> activeToolPolicy.execute(toolRegistry, invocations, exposure));
+        }
 
-                if (response.hasToolCalls()) {
-                    budget.recordToolCalls(response.toolCalls());
-                    printToolCalls(out,
-                            activeToolPolicy.visibleToolCalls(response.toolCalls(), toolExposure));
-                    appendConversationMessage(LlmClient.Message.assistant(
+        @Override
+        public AgentMessage budgetExhausted(AgentBudget.ExitReason exitReason) {
+            if (observation != null) observation.partial(budget.iteration(), exitReason.name());
+            return finalizePartialResult(exitReason, budget, streamRenderer, out);
+        }
+
+        @Override
+        public AgentMessage cancelledBeforeIteration() {
+            if (observation != null) observation.partial(budget.iteration(), "CANCELLED");
+            streamRenderer.finish();
+            return cancelledResult(partialToolResults, streamRenderer);
+        }
+
+        @Override
+        public AgentMessage cancelledDuringModelTurn() {
+            if (observation != null) observation.partial(budget.iteration(), "CANCELLED");
+            streamRenderer.finish();
+            return cancelledResult(partialToolResults, streamRenderer);
+        }
+
+        @Override
+        public AgentMessage finalResponse(int iteration, LlmClient.ChatResponse response) {
+            conversationHistory.add(LlmClient.Message.assistant(response.content()));
+            conversationLedger.appendMessage(
+                    "team",
+                    name,
+                    "llm_response",
+                    LlmClient.Message.assistant(
                             response.reasoningContent(),
-                            response.content(),
-                            response.toolCalls()
-                    ), "llm_response");
+                            response.content()));
 
-                    // 在工具执行前 flush 并重置流式渲染器：TerminalMarkdownRenderer 按换行 flush，
-                    // 没有换行的 pending 内容会被 HITL 提示"跨过"导致标题错位。
-                    streamRenderer.resetBetweenIterations();
-
-                    LoadedSkillMessages.Injection skills = LoadedSkillMessages.prepare(
-                            executeToolCalls(response.toolCalls(), activeToolPolicy, toolExposure),
-                            toolRegistry.getSkillRegistry(),
-                            conversationHistory);
-                    List<ToolExecutionResult> toolResults = skills.results();
-                    if (observation != null) observation.tools(budget.iteration(), toolResults);
-                    for (ToolExecutionResult toolResult : toolResults) {
-                        partialToolResults.append(toolResult.result()).append('\n');
-                        appendConversationMessage(
-                                LlmClient.Message.tool(toolResult.id(), ToolResultBoundary.wrap(toolResult)),
-                                "tool_execution");
-                    }
-                    appendImageToolMessages(toolResults);
-                    appendLoadedSkillMessage(skills.message());
-                    runawayGuard.observe(toolResults).ifPresent(reminder -> {
-                        appendConversationMessage(LlmClient.Message.user(reminder), "runaway_reminder");
-                        out.println(AnsiStyle.subtle("  ↻ [" + name + "] 检测到重复的工具调用，已提醒模型换个思路"));
-                    });
-                    continue;
-                }
-
-                // 没有工具调用，返回最终结果
-                conversationHistory.add(LlmClient.Message.assistant(response.content()));
-                conversationLedger.appendMessage(
-                        "team",
-                        name,
-                        "llm_response",
-                        LlmClient.Message.assistant(
-                                response.reasoningContent(),
-                                response.content()));
-
-                streamRenderer.finish();
-                if (llmClient.looksLikeUnexecutedToolCall(response.content())) {
-                    out.println(AnsiStyle.subtle(Agent.UNEXECUTED_TOOL_CALL_NOTICE));
-                }
-
-                return AgentMessage.result(name, role, response.content());
-
-            } catch (IOException e) {
-                if (com.paicli.ai.runtime.CancellationContext.isCancelled()) {
-                    streamRenderer.finish();
-                    return cancelledResult(partialToolResults, streamRenderer);
-                }
-                log.error("[{}] LLM call failed", name, e);
-                streamRenderer.finish();
-                String partial = (partialToolResults.toString() + streamRenderer.currentContent).trim();
-                return AgentMessage.error(name, role, "LLM 调用失败: " + e.getMessage()
-                        + (partial.isBlank() ? "" : "\n已取得的部分结果（不代表任务完成）：\n" + partial));
+            streamRenderer.finish();
+            if (llmClient.looksLikeUnexecutedToolCall(response.content())) {
+                out.println(AnsiStyle.subtle(Agent.UNEXECUTED_TOOL_CALL_NOTICE));
             }
+
+            return AgentMessage.result(name, role, response.content());
+        }
+
+        @Override
+        public void beforeToolExecution(int iteration, LlmClient.ChatResponse response) {
+            budget.recordToolCalls(response.toolCalls());
+            printToolCalls(out,
+                    activeToolPolicy.visibleToolCalls(response.toolCalls(), exposure));
+            appendConversationMessage(LlmClient.Message.assistant(
+                    response.reasoningContent(),
+                    response.content(),
+                    response.toolCalls()
+            ), "llm_response");
+
+            // 在工具执行前 flush 并重置流式渲染器：TerminalMarkdownRenderer 按换行 flush，
+            // 没有换行的 pending 内容会被 HITL 提示"跨过"导致标题错位。
+            streamRenderer.resetBetweenIterations();
+
+            for (LlmClient.ToolCall toolCall : response.toolCalls()) {
+                String toolName = toolCall.function().name();
+                log.info("[{}] scheduling tool: {}", name, toolName);
+                log.debug("[{}] tool args [{}]: {}", name, toolName, toolCall.function().arguments());
+            }
+            if (response.toolCalls().size() > 1) {
+                log.info("[{}] executing {} tool calls in parallel", name, response.toolCalls().size());
+            }
+        }
+
+        @Override
+        public void afterToolExecution(int iteration, List<ToolExecutionResult> toolResults) {
+            LoadedSkillMessages.Injection skills = LoadedSkillMessages.prepare(
+                    toolResults,
+                    toolRegistry.getSkillRegistry(),
+                    conversationHistory);
+            List<ToolExecutionResult> executedResults = skills.results();
+            if (observation != null) observation.tools(budget.iteration(), executedResults);
+            for (ToolExecutionResult toolResult : executedResults) {
+                partialToolResults.append(toolResult.result()).append('\n');
+                appendConversationMessage(
+                        LlmClient.Message.tool(toolResult.id(), ToolResultBoundary.wrap(toolResult)),
+                        "tool_execution");
+            }
+            appendImageToolMessages(executedResults);
+            appendLoadedSkillMessage(skills.message());
+            runawayGuard.observe(executedResults).ifPresent(reminder -> {
+                appendConversationMessage(LlmClient.Message.user(reminder), "runaway_reminder");
+                out.println(AnsiStyle.subtle("  ↻ [" + name + "] 检测到重复的工具调用，已提醒模型换个思路"));
+            });
         }
     }
 
@@ -565,23 +597,6 @@ public class SubAgent {
                 "lsp_diagnostics");
         out.println(report.displayText());
         log.info("[{}] injected LSP diagnostics into sub-agent conversation", name);
-    }
-
-    private List<ToolExecutionResult> executeToolCalls(List<LlmClient.ToolCall> toolCalls,
-                                                       TurnToolPolicy activeToolPolicy,
-                                                       TurnToolPolicy.ToolExposure toolExposure) {
-        for (LlmClient.ToolCall toolCall : toolCalls) {
-            String toolName = toolCall.function().name();
-            log.info("[{}] scheduling tool: {}", name, toolName);
-            log.debug("[{}] tool args [{}]: {}", name, toolName, toolCall.function().arguments());
-        }
-
-        if (toolCalls.size() > 1) {
-            log.info("[{}] executing {} tool calls in parallel", name, toolCalls.size());
-        }
-        return AgentExecutionKernel.executeToolCalls(
-                toolCalls,
-                invocations -> activeToolPolicy.execute(toolRegistry, invocations, toolExposure));
     }
 
     private void appendImageToolMessages(List<ToolExecutionResult> toolResults) {
