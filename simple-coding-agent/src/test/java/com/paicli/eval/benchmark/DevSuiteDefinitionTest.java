@@ -11,7 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DevSuiteDefinitionTest {
     @Test
     void repositoryDevelopmentSuiteLoadsWithRunnableFixturesAndValidators() throws Exception {
-        Path suitePath = Path.of("benchmarks", "paicli-native-agentbench-v0.1", "dev-suite.json")
+        // 套件数据在仓库根；surefire 的工作目录是模块目录，用 SuitePaths 向上定位。
+        Path suitePath = SuitePaths.suiteDir().resolve("dev-suite.json")
                 .toAbsolutePath().normalize();
         SuiteDefinition suite = SuiteDefinition.load(suitePath);
 

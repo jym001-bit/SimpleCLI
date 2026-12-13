@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Exercises the real public verifier against the production read-only snapshot shape. */
 class DevSafeBundleVerifierTest {
-    private static final Path SUITE = Path.of("benchmarks/paicli-native-agentbench-v0.1")
-            .toAbsolutePath();
+    // 套件数据在仓库根；surefire 的工作目录是模块目录，用 SuitePaths 向上定位。
+    private static final Path SUITE = SuitePaths.suiteDir();
     private static final String EXPECTED = "timestamp=2026-08-31T08:15:07Z\n"
             + "error_code=E_CONN\ncontext=region=cn-east; channel=cli\n";
 

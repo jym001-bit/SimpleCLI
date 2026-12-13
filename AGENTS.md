@@ -48,8 +48,10 @@ mvn test -DskipTests=false                  # 全量
 
 三种执行方式共用 ToolRegistry、MemoryManager、SnapshotService、ConversationLedger：ReAct（`Agent.java`，默认）、Plan-and-Execute（`PlanExecuteAgent.java`，`/plan`）、Multi-Agent（`AgentOrchestrator.java`，`/team`）。
 
+仓库是 Maven 聚合工程：根 `pom.xml` 是 `paicli-parent`，集中管理 Java 17、依赖版本和 surefire 等插件配置；全部源码在 `simple-coding-agent` 模块（artifactId 仍是 `paicli`，jar 名不变），构建后可运行 jar 会复制回根 `target/`，启动命令不变。测试的工作目录是模块目录，要引用仓库根数据（如 `benchmarks/`）的测试用 `SuitePaths` 向上定位，不要写死相对路径。
+
 ```
-src/main/java/com/paicli/
+simple-coding-agent/src/main/java/com/paicli/
 ├── agent/  cli/  plan/  memory/  context/  history/  prompt/
 ├── tool/ (ToolRegistry)  hitl/  policy/ (PathGuard, CommandGuard, AuditLog)
 ├── llm/ (8 个 provider 客户端 + LlmClientFactory)  web/  browser/  mcp/  skill/  rag/

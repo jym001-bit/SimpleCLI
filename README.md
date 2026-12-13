@@ -948,8 +948,10 @@ Tips for getting started:
 
 ## 项目结构
 
+仓库是 Maven 聚合工程：根 `pom.xml`（`paicli-parent`）集中管理 Java 17、依赖版本和插件配置，全部源码和测试在 `simple-coding-agent` 模块里。模块打出的 jar 仍叫 `paicli-1.0-SNAPSHOT.jar`，构建后会复制回仓库根的 `target/`，所以 `java -jar target/paicli-1.0-SNAPSHOT.jar` 和 `start-paicli.bat` 的用法不变。
+
 ```
-src/main/java/com/paicli
+simple-coding-agent/src/main/java/com/paicli
 ├── agent/
 │   ├── Agent.java              # ReAct Agent
 │   ├── PlanExecuteAgent.java   # Plan-and-Execute Agent

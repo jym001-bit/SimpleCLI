@@ -5,7 +5,7 @@
 
 - 项目定位：面向商业使用的 **Java Agent CLI**，对标 Claude Code
 - 技术栈：Java 17 · Maven · JLine 4（inline 交互）· Lanterna（TUI）· OkHttp · Jackson · SQLite JDBC · JavaParser · JGit · jsoup · jieba
-- 入口类：`src/main/java/com/paicli/cli/Main.java`（jar 产物 `paicli-1.0-SNAPSHOT.jar`，banner 版本 `v16.1.0`）
+- 入口类：`simple-coding-agent/src/main/java/com/paicli/cli/Main.java`（Maven 聚合工程，模块 `simple-coding-agent`；jar 产物 `paicli-1.0-SNAPSHOT.jar`，构建后复制回根 `target/`，banner 版本 `v16.1.0`）
 
 ## 1. 启动装配顺序（实测 `Main.java`）
 
