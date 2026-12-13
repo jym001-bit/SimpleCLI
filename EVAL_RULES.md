@@ -83,7 +83,7 @@
 
 ```bash
 mvn -B -o -DskipTests package
-java -cp target/simplecli-1.0-SNAPSHOT.jar com.simplecli.eval.runner.EvalRunnerMain \
+java -cp target/simplecli-eval-1.0-SNAPSHOT.jar com.simplecli.eval.runner.EvalRunnerMain \
   --tasks evals/tasks/tasks.json \
   --out evals/out/baseline.json --csv evals/out/baseline.csv \
   --env-file .env --provider opencode-go --eval-rules-commit <当前规则提交>
