@@ -4,7 +4,7 @@
 
 - 构建：`mvn clean package` 默认跳过测试，优先产出可手工验收 jar。
 - 常规回归：`mvn test -Pquick`；TUI 相关跑 `mvn test -Pphase16-smoke`。
-- 模型模块的测试：`mvn -pl simple-ai test -DskipTests=false`；从根目录点名测试：`mvn test -Dtest=XxxTest -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=false`。
+- 模型模块的测试：`mvn -pl simple-ai test -DskipTests=false`；终端组件模块：`mvn -pl simple-tui test -DskipTests=false`（不需要密钥）；从根目录点名测试：`mvn test -Dtest=XxxTest -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=false`。
 
 ## What This Is
 

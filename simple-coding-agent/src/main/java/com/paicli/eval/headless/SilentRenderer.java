@@ -4,7 +4,7 @@ import com.paicli.hitl.ApprovalRequest;
 import com.paicli.hitl.ApprovalResult;
 import com.paicli.llm.LlmClient;
 import com.paicli.render.Renderer;
-import com.paicli.render.StatusInfo;
+import com.paicli.tui.StatusInfo;
 
 import java.io.PrintStream;
 import java.util.List;

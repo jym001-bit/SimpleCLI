@@ -2,7 +2,7 @@ package com.paicli.wechat;
 
 import com.paicli.render.PlainRenderer;
 import com.paicli.render.Renderer;
-import com.paicli.util.AnsiStyle;
+import com.paicli.tui.AnsiStyle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

@@ -4,8 +4,8 @@ import com.paicli.config.PaiCliConfig;
 import com.paicli.config.LlmClientFactory;
 import com.paicli.config.ModelCatalog;
 import com.paicli.llm.*;
-import com.paicli.util.AnsiStyle;
-import com.paicli.util.TerminalTable;
+import com.paicli.tui.AnsiStyle;
+import com.paicli.tui.TerminalTable;
 import java.io.IOException;
 import java.util.*;
 

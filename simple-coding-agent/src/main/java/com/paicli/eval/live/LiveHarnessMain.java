@@ -10,7 +10,7 @@ import com.paicli.llm.LlmClient;
 import com.paicli.config.LlmClientFactory;
 import com.paicli.observability.LangfuseTelemetry;
 import com.paicli.render.Renderer;
-import com.paicli.render.StatusInfo;
+import com.paicli.tui.StatusInfo;
 import com.paicli.tool.ToolRegistry;
 
 import java.io.IOException;

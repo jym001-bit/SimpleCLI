@@ -1,6 +1,7 @@
 package com.paicli.render;
 
 import com.paicli.hitl.ApprovalRequest;
+import com.paicli.tui.StatusInfo;
 import com.paicli.hitl.ApprovalResult;
 import com.paicli.llm.LlmClient;
 import org.junit.jupiter.api.Test;

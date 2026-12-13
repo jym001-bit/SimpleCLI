@@ -4,7 +4,7 @@ import com.paicli.agent.Agent;
 import com.paicli.history.ConversationLedger;
 import com.paicli.history.SessionResume;
 import com.paicli.llm.LlmClient;
-import com.paicli.util.TerminalTable;
+import com.paicli.tui.TerminalTable;
 
 import java.io.IOException;
 import java.nio.file.Path;

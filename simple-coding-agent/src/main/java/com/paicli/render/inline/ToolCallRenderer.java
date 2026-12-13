@@ -3,7 +3,9 @@ package com.paicli.render.inline;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paicli.llm.LlmClient;
-import com.paicli.util.AnsiStyle;
+import com.paicli.tui.BlockRegistry;
+import com.paicli.tui.FoldableBlock;
+import com.paicli.tui.AnsiStyle;
 
 import java.io.PrintStream;
 import java.util.ArrayList;

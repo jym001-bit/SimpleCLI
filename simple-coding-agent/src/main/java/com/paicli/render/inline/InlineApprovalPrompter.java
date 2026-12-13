@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paicli.hitl.ApprovalPolicy;
 import com.paicli.hitl.ApprovalRequest;
 import com.paicli.hitl.ApprovalResult;
-import com.paicli.util.AnsiStyle;
+import com.paicli.tui.AnsiStyle;
 import org.jline.terminal.Attributes;
 import org.jline.terminal.Terminal;
 

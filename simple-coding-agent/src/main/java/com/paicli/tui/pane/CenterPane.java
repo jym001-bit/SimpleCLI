@@ -5,7 +5,7 @@ import com.googlecode.lanterna.gui2.LinearLayout.Alignment;
 import com.googlecode.lanterna.gui2.LinearLayout.GrowPolicy;
 import com.paicli.llm.LlmClient;
 import com.paicli.tui.highlight.CodeHighlighter;
-import com.paicli.util.AnsiStyle;
+import com.paicli.tui.AnsiStyle;
 
 import java.util.function.Consumer;
 import java.util.regex.Matcher;

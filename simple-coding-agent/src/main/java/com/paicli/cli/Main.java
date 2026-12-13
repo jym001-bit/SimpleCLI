@@ -32,7 +32,9 @@ import com.paicli.memory.MemoryManager;
 import com.paicli.memory.MemoryWriteResult;
 import com.paicli.render.Renderer;
 import com.paicli.render.RendererFactory;
-import com.paicli.render.StatusInfo;
+import com.paicli.tui.BlockRegistry;
+import com.paicli.tui.PlanReviewInputParser;
+import com.paicli.tui.StatusInfo;
 import com.paicli.render.inline.InlineRenderer;
 import com.paicli.image.ClipboardImage;
 import com.paicli.mcp.McpServer;
@@ -60,10 +62,10 @@ import com.paicli.snapshot.SnapshotService;
 import com.paicli.snapshot.TurnSnapshot;
 import com.paicli.skill.SkillRegistry;
 import com.paicli.tool.ToolRegistry;
-import com.paicli.util.AnsiStyle;
-import com.paicli.util.TerminalInputLock;
-import com.paicli.util.TerminalTable;
-import com.paicli.util.TerminalMarkdownRenderer;
+import com.paicli.tui.AnsiStyle;
+import com.paicli.tui.TerminalInputLock;
+import com.paicli.tui.TerminalTable;
+import com.paicli.tui.TerminalMarkdownRenderer;
 import com.paicli.wechat.IlinkClient;
 import com.paicli.wechat.WechatAccount;
 import com.paicli.wechat.WechatAccountStore;
@@ -388,9 +390,9 @@ public class Main {
 
             // === TUI / CLI 分支判断 ===
             // 旧 PAICLI_TUI=true 路径仍走 Lanterna 全屏 TUI（Day 5 后由 LanternaRenderer 接管）。
-            if (com.paicli.tui.TuiBootstrap.shouldUseTui(terminal)) {
+            if (com.paicli.tui.lanterna.TuiBootstrap.shouldUseTui(terminal)) {
                 try {
-                    com.paicli.tui.TuiBootstrap.launch(config, llmClient, reactAgent, hitlHandler);
+                    com.paicli.tui.lanterna.TuiBootstrap.launch(config, llmClient, reactAgent, hitlHandler);
                     return;  // TUI 启动成功，不进入 CLI 循环
                 } catch (Exception e) {
                     hitlHandler.setDelegate(terminalHitlHandler);

@@ -1,7 +1,7 @@
 package com.paicli.context;
 
 import com.paicli.llm.LlmClient;
-import com.paicli.util.AnsiStyle;
+import com.paicli.tui.AnsiStyle;
 
 import java.util.Locale;
 

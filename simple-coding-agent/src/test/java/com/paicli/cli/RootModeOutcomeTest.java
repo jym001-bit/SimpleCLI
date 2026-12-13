@@ -9,7 +9,7 @@ import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.runtime.RootTaskScope;
 import com.paicli.runtime.RootTaskLlmClient;
 import com.paicli.tool.ToolRegistry;
-import com.paicli.tui.TuiSessionController;
+import com.paicli.tui.lanterna.TuiSessionController;
 import com.paicli.tui.pane.CenterPane;
 import com.paicli.tui.pane.StatusPane;
 import org.junit.jupiter.api.*;

@@ -2,7 +2,7 @@ package com.paicli.hitl;
 
 import com.paicli.llm.LlmClient;
 import com.paicli.render.Renderer;
-import com.paicli.render.StatusInfo;
+import com.paicli.tui.StatusInfo;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;

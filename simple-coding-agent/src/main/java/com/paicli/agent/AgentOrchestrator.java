@@ -9,7 +9,7 @@ import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.ai.runtime.CancellationToken;
 import com.paicli.tool.ToolRegistry;
 import com.paicli.tool.TurnToolPolicy;
-import com.paicli.util.AnsiStyle;
+import com.paicli.tui.AnsiStyle;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

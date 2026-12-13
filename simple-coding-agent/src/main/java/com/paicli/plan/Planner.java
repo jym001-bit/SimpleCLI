@@ -15,8 +15,8 @@ import com.paicli.prompt.PromptAssembler;
 import com.paicli.prompt.PromptContext;
 import com.paicli.prompt.PromptMode;
 import com.paicli.prompt.ProjectMemoryLoader;
-import com.paicli.util.AnsiStyle;
-import com.paicli.util.TerminalMarkdownRenderer;
+import com.paicli.tui.AnsiStyle;
+import com.paicli.tui.TerminalMarkdownRenderer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.paicli</groupId>
+        <artifactId>paicli-parent</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>simple-tui</artifactId>
+    <packaging>jar</packaging>
+
+    <name>simple-tui</name>
+    <description>终端组件层：终端宽度探测、ANSI 转义、Markdown 与表格渲染、行内状态栏/活动显示/折叠块、计划审阅按键解析、代码高亮。只依赖 JLine，不依赖模型、Agent 或应用配置；应用层的 Renderer 实现把模型增量、工具进度和结束事件映射到这些组件</description>
+
+    <dependencies>
+        <!-- 终端组件只依赖 JLine，不需要模型客户端、Jackson 或日志实现。
+             带 jdk11 classifier 的依赖在本机 Maven 的 dependencyManagement 里匹配不上，版本直接用父工程的属性。 -->
+        <dependency>
+            <groupId>org.jline</groupId>
+            <artifactId>jline</artifactId>
+            <version>${jline.version}</version>
+            <classifier>jdk11</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+        <!-- 测试用 Mockito 假 Terminal（jline 终端生命周期用例） -->
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+        </dependency>
+    </dependencies>
+</project>

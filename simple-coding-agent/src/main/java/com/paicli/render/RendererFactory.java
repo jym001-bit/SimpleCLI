@@ -1,7 +1,7 @@
 package com.paicli.render;
 
 import com.paicli.render.inline.InlineRenderer;
-import com.paicli.render.inline.TerminalCapabilities;
+import com.paicli.tui.TerminalCapabilities;
 import org.jline.terminal.Terminal;
 
 /**

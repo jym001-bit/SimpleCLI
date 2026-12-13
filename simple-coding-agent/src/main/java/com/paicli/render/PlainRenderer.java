@@ -6,7 +6,8 @@ import com.paicli.hitl.ApprovalPolicy;
 import com.paicli.hitl.ApprovalRequest;
 import com.paicli.hitl.ApprovalResult;
 import com.paicli.llm.LlmClient;
-import com.paicli.util.AnsiStyle;
+import com.paicli.tui.StatusInfo;
+import com.paicli.tui.AnsiStyle;
 
 import java.io.BufferedReader;
 import java.io.IOException;

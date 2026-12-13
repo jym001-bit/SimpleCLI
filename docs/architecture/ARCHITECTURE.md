@@ -9,7 +9,10 @@
 
 ## 模块怎么分
 
-`simple-coding-agent` → `simple-ai`，模型模块不反向引用应用。`simple-ai` 提供 `LlmClient`、协议解析、模型能力、供应商客户端、重试与取消信号。应用层提供配置优先级、密钥、模型切换和保存。Langfuse 追踪是可选的：模型模块单独运行时没有追踪实现；应用的 jar 会自动找到原有实现。
+依赖方向只有一条：`simple-coding-agent` → `simple-tui` + `simple-ai`，两个底层模块互不引用、也不反向引用应用。
+
+- `simple-ai`：`LlmClient`、协议解析、模型能力、供应商客户端、重试与取消信号（`com.paicli.llm` + `com.paicli.ai.runtime`）。应用层提供配置优先级、密钥、模型切换和保存（`config/LlmClientFactory`、`config/ModelCatalog`）。Langfuse 追踪是可选的：模型模块单独运行时没有追踪实现；应用的 jar 会自动找到原有实现。
+- `simple-tui`：终端纯组件（`com.paicli.tui`）：宽度探测、ANSI 转义、Markdown 渲染、表格、行内状态栏/活动显示/折叠块、计划审阅按键解析、代码高亮（`highlight/` 子包）。只依赖 JLine。应用层的 `render/`（行内与纯文本 Renderer）和 `tui/lanterna/`（全屏界面装配）把模型增量、工具进度和结束事件映射到这些组件；`Renderer` 接口保留在应用侧，作为迁移期的兼容入口。
 
 ## 1. 启动装配顺序（实测 `Main.java`）
 

@@ -1,6 +1,6 @@
 package com.paicli.lsp;
 
-import com.paicli.util.AnsiStyle;
+import com.paicli.tui.AnsiStyle;
 
 import java.util.List;
 

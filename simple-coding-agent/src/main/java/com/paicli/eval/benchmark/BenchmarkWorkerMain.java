@@ -14,7 +14,7 @@ import com.paicli.llm.LlmClient;
 import com.paicli.memory.MemoryManager;
 import com.paicli.prompt.PromptAssembler;
 import com.paicli.render.Renderer;
-import com.paicli.render.StatusInfo;
+import com.paicli.tui.StatusInfo;
 
 import java.io.IOException;
 import java.io.OutputStream;

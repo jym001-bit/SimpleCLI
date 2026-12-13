@@ -16,7 +16,7 @@
     <packaging>jar</packaging>
 
     <name>simple-coding-agent</name>
-    <description>PaiCLI 应用：命令行入口、配置与模型切换、任务执行、工具与界面；依赖 simple-ai 调用模型</description>
+    <description>PaiCLI 应用：命令行入口、配置与模型切换、任务执行、工具与界面；依赖 simple-ai 调用模型、依赖 simple-tui 渲染界面</description>
 
     <dependencies>
         <!-- 版本统一由父工程 dependencyManagement 管理，这里只声明用哪些依赖。 -->
@@ -24,6 +24,12 @@
         <dependency>
             <groupId>com.paicli</groupId>
             <artifactId>simple-ai</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- 终端组件层（宽度探测、ANSI、Markdown、状态栏、输入解析）在 simple-tui 模块 -->
+        <dependency>
+            <groupId>com.paicli</groupId>
+            <artifactId>simple-tui</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

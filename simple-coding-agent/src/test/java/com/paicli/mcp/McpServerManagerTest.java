@@ -271,7 +271,7 @@ class McpServerManagerTest {
             assertTrue(output.contains("失败"));
             assertTrue(output.contains("/mcp logs <name>"));
             for (String line : output.split("\n")) {
-                assertTrue(com.paicli.util.TerminalTable.width(line) <= 40, line);
+                assertTrue(com.paicli.tui.TerminalTable.width(line) <= 40, line);
             }
             assertEquals(0, webServer.getRequestCount(), "查看列表不会启动连接");
         } finally {

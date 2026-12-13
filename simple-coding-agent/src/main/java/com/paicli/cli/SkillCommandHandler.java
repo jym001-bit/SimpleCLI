@@ -6,8 +6,8 @@ import com.paicli.skill.SkillStateStore;
 
 import java.util.List;
 import java.util.ArrayList;
-import com.paicli.util.AnsiStyle;
-import com.paicli.util.TerminalTable;
+import com.paicli.tui.AnsiStyle;
+import com.paicli.tui.TerminalTable;
 
 /**
  * /skill 命令组的展示与状态切换逻辑。

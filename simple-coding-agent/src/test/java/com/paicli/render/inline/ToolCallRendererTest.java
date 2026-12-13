@@ -1,6 +1,8 @@
 package com.paicli.render.inline;
 
 import com.paicli.llm.LlmClient;
+import com.paicli.tui.BlockRegistry;
+import com.paicli.tui.FoldableBlock;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
