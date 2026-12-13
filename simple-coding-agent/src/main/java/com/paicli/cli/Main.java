@@ -50,6 +50,7 @@ import com.paicli.rag.CodeRelation;
 import com.paicli.rag.SearchResultFormatter;
 import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.ai.runtime.CancellationToken;
+import com.paicli.runtime.ExecutionService;
 import com.paicli.runtime.RootTaskScope;
 import com.paicli.runtime.RootTaskLlmClient;
 import com.paicli.observability.LangfuseTelemetry;
@@ -306,45 +307,10 @@ public class Main {
 
     // 包内可见：预算回归测试直接调用无界面执行入口，验证请求计数与终止原因
     static com.paicli.agent.ExecutionOutcome runHeadlessTask(String prompt, LlmClient llmClient) {
-        // 统一请求预算：HTTP Runtime API、后台任务共用这个无界面入口，请求一律经
-        // 根任务计数；调用方已建根任务（每个 turn / 每个后台任务一个）时直接沿用
+        // 统一请求预算：HTTP Runtime API、后台任务共用这个无界面入口，请求一律经根任务计数；
+        // 根任务的复用与创建、停止条件到终止原因的映射由 ExecutionService 统一持有
         LlmClient counted = RootTaskLlmClient.wrap(llmClient);
-        RootTaskScope existing = RootTaskScope.current();
-        if (existing != null) {
-            return rewriteBudgetStop(runHeadlessAgent(prompt, counted), existing);
-        }
-        // 没有根任务时在公共执行入口创建一次：预算、取消和验收都挂在它上面
-        try (RootTaskScope root = new RootTaskScope()) {
-            com.paicli.agent.ExecutionOutcome outcome;
-            try {
-                outcome = root.run(() -> runHeadlessAgent(prompt, counted));
-            } catch (java.util.concurrent.CancellationException cancelled) {
-                outcome = new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。");
-            } catch (RootTaskScope.RootRequestBudgetExceededException budget) {
-                outcome = new ExecutionOutcome(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED,
-                        "⚠️ 根任务模型请求预算已耗尽。");
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                outcome = new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。");
-            } catch (Exception failure) {
-                outcome = new ExecutionOutcome(ExecutionOutcome.Reason.EXECUTION_ERROR,
-                        "❌ 执行失败: " + failure.getMessage());
-            }
-            root.confirmStopped();
-            return rewriteBudgetStop(outcome, root);
-        }
-    }
-
-    /** 预算耗尽时保留正文与验收，只把原因改写成明确的预算终止，不被通用执行错误覆盖。 */
-    private static com.paicli.agent.ExecutionOutcome rewriteBudgetStop(
-            com.paicli.agent.ExecutionOutcome outcome, RootTaskScope scope) {
-        if (scope.admissionBlocked() && outcome.reason() != ExecutionOutcome.Reason.CANCELLED) {
-            return new ExecutionOutcome(scope.requestLimitReached()
-                    ? ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED
-                    : ExecutionOutcome.Reason.TOKEN_BUDGET_EXCEEDED,
-                    outcome.content(), outcome.displayContent(), outcome.acceptance());
-        }
-        return outcome;
+        return ExecutionService.runHeadless(() -> runHeadlessAgent(prompt, counted));
     }
 
     private static com.paicli.agent.ExecutionOutcome runHeadlessAgent(String prompt, LlmClient llmClient) {
@@ -611,71 +577,44 @@ public class Main {
     static ExecutionOutcome runOutcomeWithCancelSupport(Terminal terminal, PrintStream out,
                                                                  RootTaskScope root,
                                                                  Callable<ExecutionOutcome> task) {
-        CancellationToken token = root == null ? CancellationContext.startRun() : root.token();
-        ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-            Thread thread = new Thread(r, "paicli-agent-runner");
-            thread.setDaemon(true);
-            return thread;
-        });
-        Future<ExecutionOutcome> future = executor.submit(LangfuseTelemetry.wrap(() -> {
-            try (CancellationContext.Scope ignored = CancellationContext.bind(token)) {
-                return task.call();
+        return ExecutionService.runInteractive(terminal == null ? null : new EscCancelWatch(terminal), root, task);
+    }
+
+    /**
+     * CLI 的 ESC 取消监听：进入 raw mode 监听孤立 ESC，结束监听时恢复终端属性。
+     * raw mode 关 ICANON / ECHO / IEXTEN 但保留 ISIG，所以 Ctrl+C 仍能终止 PaiCLI。
+     */
+    static final class EscCancelWatch implements ExecutionService.CancelWatch {
+        private final Terminal terminal;
+        private Attributes original;
+
+        EscCancelWatch(Terminal terminal) {
+            this.terminal = terminal;
+            try {
+                original = terminal.enterRawMode();
+            } catch (Exception ignored) {
+                // raw mode 进入失败（非交互终端等），降级为不监听 ESC，靠 Ctrl+C 退出。
             }
-        }));
-        // 进入 raw mode 监听 ESC：raw mode 关 ICANON / ECHO / IEXTEN 但保留 ISIG，所以 Ctrl+C 仍能终止 PaiCLI。
-        Attributes original = null;
-        try {
-            if (terminal != null) {
-                try {
-                    original = terminal.enterRawMode();
-                } catch (Exception ignored) {
-                    // raw mode 进入失败（非交互终端等），降级为不监听 ESC，靠 Ctrl+C 退出。
-                }
-            }
-            while (!future.isDone()) {
-                if (original != null && pollEscCancel(terminal)) {
-                    token.cancel();
-                    future.cancel(true);
-                    executor.shutdownNow();
-                    return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已请求取消当前任务。");
-                }
-                try {
-                    return future.get(150, TimeUnit.MILLISECONDS);
-                } catch (java.util.concurrent.TimeoutException ignored) {
-                    // 继续监听 ESC
-                }
-            }
-            return future.get();
-        } catch (CancellationException e) {
-            return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            token.cancel();
-            future.cancel(true);
-            return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。");
-        } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            if (token.isCancelled() || cause instanceof CancellationException) {
-                return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。");
-            }
-            if (cause instanceof RootTaskScope.RootRequestBudgetExceededException) {
-                return new ExecutionOutcome(ExecutionOutcome.Reason.MODEL_REQUEST_BUDGET_EXCEEDED,
-                        "⚠️ 根任务模型请求预算已耗尽。");
-            }
-            String message = cause == null || cause.getMessage() == null ? "未知错误" : cause.getMessage();
-            return new ExecutionOutcome(ExecutionOutcome.Reason.EXECUTION_ERROR, "❌ 执行失败: " + message);
-        } finally {
-            if (terminal != null && original != null) {
+        }
+
+        @Override
+        public boolean active() {
+            return original != null;
+        }
+
+        /** 计划审阅、工具审批正在读终端时跳过本轮 ESC 监听，否则两边会互相抢按键。 */
+        @Override
+        public boolean poll() {
+            return pollEscCancel(terminal);
+        }
+
+        @Override
+        public void close() {
+            if (original != null) {
                 try {
                     terminal.setAttributes(original);
                 } catch (Exception ignored) {
                 }
-            }
-            if (root == null) CancellationContext.clear(token);
-            executor.shutdownNow();
-            if (root != null && token.isCancelled()) {
-                try { executor.awaitTermination(2, TimeUnit.SECONDS); }
-                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
             }
         }
     }
