@@ -2,8 +2,8 @@ package com.simplecli.tool;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.simplecli.llm.LlmClient;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
-import com.simplecli.tool.ToolRegistry.ToolInvocation;
+import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.agent.ToolInvocation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

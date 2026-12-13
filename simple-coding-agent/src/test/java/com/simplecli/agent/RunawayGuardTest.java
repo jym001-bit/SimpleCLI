@@ -1,6 +1,5 @@
 package com.simplecli.agent;
 
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

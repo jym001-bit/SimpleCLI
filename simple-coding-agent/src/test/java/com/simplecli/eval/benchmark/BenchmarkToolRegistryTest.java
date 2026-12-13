@@ -1,5 +1,7 @@
 package com.simplecli.eval.benchmark;
 
+import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.agent.ToolInvocation;
 import com.simplecli.tool.ToolOutput;
 import org.junit.jupiter.api.Test;
 
@@ -126,14 +128,14 @@ class BenchmarkToolRegistryTest {
     @Test
     void executionObserverReceivesTrustedResultsInInvocationOrder() {
         BenchmarkToolRegistry registry = new BenchmarkToolRegistry(BenchmarkToolProfile.REASONING_ONLY);
-        List<com.simplecli.tool.ToolRegistry.ToolExecutionResult> observed = new ArrayList<>();
+        List<com.simplecli.agent.ToolExecutionResult> observed = new ArrayList<>();
         registry.setExecutionObserver(observed::add);
 
         var policy = com.simplecli.tool.TurnToolPolicy.forExplicitTask("Read local files only", false, false);
-        List<com.simplecli.tool.ToolRegistry.ToolExecutionResult> returned = policy.execute(registry, List.of(
-                new com.simplecli.tool.ToolRegistry.ToolInvocation(
+        List<com.simplecli.agent.ToolExecutionResult> returned = policy.execute(registry, List.of(
+                new com.simplecli.agent.ToolInvocation(
                         "call-2", "write_file", "{\"path\":\"blocked.txt\",\"content\":\"x\"}"),
-                new com.simplecli.tool.ToolRegistry.ToolInvocation(
+                new com.simplecli.agent.ToolInvocation(
                         "call-1", "read_file", "{\"path\":\"README.md\"}")), policy.expose(registry.getToolDefinitions()));
 
         assertEquals(returned, observed);
@@ -154,14 +156,14 @@ class BenchmarkToolRegistryTest {
         java.nio.file.Files.writeString(workspace.resolve("input.txt"), "known control");
         var registry = new BenchmarkToolRegistry(BenchmarkToolProfile.READ_ONLY);
         registry.setProjectPath(workspace.toString());
-        List<com.simplecli.tool.ToolRegistry.ToolExecutionResult> observed = new ArrayList<>();
+        List<com.simplecli.agent.ToolExecutionResult> observed = new ArrayList<>();
         registry.setExecutionObserver(observed::add);
         var policy = com.simplecli.tool.TurnToolPolicy.forExplicitTask("Read local files only", false, false);
         var calls = List.of(
-                new com.simplecli.tool.ToolRegistry.ToolInvocation("deny-first", "write_file", "{\"path\":\"blocked.txt\",\"content\":\"x\"}"),
-                new com.simplecli.tool.ToolRegistry.ToolInvocation("read", "read_file", "{\"path\":\"input.txt\"}"),
-                new com.simplecli.tool.ToolRegistry.ToolInvocation("deny-middle", "mcp__calendar__approve", "{}"),
-                new com.simplecli.tool.ToolRegistry.ToolInvocation("list", "list_dir", "{\"path\":\".\"}"));
+                new com.simplecli.agent.ToolInvocation("deny-first", "write_file", "{\"path\":\"blocked.txt\",\"content\":\"x\"}"),
+                new com.simplecli.agent.ToolInvocation("read", "read_file", "{\"path\":\"input.txt\"}"),
+                new com.simplecli.agent.ToolInvocation("deny-middle", "mcp__calendar__approve", "{}"),
+                new com.simplecli.agent.ToolInvocation("list", "list_dir", "{\"path\":\".\"}"));
         var returned = policy.execute(registry, calls, policy.expose(registry.getToolDefinitions()));
         assertEquals(returned, observed);
         assertEquals(calls.stream().map(c -> c.id()).toList(), observed.stream().map(r -> r.id()).toList());
@@ -176,8 +178,8 @@ class BenchmarkToolRegistryTest {
         registry.setExecutionObserver(null);
 
         var policy = com.simplecli.tool.TurnToolPolicy.forExplicitTask("Read local files only", false, false);
-        List<com.simplecli.tool.ToolRegistry.ToolExecutionResult> results = policy.execute(registry, List.of(
-                new com.simplecli.tool.ToolRegistry.ToolInvocation(
+        List<com.simplecli.agent.ToolExecutionResult> results = policy.execute(registry, List.of(
+                new com.simplecli.agent.ToolInvocation(
                         "call-1", "read_file", "{\"path\":\"README.md\"}")), policy.expose(registry.getToolDefinitions()));
 
         assertEquals(1, results.size());

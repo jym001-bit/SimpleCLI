@@ -9,8 +9,6 @@ import com.simplecli.llm.LlmClient;
 import com.simplecli.memory.LongTermMemory;
 import com.simplecli.memory.MemoryManager;
 import com.simplecli.tool.ToolRegistry;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
-import com.simplecli.tool.ToolRegistry.ToolInvocation;
 
 import java.io.File;
 import java.io.IOException;

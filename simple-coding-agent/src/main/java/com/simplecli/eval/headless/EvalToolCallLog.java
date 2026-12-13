@@ -2,7 +2,7 @@ package com.simplecli.eval.headless;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
+import com.simplecli.agent.ToolExecutionResult;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

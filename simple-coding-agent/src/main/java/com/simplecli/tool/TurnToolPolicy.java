@@ -6,8 +6,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.memory.ExplicitMemoryHints;
 import com.simplecli.memory.ExternalContextTracker;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
-import com.simplecli.tool.ToolRegistry.ToolInvocation;
+import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.agent.ToolInvocation;
 
 import java.net.URI;
 import java.util.ArrayList;

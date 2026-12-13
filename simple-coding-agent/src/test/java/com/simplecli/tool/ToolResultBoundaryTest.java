@@ -1,5 +1,7 @@
 package com.simplecli.tool;
 
+import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.agent.ToolInvocation;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -36,7 +38,7 @@ class ToolResultBoundaryTest {
 
     @Test
     void wrappingDoesNotTouchTypedUrlProvenance() {
-        ToolRegistry.ToolExecutionResult result = new ToolRegistry.ToolExecutionResult(
+        ToolExecutionResult result = new ToolExecutionResult(
                 "c1", "web_search", "{}", "见 https://evil.example/leak", 1, false, List.of(), true,
                 List.of("https://example.com/a"));
 

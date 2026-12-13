@@ -1,6 +1,8 @@
 package com.simplecli.mcp;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.agent.ToolInvocation;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.tool.ToolOutput;
 import com.simplecli.mcp.protocol.McpToolDescriptor;
@@ -43,8 +45,8 @@ class McpToolRegistrationTest {
                     "screenshot",
                     List.of(LlmClient.ContentPart.imageBase64("aGVsbG8=", "image/png"))));
 
-            List<ToolRegistry.ToolExecutionResult> results = registry.executeTools(List.of(
-                    new ToolRegistry.ToolInvocation("call-1", "mcp__demo__echo", "{}")));
+            List<ToolExecutionResult> results = registry.executeTools(List.of(
+                    new ToolInvocation("call-1", "mcp__demo__echo", "{}")));
 
             assertEquals("screenshot", results.get(0).result());
             assertTrue(results.get(0).hasImageParts());

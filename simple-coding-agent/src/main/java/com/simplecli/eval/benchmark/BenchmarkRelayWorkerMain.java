@@ -1,5 +1,6 @@
 package com.simplecli.eval.benchmark;
 
+import com.simplecli.agent.ToolExecutionResult;
 import com.simplecli.agent.Agent;
 import com.simplecli.agent.ExecutionOutcome;
 import com.simplecli.agent.AgentOrchestrator;
@@ -216,7 +217,7 @@ public final class BenchmarkRelayWorkerMain {
     private static final class ToolEvidenceCollector {
         private final List<BenchmarkRelayProtocol.WireToolExecution> executions = new ArrayList<>();
 
-        private synchronized void record(com.simplecli.tool.ToolRegistry.ToolExecutionResult result) {
+        private synchronized void record(com.simplecli.agent.ToolExecutionResult result) {
             if (executions.size() >= BenchmarkRelayProtocol.MAX_TOOL_EXECUTIONS) {
                 throw new IllegalStateException("benchmark tool execution evidence limit exceeded");
             }

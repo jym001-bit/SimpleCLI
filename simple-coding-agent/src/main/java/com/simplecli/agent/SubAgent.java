@@ -16,7 +16,6 @@ import com.simplecli.skill.SkillRegistry;
 import com.simplecli.tool.LoadedSkillMessages;
 import com.simplecli.tool.ToolRegistry;
 import com.simplecli.tool.ToolResultBoundary;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
 import com.simplecli.tool.TurnToolPolicy;
 import com.simplecli.tui.AnsiStyle;
 import com.simplecli.tui.TerminalMarkdownRenderer;
@@ -580,7 +579,9 @@ public class SubAgent {
         if (toolCalls.size() > 1) {
             log.info("[{}] executing {} tool calls in parallel", name, toolCalls.size());
         }
-        return AgentExecutionKernel.executeToolCalls(activeToolPolicy, toolRegistry, toolCalls, toolExposure);
+        return AgentExecutionKernel.executeToolCalls(
+                toolCalls,
+                invocations -> activeToolPolicy.execute(toolRegistry, invocations, toolExposure));
     }
 
     private void appendImageToolMessages(List<ToolExecutionResult> toolResults) {

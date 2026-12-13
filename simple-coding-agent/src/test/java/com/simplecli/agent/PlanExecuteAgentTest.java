@@ -8,8 +8,6 @@ import com.simplecli.plan.ExecutionPlan;
 import com.simplecli.plan.Planner;
 import com.simplecli.plan.Task;
 import com.simplecli.tool.ToolRegistry;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
-import com.simplecli.tool.ToolRegistry.ToolInvocation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

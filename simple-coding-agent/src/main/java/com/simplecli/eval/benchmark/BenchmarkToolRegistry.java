@@ -1,5 +1,6 @@
 package com.simplecli.eval.benchmark;
 
+import com.simplecli.agent.ToolExecutionResult;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.tool.ToolOutput;
 import com.simplecli.hitl.HitlToolRegistry;

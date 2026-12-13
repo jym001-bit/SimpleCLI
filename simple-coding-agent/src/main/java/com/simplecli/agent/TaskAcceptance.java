@@ -3,7 +3,6 @@ package com.simplecli.agent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.simplecli.policy.PathGuard;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
 
 import java.io.IOException;
 import java.nio.file.Files;

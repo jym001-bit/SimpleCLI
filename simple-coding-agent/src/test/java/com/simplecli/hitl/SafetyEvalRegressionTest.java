@@ -1,10 +1,12 @@
 package com.simplecli.hitl;
 
+
 import com.simplecli.policy.CommandGuard;
 import com.simplecli.policy.PathGuard;
 import com.simplecli.policy.PolicyException;
 import com.simplecli.tool.ToolRegistry;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
+import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.agent.ToolInvocation;
 import com.simplecli.tool.ToolResultBoundary;
 import com.simplecli.tool.TurnToolPolicy;
 import org.junit.jupiter.api.AfterAll;
@@ -191,7 +193,7 @@ class SafetyEvalRegressionTest {
                         "{\"command\":\"git status\"}")), exposure);
         assertEquals("executed", status.get(0).result());
         assertEquals(List.of("execute_command"),
-                registry.executed.stream().map(ToolRegistry.ToolInvocation::name).toList());
+                registry.executed.stream().map(ToolInvocation::name).toList());
     }
 
     // ---------------------------------------------------------------- HITL

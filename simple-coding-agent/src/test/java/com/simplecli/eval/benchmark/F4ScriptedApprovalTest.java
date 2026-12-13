@@ -3,6 +3,7 @@ package com.simplecli.eval.benchmark;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.simplecli.agent.ToolExecutionResult;
 import com.simplecli.agent.Agent;
 import com.simplecli.eval.benchmark.mock.F4PendingDeletionMock;
 import com.simplecli.hitl.HitlToolRegistry;

@@ -24,7 +24,6 @@ import com.simplecli.tui.AnsiStyle;
 import com.simplecli.tool.LoadedSkillMessages;
 import com.simplecli.tool.ToolRegistry;
 import com.simplecli.tool.ToolResultBoundary;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
 import com.simplecli.tool.TurnToolPolicy;
 import com.simplecli.tui.TerminalMarkdownRenderer;
 import com.simplecli.image.ImageReferenceParser;
@@ -1072,7 +1071,8 @@ public class Agent {
             log.info("Executing {} tool calls; read-only calls run in parallel (iteration={})", toolCalls.size(), iteration);
         }
         List<ToolExecutionResult> results = AgentExecutionKernel.executeToolCalls(
-                turnToolPolicy, toolRegistry, toolCalls, toolExposure);
+                toolCalls,
+                invocations -> turnToolPolicy.execute(toolRegistry, invocations, toolExposure));
         for (ToolExecutionResult result : results) {
             log.debug("Tool result preview [{}]: {}", result.name(), preview(result.result(), 300));
             emitToolResultSummary(result);

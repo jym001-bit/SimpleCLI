@@ -20,7 +20,6 @@ import com.simplecli.tui.AnsiStyle;
 import com.simplecli.tool.LoadedSkillMessages;
 import com.simplecli.tool.ToolRegistry;
 import com.simplecli.tool.ToolResultBoundary;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
 import com.simplecli.tool.TurnToolPolicy;
 import com.simplecli.tui.TerminalMarkdownRenderer;
 import com.simplecli.image.ImageReferenceParser;
@@ -1091,7 +1090,8 @@ public class PlanExecuteAgent {
             log.info("Task {} executing {} tool calls in parallel", taskId, toolCalls.size());
         }
         List<ToolExecutionResult> results = AgentExecutionKernel.executeToolCalls(
-                taskToolPolicy, toolRegistry, toolCalls, toolExposure);
+                toolCalls,
+                invocations -> taskToolPolicy.execute(toolRegistry, invocations, toolExposure));
         observation.acceptance.observe(results);
         long returned = observation.now();
         observation.emit(() -> {

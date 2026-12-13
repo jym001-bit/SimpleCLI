@@ -8,8 +8,6 @@ import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.ai.runtime.CancellationToken;
 import com.simplecli.tool.ToolRegistry;
 import com.simplecli.tool.CommandCancellationFixture;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
-import com.simplecli.tool.ToolRegistry.ToolInvocation;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

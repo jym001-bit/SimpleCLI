@@ -3,8 +3,8 @@ package com.simplecli.hitl;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.simplecli.llm.LlmClient;
 import com.simplecli.tool.ToolRegistry;
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
-import com.simplecli.tool.ToolRegistry.ToolInvocation;
+import com.simplecli.agent.ToolExecutionResult;
+import com.simplecli.agent.ToolInvocation;
 
 import java.nio.file.Path;
 import java.util.ArrayList;

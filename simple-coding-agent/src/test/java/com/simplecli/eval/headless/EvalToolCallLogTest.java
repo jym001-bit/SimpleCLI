@@ -1,6 +1,6 @@
 package com.simplecli.eval.headless;
 
-import com.simplecli.tool.ToolRegistry.ToolExecutionResult;
+import com.simplecli.agent.ToolExecutionResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

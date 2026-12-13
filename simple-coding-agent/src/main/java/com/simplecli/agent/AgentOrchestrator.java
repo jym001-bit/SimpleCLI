@@ -1095,12 +1095,12 @@ public class AgentOrchestrator {
             run.emit(() -> new BudgetFinalization(identity, run.now(), iteration, reason));
         }
 
-        void tools(int iteration, List<ToolRegistry.ToolExecutionResult> results) {
+        void tools(int iteration, List<ToolExecutionResult> results) {
             if (identity.role() == AgentRole.WORKER) run.acceptance.observe(results);
             run.emit(() -> {
                 List<ToolResult> summaries = new ArrayList<>();
                 for (int i = 0; i < results.size(); i++) {
-                    ToolRegistry.ToolExecutionResult result = results.get(i);
+                    ToolExecutionResult result = results.get(i);
                     summaries.add(new ToolResult(i, result.id(), result.name(),
                             TextFingerprint.of(result.argumentsJson()), TextFingerprint.of(result.result()),
                             result.successful(), result.timedOut(), result.imageParts().size()));
