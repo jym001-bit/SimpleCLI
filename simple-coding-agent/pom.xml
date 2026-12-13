@@ -122,30 +122,6 @@
                         </manifest>
                     </archive>
                 </configuration>
-                <executions>
-                    <execution>
-                        <id>agentbench-trusted-runner</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>jar</goal>
-                        </goals>
-                        <configuration>
-                            <classifier>agentbench-runner</classifier>
-                            <includes>
-                                <include>com/paicli/eval/benchmark/BenchmarkRelayWorkerMain*.class</include>
-                                <include>com/paicli/eval/benchmark/BenchmarkToolRegistry*.class</include>
-                                <include>com/paicli/eval/benchmark/BenchmarkToolProfile*.class</include>
-                                <include>com/paicli/eval/benchmark/relay/**</include>
-                            </includes>
-                            <archive>
-                                <addMavenDescriptor>false</addMavenDescriptor>
-                                <manifest>
-                                    <mainClass>com.paicli.eval.benchmark.BenchmarkRelayWorkerMain</mainClass>
-                                </manifest>
-                            </archive>
-                        </configuration>
-                    </execution>
-                </executions>
             </plugin>
             <!-- 显式声明以继承父工程 pluginManagement 里的基础配置（argLine / skipTests / Langfuse 环境变量）。 -->
             <plugin>
@@ -188,7 +164,8 @@
                 </executions>
             </plugin>
             <!-- 聚合工程改造后，把可运行的 -shaded jar 复制回仓库根 target/，让 `java -jar target/paicli-1.0-SNAPSHOT.jar`
-                 和 start-paicli.bat、评测 RUNBOOK 里从仓库根引用 jar 的写法原样可用。
+                 和 start-paicli.bat 从仓库根引用产品 jar 的写法原样可用；评测的聚合 jar 和 runner jar
+                 由 simple-eval 模块复制（runner 保持旧文件名，容器挂载命令不变）。
                  注意顺序：必须声明在 shade 之后，同一 phase 内按声明顺序执行。 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -206,10 +183,6 @@
                                 <copy file="${project.build.directory}/${project.build.finalName}-shaded.jar"
                                       tofile="${project.basedir}/../target/${project.build.finalName}.jar"
                                       overwrite="true"/>
-                                <copy file="${project.build.directory}/${project.build.finalName}-agentbench-runner.jar"
-                                      tofile="${project.basedir}/../target/${project.build.finalName}-agentbench-runner.jar"
-                                      overwrite="true"
-                                      failonerror="false"/>
                             </target>
                         </configuration>
                     </execution>

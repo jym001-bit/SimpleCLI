@@ -26,7 +26,7 @@ public final class ReferenceCheckMain {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static final String USAGE = """
-            用法: java -cp target/paicli-1.0-SNAPSHOT.jar com.paicli.eval.runner.ReferenceCheckMain [选项]
+            用法: java -cp target/paicli-eval-1.0-SNAPSHOT.jar com.paicli.eval.runner.ReferenceCheckMain [选项]
 
               --tasks <文件>   任务定义 JSON（必填）
               --keep-temp      保留临时目录，便于排查

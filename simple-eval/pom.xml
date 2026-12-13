@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+         http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.paicli</groupId>
+        <artifactId>paicli-parent</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <!-- 评测层（com.paicli.eval 包）从应用拆出：只依赖应用与模型层，应用不反向依赖它。
+         artifactId 叫 paicli-eval，聚合 jar 复制到根 target/paicli-eval-1.0-SNAPSHOT.jar。 -->
+    <artifactId>paicli-eval</artifactId>
+    <packaging>jar</packaging>
+
+    <name>simple-eval</name>
+    <description>PaiCLI 评测：AgentBench 黑盒 runner、headless 入口、协调器、评分与独立验证器；单向依赖应用与模型层</description>
+
+    <dependencies>
+        <!-- 应用模块（命令行入口、工具、配置）：评测通过公开入口驱动产品，不复制产品实现。 -->
+        <dependency>
+            <groupId>com.paicli</groupId>
+            <artifactId>paicli</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- 评测主类直接 import llm/ 与 ai/runtime/（RelayLlmClient、取消原语），显式声明。 -->
+        <dependency>
+            <groupId>com.paicli</groupId>
+            <artifactId>simple-ai</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <!-- headless / relay 的渲染存根引用 simple-tui 的 StatusInfo。 -->
+        <dependency>
+            <groupId>com.paicli</groupId>
+            <artifactId>simple-tui</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>mockwebserver</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- 容器里跑的 trusted runner：thin 分类 jar，只装中继工作类的闭包，
+                 不带产品类（FORBIDDEN_PRODUCT_PREFIXES 校验要求），产品类由 candidate jar 提供。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>agentbench-trusted-runner</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>jar</goal>
+                        </goals>
+                        <configuration>
+                            <classifier>agentbench-runner</classifier>
+                            <includes>
+                                <include>com/paicli/eval/benchmark/BenchmarkRelayWorkerMain*.class</include>
+                                <include>com/paicli/eval/benchmark/BenchmarkToolRegistry*.class</include>
+                                <include>com/paicli/eval/benchmark/BenchmarkToolProfile*.class</include>
+                                <!-- relay/** 之外还有三个被 relay 类 import 的同包辅助类，不带上会在容器里 NoClassDefFound。 -->
+                                <include>com/paicli/eval/benchmark/ScopedRequestFingerprints*.class</include>
+                                <include>com/paicli/eval/benchmark/BenchmarkProviderFailureClassifier*.class</include>
+                                <include>com/paicli/eval/benchmark/BenchmarkProviderEvidenceGate*.class</include>
+                                <include>com/paicli/eval/benchmark/relay/**</include>
+                            </includes>
+                            <archive>
+                                <addMavenDescriptor>false</addMavenDescriptor>
+                                <manifest>
+                                    <mainClass>com.paicli.eval.benchmark.BenchmarkRelayWorkerMain</mainClass>
+                                </manifest>
+                            </archive>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- 显式声明以继承父工程 pluginManagement 里的基础配置（argLine / skipTests / Langfuse 环境变量）。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <!-- 聚合 jar 含评测 + 应用 + 全部依赖。评测的十几个入口统一用它跑：
+                                 java -cp target/paicli-eval-1.0-SNAPSHOT.jar com.paicli.eval.*。
+                                 不设 Main-Class：入口有多个，文档一律用 -cp 点名主类。
+                                 产品自己的可运行 jar 仍由应用模块产出，两个聚合 jar 内容有重叠是预期。 -->
+                            <shadedArtifactAttached>true</shadedArtifactAttached>
+                            <shadedClassifierName>shaded</shadedClassifierName>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- 复制回仓库根 target/：聚合 jar 叫 paicli-eval-1.0-SNAPSHOT.jar，评测命令从仓库根引用；
+                 runner 保持旧文件名 paicli-1.0-SNAPSHOT-agentbench-runner.jar，Docker 容器挂载命令、
+                 RUNBOOK 和 BenchmarkRunnerArtifactPolicy 的校验输入不变。
+                 注意顺序：必须声明在 jar / shade 之后，同一 phase 内按声明顺序执行。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-eval-jars-to-repo-root</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <mkdir dir="${project.basedir}/../target"/>
+                                <copy file="${project.build.directory}/${project.build.finalName}-shaded.jar"
+                                      tofile="${project.basedir}/../target/${project.build.finalName}.jar"
+                                      overwrite="true"/>
+                                <copy file="${project.build.directory}/${project.build.finalName}-agentbench-runner.jar"
+                                      tofile="${project.basedir}/../target/paicli-1.0-SNAPSHOT-agentbench-runner.jar"
+                                      overwrite="true"
+                                      failonerror="false"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

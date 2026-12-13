@@ -22,7 +22,7 @@ public final class HeadlessOptions {
     }
 
     public static final String USAGE = """
-            用法: java -cp target/paicli-1.0-SNAPSHOT.jar com.paicli.eval.headless.HeadlessMain [选项]
+            用法: java -cp target/paicli-eval-1.0-SNAPSHOT.jar com.paicli.eval.headless.HeadlessMain [选项]
 
               --prompt <文本>                  任务指令（与 --prompt-file 二选一）
               --prompt-file <路径>             从 UTF-8 文件读取任务指令

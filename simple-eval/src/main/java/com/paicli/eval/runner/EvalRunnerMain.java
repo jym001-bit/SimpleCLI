@@ -27,13 +27,13 @@ public final class EvalRunnerMain {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static final String USAGE = """
-            用法: java -cp target/paicli-1.0-SNAPSHOT.jar com.paicli.eval.runner.EvalRunnerMain [选项]
+            用法: java -cp target/paicli-eval-1.0-SNAPSHOT.jar com.paicli.eval.runner.EvalRunnerMain [选项]
 
               --tasks <文件>      任务定义 JSON（必填）
               --out <文件>        结果 JSON（必填）
               --csv <文件>        额外输出 CSV（可选）
               --invalid-csv <文件> 无效运行记录，默认与 --out 同目录的 invalid_runs.csv
-              --jar <文件>        headless 使用的 fat jar，默认 target/paicli-1.0-SNAPSHOT.jar
+              --jar <文件>        headless 使用的 fat jar，默认 target/paicli-eval-1.0-SNAPSHOT.jar
               --env-file <文件>   读取 KEY=VALUE 并注入子进程环境（不落盘）
               --provider <名字>   覆盖模型供应商
               --model <名字>      覆盖模型名
@@ -578,7 +578,7 @@ public final class EvalRunnerMain {
         private Path out;
         private Path csv;
         private Path invalidCsv;
-        private Path jar = Path.of("target", "paicli-1.0-SNAPSHOT.jar");
+        private Path jar = Path.of("target", "paicli-eval-1.0-SNAPSHOT.jar");
         private Path envFile;
         private String provider;
         private String model;
