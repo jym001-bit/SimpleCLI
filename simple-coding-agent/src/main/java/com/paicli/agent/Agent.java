@@ -16,7 +16,7 @@ import com.paicli.prompt.ProjectMemoryLoader;
 import com.paicli.render.PlainRenderer;
 import com.paicli.render.Renderer;
 import com.paicli.render.StatusInfo;
-import com.paicli.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.runtime.RootTaskScope;
 import com.paicli.skill.SkillIndexFormatter;
 import com.paicli.skill.SkillRegistry;
@@ -621,7 +621,7 @@ public class Agent {
     /** 当前状态栏快照：ctx 表示下一轮请求仍会携带的上下文估算，不含累计 in/out 用量。 */
     public StatusInfo currentStatus(String phase) {
         String normalizedPhase = phase == null || phase.isBlank() ? "idle" : phase;
-        String model = llmClient == null ? "—" : com.paicli.llm.ModelCatalog.statusName(llmClient.getProviderName(), llmClient.getModelName());
+        String model = llmClient == null ? "—" : com.paicli.config.ModelCatalog.statusName(llmClient.getProviderName(), llmClient.getModelName());
         long contextWindow = llmClient == null ? 0L : llmClient.maxContextWindow();
         boolean hitl = Boolean.TRUE.equals(hitlEnabledSupplier.get());
         long contextTokens = estimateCurrentContextTokens();
@@ -1019,7 +1019,7 @@ public class Agent {
     /** 把当前预算/耗时/HITL 状态推送给 renderer 状态栏。 */
     private void pushStatus(AgentBudget budget, long startNanos, String phase) {
         try {
-            String model = llmClient == null ? "—" : com.paicli.llm.ModelCatalog.statusName(llmClient.getProviderName(), llmClient.getModelName());
+            String model = llmClient == null ? "—" : com.paicli.config.ModelCatalog.statusName(llmClient.getProviderName(), llmClient.getModelName());
             long totalTokens = budget == null ? 0L
                     : (long) budget.totalInputTokens() + budget.totalOutputTokens();
             long contextWindow = llmClient == null ? 0L : llmClient.maxContextWindow();

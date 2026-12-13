@@ -11,9 +11,11 @@
     <packaging>pom</packaging>
 
     <name>PaiCLI Parent</name>
-    <description>A simple Java Agent CLI like Claude Code（聚合父工程：集中管理 Java 17、依赖版本和插件配置；全部源码暂时在 simple-coding-agent 模块）</description>
+    <description>PaiCLI 父工程：统一管理 Java 17、依赖版本和插件配置，构建模型模块和命令行应用</description>
 
     <modules>
+        <!-- simple-ai 是模型层，被应用层依赖，先构建 -->
+        <module>simple-ai</module>
         <module>simple-coding-agent</module>
     </modules>
 
@@ -86,7 +88,12 @@
                 <version>${okhttp.version}</version>
             </dependency>
 
-            <!-- 日志 -->
+            <!-- 日志：模型层只用接口，应用提供具体实现。 -->
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-api</artifactId>
+                <version>2.0.17</version>
+            </dependency>
             <dependency>
                 <groupId>ch.qos.logback</groupId>
                 <artifactId>logback-classic</artifactId>
@@ -205,4 +212,65 @@
             </plugins>
         </pluginManagement>
     </build>
+
+    <profiles>
+        <profile>
+            <id>quick</id>
+            <properties>
+                <skipTests>false</skipTests>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <argLine>-Dfile.encoding=UTF-8</argLine>
+                            <excludes>
+                                <!-- 慢测试保留给全量 mvn test；日常 quick 回归跳过外部进程 / 网络超时 / 命令超时路径。 -->
+                                <exclude>**/mcp/McpServerManagerTest.java</exclude>
+                                <exclude>**/mcp/transport/StdioTransportTest.java</exclude>
+                                <exclude>**/mcp/transport/StreamableHttpTransportTest.java</exclude>
+                                <exclude>**/tool/ToolRegistryTest.java</exclude>
+                                <exclude>**/web/WebFetcherTest.java</exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <profile>
+            <id>phase16-smoke</id>
+            <properties>
+                <skipTests>false</skipTests>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <argLine>-Dfile.encoding=UTF-8</argLine>
+                            <includes>
+                                <include>**/cli/MainInputNormalizationTest.java</include>
+                                <include>**/hitl/RendererHitlHandlerTest.java</include>
+                                <include>**/hitl/SwitchableHitlHandlerTest.java</include>
+                                <include>**/render/*Test.java</include>
+                                <include>**/render/inline/BottomStatusBarTest.java</include>
+                                <include>**/render/inline/InlineRendererTest.java</include>
+                                <include>**/render/inline/AnsiSeqTest.java</include>
+                                <include>**/render/inline/BlockRegistryTest.java</include>
+                                <include>**/render/inline/FoldableBlockTest.java</include>
+                                <include>**/render/inline/SlashPaletteTest.java</include>
+                                <include>**/tui/TuiBootstrapTest.java</include>
+                                <include>**/tui/highlight/CodeHighlighterTest.java</include>
+                                <include>**/tui/history/ConversationSnapshotTest.java</include>
+                            </includes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

@@ -1,5 +1,7 @@
 package com.paicli.llm;
 
+import com.paicli.config.LlmClientFactory;
+import com.paicli.config.ModelCatalog;
 import com.paicli.config.PaiCliConfig;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;

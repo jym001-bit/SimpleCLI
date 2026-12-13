@@ -22,8 +22,8 @@ import com.paicli.history.ConversationLedger;
 import com.paicli.harness.BetterHarnessOptions;
 import com.paicli.harness.BetterHarnessRunner;
 import com.paicli.llm.LlmClient;
-import com.paicli.llm.ModelCatalog;
-import com.paicli.llm.LlmClientFactory;
+import com.paicli.config.ModelCatalog;
+import com.paicli.config.LlmClientFactory;
 import com.paicli.memory.LongTermMemory;
 import com.paicli.memory.MemoryCommandArgs;
 import com.paicli.memory.MemoryEntry;
@@ -46,8 +46,8 @@ import com.paicli.policy.AuditLog;
 import com.paicli.rag.CodeRetriever;
 import com.paicli.rag.CodeRelation;
 import com.paicli.rag.SearchResultFormatter;
-import com.paicli.runtime.CancellationContext;
-import com.paicli.runtime.CancellationToken;
+import com.paicli.ai.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationToken;
 import com.paicli.runtime.RootTaskScope;
 import com.paicli.runtime.RootTaskLlmClient;
 import com.paicli.observability.LangfuseTelemetry;
@@ -3304,17 +3304,17 @@ public class Main {
     static ModelSelection resolveModelSelection(String raw, PaiCliConfig config) {
         String value = raw == null ? "" : raw.trim();
         int slash = value.indexOf('/');
-        if (slash > 0 && com.paicli.llm.ModelCatalog.BUILTINS.containsKey(value.substring(0, slash))) {
+        if (slash > 0 && com.paicli.config.ModelCatalog.BUILTINS.containsKey(value.substring(0, slash))) {
             String model = value.substring(slash + 1);
-            if (!com.paicli.llm.ModelCatalog.validModelId(model)) throw new IllegalArgumentException("模型 ID 无效");
+            if (!com.paicli.config.ModelCatalog.validModelId(model)) throw new IllegalArgumentException("模型 ID 无效");
             return new ModelSelection(value.substring(0, slash), model, true);
         }
-        if (!com.paicli.llm.ModelCatalog.BUILTINS.containsKey(value)) {
+        if (!com.paicli.config.ModelCatalog.BUILTINS.containsKey(value)) {
             List<String> matches = new ArrayList<>();
-            for (String provider : com.paicli.llm.ModelCatalog.BUILTINS.keySet()) {
-                if (com.paicli.llm.ModelCatalog.entries(config, provider).containsKey(value)) matches.add(provider);
+            for (String provider : com.paicli.config.ModelCatalog.BUILTINS.keySet()) {
+                if (com.paicli.config.ModelCatalog.entries(config, provider).containsKey(value)) matches.add(provider);
             }
-            if (matches.size() > 1 && com.paicli.llm.ModelCatalog.BUILTINS.get("deepseek").contains(value))
+            if (matches.size() > 1 && com.paicli.config.ModelCatalog.BUILTINS.get("deepseek").contains(value))
                 return new ModelSelection("deepseek", value, true);
             if (matches.size() > 1) throw new IllegalArgumentException("模型 ID 属于多个供应商，请使用 /model <provider>/<模型ID>");
             if (matches.size() == 1) return new ModelSelection(matches.get(0), value, true);

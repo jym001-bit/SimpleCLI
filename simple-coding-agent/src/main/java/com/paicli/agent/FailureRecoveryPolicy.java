@@ -1,7 +1,7 @@
 package com.paicli.agent;
 
 import com.paicli.llm.LlmFailureClassifier;
-import com.paicli.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationContext;
 
 import java.io.IOException;
 

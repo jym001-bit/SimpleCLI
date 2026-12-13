@@ -4,10 +4,10 @@ import com.paicli.agent.Agent;
 import com.paicli.config.PaiCliConfig;
 import com.paicli.history.ConversationLedger;
 import com.paicli.llm.LlmClient;
-import com.paicli.llm.LlmClientFactory;
+import com.paicli.config.LlmClientFactory;
 import com.paicli.render.Renderer;
-import com.paicli.runtime.CancellationContext;
-import com.paicli.runtime.CancellationToken;
+import com.paicli.ai.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationToken;
 
 import java.io.IOException;
 import java.nio.file.Path;

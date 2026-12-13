@@ -1,5 +1,6 @@
 package com.paicli.llm;
 
+import com.paicli.config.LlmClientFactory;
 import com.paicli.config.PaiCliConfig;
 import org.junit.jupiter.api.Test;
 

@@ -2,8 +2,8 @@ package com.paicli.config;
 
 import com.paicli.agent.Agent;
 import com.paicli.llm.DeepSeekClient;
-import com.paicli.llm.LlmClientFactory;
-import com.paicli.llm.ModelCatalog;
+import com.paicli.config.LlmClientFactory;
+import com.paicli.config.ModelCatalog;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

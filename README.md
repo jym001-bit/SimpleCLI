@@ -26,7 +26,7 @@ mvn test -Pphase16-smoke
 mvn test -Pquick
 
 # 代码搜索 deterministic golden set
-mvn test -Dtest=CodeSearchGoldenSetTest -DskipTests=false
+mvn test -Dtest=CodeSearchGoldenSetTest -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=false
 
 # 发版或大范围重构前再跑全量
 mvn test -DskipTests=false
@@ -326,7 +326,7 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 
 ### 第十九期：Prompt 分层架构（MVP）
 
-- ReAct、Plan task executor、Multi-Agent 三角色、Planner 的 system prompt 已从 Java 硬编码抽离到 `src/main/resources/prompts/`
+- ReAct、Plan task executor、Multi-Agent 三角色、Planner 的 system prompt 已从 Java 硬编码抽离到 `simple-coding-agent/src/main/resources/prompts/`
 - `PromptAssembler` 按 `base -> personality -> mode -> approval -> context_mgmt -> handoff -> skills -> runtime_context -> project_context` 组装，按稳定度从高到低排列：Skill 索引只在 `/skill` 启停或重载时变，`runtime_context`（当前日期/时区）按天变，`project_context` 里的相关记忆随每条输入变化，放最后以保住前缀缓存
 - `project_context` 会先注入 `PAI.md` 项目记忆，再注入检索到的相关长期记忆（含自动提取后待核实的条目）和 MCP resource 索引
 - 支持用户级覆盖 `~/.paicli/prompts/...`，支持项目级覆盖 `.paicli/prompts/...`，项目级优先级最高
@@ -948,7 +948,12 @@ Tips for getting started:
 
 ## 项目结构
 
-仓库是 Maven 聚合工程：根 `pom.xml`（`paicli-parent`）集中管理 Java 17、依赖版本和插件配置，全部源码和测试在 `simple-coding-agent` 模块里。模块打出的 jar 仍叫 `paicli-1.0-SNAPSHOT.jar`，构建后会复制回仓库根的 `target/`，所以 `java -jar target/paicli-1.0-SNAPSHOT.jar` 和 `start-paicli.bat` 的用法不变。
+根 `pom.xml` 统一管理构建配置。现在有两个模块，依赖只从应用指向模型模块：
+
+- `simple-ai`：模型接口、消息和工具定义、供应商客户端、流式协议解析、重试和取消。保留 `com.paicli.llm.LlmClient` 及其嵌套类型，不读取应用配置或密钥。可单独运行 `mvn -pl simple-ai test -DskipTests=false`。
+- `simple-coding-agent`：命令行、配置、工具、任务执行、界面。模型选择和保存由 `config/LlmClientFactory.java` 和 `config/ModelCatalog.java` 负责；Langfuse 追踪由应用接入。
+
+从根目录 `mvn clean package` 后，可运行的 jar 仍是 `target/paicli-1.0-SNAPSHOT.jar`；`java -jar` 和 `start-paicli.bat` 的用法不变。
 
 ```
 simple-coding-agent/src/main/java/com/paicli
@@ -963,14 +968,9 @@ simple-coding-agent/src/main/java/com/paicli
 │   ├── Main.java               # CLI 入口
 │   ├── CliCommandParser.java   # 命令解析
 │   └── PlanReviewInputParser.java  # 计划审核输入
-├── llm/
-│   ├── GLMClient.java          # GLM API 客户端；glm-5.3/5.1 走 Coding endpoint，glm-5v-turbo 走多模态 endpoint
-│   ├── DeepSeekClient.java     # DeepSeek V4.1 Flash 多模态 / V4 Pro 文本客户端
-│   ├── HunyuanClient.java      # 腾讯混元 TokenHub Hy4 preview 文本客户端
-│   ├── StepClient.java         # 阶跃星辰 StepFun API 客户端
-│   ├── KimiClient.java         # Kimi / Moonshot API 客户端
-│   ├── FreeLlmApiClient.java   # 本地 FreeLLMAPI OpenAI-compatible 网关客户端
-│   └── AgnesClient.java        # Agnes AI OpenAI-compatible 客户端
+├── config/
+│   ├── LlmClientFactory.java  # 应用按配置和密钥装配客户端
+│   └── ModelCatalog.java      # 应用的模型列表、选择和保存
 ├── context/
 │   ├── ContextMode.java        # 旧模式名兼容枚举
 │   ├── ContextProfile.java     # 模型窗口与上下文策略

@@ -2,8 +2,8 @@ package com.paicli.llm;
 
 import com.paicli.agent.ExecutionOutcome;
 import com.paicli.agent.FailureRecoveryPolicy;
-import com.paicli.runtime.CancellationContext;
-import com.paicli.runtime.CancellationToken;
+import com.paicli.ai.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationToken;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

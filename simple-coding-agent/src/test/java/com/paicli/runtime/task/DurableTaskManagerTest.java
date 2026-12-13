@@ -151,17 +151,17 @@ class DurableTaskManagerTest {
     void cancellationIsIsolatedAndWaitsForExecutionExit(@TempDir Path tempDir) throws Exception {
         CountDownLatch firstEntered = new CountDownLatch(1);
         CountDownLatch secondEntered = new CountDownLatch(1);
-        AtomicReference<com.paicli.runtime.CancellationToken> firstToken = new AtomicReference<>();
-        AtomicReference<com.paicli.runtime.CancellationToken> secondToken = new AtomicReference<>();
+        AtomicReference<com.paicli.ai.runtime.CancellationToken> firstToken = new AtomicReference<>();
+        AtomicReference<com.paicli.ai.runtime.CancellationToken> secondToken = new AtomicReference<>();
         try (DurableTaskManager manager = new DurableTaskManager(tempDir.resolve("tasks.db"), prompt -> {
             if (prompt.equals("first")) {
-                firstToken.set(com.paicli.runtime.CancellationContext.current());
+                firstToken.set(com.paicli.ai.runtime.CancellationContext.current());
                 firstEntered.countDown();
                 try { new CountDownLatch(1).await(); }
                 catch (InterruptedException ignored) { return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "partial first"); }
                 throw new AssertionError("unreachable");
             }
-            secondToken.set(com.paicli.runtime.CancellationContext.current());
+            secondToken.set(com.paicli.ai.runtime.CancellationContext.current());
             secondEntered.countDown();
             return ExecutionOutcome.completed("second completed");
         }, 2)) {
@@ -221,7 +221,7 @@ class DurableTaskManagerTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch tokenCancelled = new CountDownLatch(1);
         DurableTaskManager manager = new DurableTaskManager(db, prompt -> {
-            try (var registration = com.paicli.runtime.CancellationContext.current().onCancel(tokenCancelled::countDown)) {
+            try (var registration = com.paicli.ai.runtime.CancellationContext.current().onCancel(tokenCancelled::countDown)) {
                 entered.countDown();
                 try { new CountDownLatch(1).await(); }
                 catch (InterruptedException ignored) { return new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED, "shutdown partial"); }

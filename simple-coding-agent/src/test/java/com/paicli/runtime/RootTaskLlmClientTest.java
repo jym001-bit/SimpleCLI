@@ -1,5 +1,6 @@
 package com.paicli.runtime;
 
+import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.agent.TaskUnderstandingEngine;
 import com.paicli.llm.LlmClient;
 import org.junit.jupiter.api.Test;

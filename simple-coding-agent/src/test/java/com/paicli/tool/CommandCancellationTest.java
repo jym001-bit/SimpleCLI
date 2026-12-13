@@ -1,8 +1,8 @@
 package com.paicli.tool;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.paicli.runtime.CancellationContext;
-import com.paicli.runtime.CancellationToken;
+import com.paicli.ai.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationToken;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

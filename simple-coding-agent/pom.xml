@@ -16,10 +16,16 @@
     <packaging>jar</packaging>
 
     <name>simple-coding-agent</name>
-    <description>PaiCLI 全部现有源码的临时承接模块（保留 com.paicli 包名），后续分层迁移时其他模块从这里逐步分出去</description>
+    <description>PaiCLI 应用：命令行入口、配置与模型切换、任务执行、工具与界面；依赖 simple-ai 调用模型</description>
 
     <dependencies>
         <!-- 版本统一由父工程 dependencyManagement 管理，这里只声明用哪些依赖。 -->
+        <!-- 模型层（LlmClient、供应商客户端、重试、取消原语）在 simple-ai 模块 -->
+        <dependency>
+            <groupId>com.paicli</groupId>
+            <artifactId>simple-ai</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.opentelemetry</groupId>
             <artifactId>opentelemetry-sdk</artifactId>
@@ -205,65 +211,4 @@
             </plugin>
         </plugins>
     </build>
-
-    <profiles>
-        <profile>
-            <id>quick</id>
-            <properties>
-                <skipTests>false</skipTests>
-            </properties>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-surefire-plugin</artifactId>
-                        <configuration>
-                            <argLine>-Dfile.encoding=UTF-8</argLine>
-                            <excludes>
-                                <!-- 慢测试保留给全量 mvn test；日常 quick 回归跳过外部进程 / 网络超时 / 命令超时路径。 -->
-                                <exclude>**/mcp/McpServerManagerTest.java</exclude>
-                                <exclude>**/mcp/transport/StdioTransportTest.java</exclude>
-                                <exclude>**/mcp/transport/StreamableHttpTransportTest.java</exclude>
-                                <exclude>**/tool/ToolRegistryTest.java</exclude>
-                                <exclude>**/web/WebFetcherTest.java</exclude>
-                            </excludes>
-                        </configuration>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-
-        <profile>
-            <id>phase16-smoke</id>
-            <properties>
-                <skipTests>false</skipTests>
-            </properties>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-surefire-plugin</artifactId>
-                        <configuration>
-                            <argLine>-Dfile.encoding=UTF-8</argLine>
-                            <includes>
-                                <include>**/cli/MainInputNormalizationTest.java</include>
-                                <include>**/hitl/RendererHitlHandlerTest.java</include>
-                                <include>**/hitl/SwitchableHitlHandlerTest.java</include>
-                                <include>**/render/*Test.java</include>
-                                <include>**/render/inline/BottomStatusBarTest.java</include>
-                                <include>**/render/inline/InlineRendererTest.java</include>
-                                <include>**/render/inline/AnsiSeqTest.java</include>
-                                <include>**/render/inline/BlockRegistryTest.java</include>
-                                <include>**/render/inline/FoldableBlockTest.java</include>
-                                <include>**/render/inline/SlashPaletteTest.java</include>
-                                <include>**/tui/TuiBootstrapTest.java</include>
-                                <include>**/tui/highlight/CodeHighlighterTest.java</include>
-                                <include>**/tui/history/ConversationSnapshotTest.java</include>
-                            </includes>
-                        </configuration>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-    </profiles>
 </project>

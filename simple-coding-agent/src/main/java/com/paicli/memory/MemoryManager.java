@@ -88,7 +88,7 @@ public class MemoryManager {
             tokenBudget.recordUsage(extraction.inputTokens(), extraction.outputTokens(),
                     extraction.cachedInputTokens());
         }
-        if (blocksAutomaticMemory() || com.paicli.runtime.CancellationContext.isCancelled()) return List.of();
+        if (blocksAutomaticMemory() || com.paicli.ai.runtime.CancellationContext.isCancelled()) return List.of();
         List<MemoryEntry> saved = new ArrayList<>();
         for (String fact : extraction.facts()) {
             Map<String, String> metadata = new LinkedHashMap<>();

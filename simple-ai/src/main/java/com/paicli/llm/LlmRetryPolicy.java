@@ -1,7 +1,7 @@
 package com.paicli.llm;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.paicli.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationContext;
 
 import javax.net.ssl.SSLException;
 import java.io.EOFException;

@@ -7,7 +7,7 @@ import com.paicli.config.PaiCliConfig;
 import com.paicli.hitl.ApprovalRequest;
 import com.paicli.hitl.ApprovalResult;
 import com.paicli.llm.LlmClient;
-import com.paicli.llm.LlmClientFactory;
+import com.paicli.config.LlmClientFactory;
 import com.paicli.observability.LangfuseTelemetry;
 import com.paicli.render.Renderer;
 import com.paicli.render.StatusInfo;

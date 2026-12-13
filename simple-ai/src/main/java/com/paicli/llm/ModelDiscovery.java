@@ -46,7 +46,7 @@ public final class ModelDiscovery {
             for (JsonNode item : root.path("data")) {
                 if (!item.path("id").isTextual()) throw new IOException("模型列表包含无效 ID");
                 String id = item.path("id").asText();
-                if (!ModelCatalog.validModelId(id)) throw new IOException("模型列表包含无效 ID");
+                if (!ModelProfile.validModelId(id)) throw new IOException("模型列表包含无效 ID");
                 models.add(id);
                 if (models.size() > 2000) throw new IOException("模型列表超过 2000 个条目");
             }

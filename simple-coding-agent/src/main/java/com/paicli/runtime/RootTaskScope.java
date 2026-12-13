@@ -1,5 +1,7 @@
 package com.paicli.runtime;
 
+import com.paicli.ai.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationToken;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.Callable;

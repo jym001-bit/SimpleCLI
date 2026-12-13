@@ -7,10 +7,10 @@ import com.paicli.agent.ExecutionOutcome;
 import com.paicli.agent.PlanExecuteAgent;
 import com.paicli.config.PaiCliConfig;
 import com.paicli.llm.LlmClient;
-import com.paicli.llm.LlmClientFactory;
+import com.paicli.config.LlmClientFactory;
 import com.paicli.observability.LangfuseTelemetry;
-import com.paicli.runtime.CancellationContext;
-import com.paicli.runtime.CancellationToken;
+import com.paicli.ai.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationToken;
 
 import java.io.IOException;
 import java.io.OutputStream;

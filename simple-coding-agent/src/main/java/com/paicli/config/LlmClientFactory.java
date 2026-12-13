@@ -1,6 +1,18 @@
-package com.paicli.llm;
+package com.paicli.config;
 
-import com.paicli.config.PaiCliConfig;
+import com.paicli.llm.AbstractOpenAiCompatibleClient;
+import com.paicli.llm.AgnesClient;
+import com.paicli.llm.DeepSeekClient;
+import com.paicli.llm.FreeLlmApiClient;
+import com.paicli.llm.GLMClient;
+import com.paicli.llm.HunyuanClient;
+import com.paicli.llm.KimiClient;
+import com.paicli.llm.LlmClient;
+import com.paicli.llm.ModelProfile;
+import com.paicli.llm.OpenCodeGoClient;
+import com.paicli.llm.ProfiledLlmClient;
+import com.paicli.llm.StepClient;
+import com.paicli.llm.XfyunMaaSClient;
 
 public class LlmClientFactory {
 

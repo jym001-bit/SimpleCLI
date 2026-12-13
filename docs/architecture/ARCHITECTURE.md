@@ -7,6 +7,10 @@
 - 技术栈：Java 17 · Maven · JLine 4（inline 交互）· Lanterna（TUI）· OkHttp · Jackson · SQLite JDBC · JavaParser · JGit · jsoup · jieba
 - 入口类：`simple-coding-agent/src/main/java/com/paicli/cli/Main.java`（Maven 聚合工程，模块 `simple-coding-agent`；jar 产物 `paicli-1.0-SNAPSHOT.jar`，构建后复制回根 `target/`，banner 版本 `v16.1.0`）
 
+## 模块怎么分
+
+`simple-coding-agent` → `simple-ai`，模型模块不反向引用应用。`simple-ai` 提供 `LlmClient`、协议解析、模型能力、供应商客户端、重试与取消信号。应用层提供配置优先级、密钥、模型切换和保存。Langfuse 追踪是可选的：模型模块单独运行时没有追踪实现；应用的 jar 会自动找到原有实现。
+
 ## 1. 启动装配顺序（实测 `Main.java`）
 
 | 顺序 | 动作 | 位置 |
@@ -80,7 +84,7 @@
 | HITL/策略 | `policy/` + `ToolRegistry` + `HitlToolRegistry` + 提示词 + `.env.example` + 文档 + 测试 |
 | MCP | `mcp/` + `ToolRegistry` + HITL + `AuditLog` + 提示词 + 文档 + 测试 |
 
-回归：`mvn test -Pquick`（常规）、`mvn test -Pphase16-smoke`（TUI）、`mvn test -Dtest=XxxTest -DskipTests=false`（定向）。
+回归：`mvn test -Pquick -DskipTests=false`（常规）、`mvn test -Pphase16-smoke -DskipTests=false`（终端界面）、`mvn test -Dtest=XxxTest -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=false`（从根目录点名）。
 
 ## 9. 当前已知边界（路线图有、但未交付）
 

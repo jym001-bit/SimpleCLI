@@ -5,7 +5,7 @@ import com.paicli.config.PaiCliConfig;
 import com.paicli.hitl.HitlHandler;
 import com.paicli.llm.LlmClient;
 import com.paicli.memory.MemoryManager;
-import com.paicli.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.runtime.RootTaskScope;
 import com.paicli.runtime.RootTaskLlmClient;
 import com.paicli.tool.ToolRegistry;

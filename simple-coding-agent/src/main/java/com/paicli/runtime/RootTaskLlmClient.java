@@ -1,5 +1,6 @@
 package com.paicli.runtime;
 
+import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.llm.LlmClient;
 import java.io.IOException;
 import java.util.List;

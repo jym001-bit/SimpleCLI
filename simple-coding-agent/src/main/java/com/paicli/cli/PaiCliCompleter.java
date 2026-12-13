@@ -4,7 +4,7 @@ import com.paicli.mcp.mention.AtMentionCompleter;
 import com.paicli.mcp.resources.McpResourceDescriptor;
 import com.paicli.skill.Skill;
 import com.paicli.config.PaiCliConfig;
-import com.paicli.llm.ModelCatalog;
+import com.paicli.config.ModelCatalog;
 import org.jline.reader.Candidate;
 import org.jline.reader.Completer;
 import org.jline.reader.LineReader;

@@ -3,7 +3,7 @@ package com.paicli.agent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paicli.llm.LlmClient;
-import com.paicli.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.runtime.RootTaskScope;
 import com.paicli.observability.LangfuseTelemetry;
 import org.slf4j.Logger;

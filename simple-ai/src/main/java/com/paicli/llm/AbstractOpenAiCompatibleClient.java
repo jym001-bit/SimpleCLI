@@ -1,7 +1,6 @@
 package com.paicli.llm;
-import com.paicli.observability.LangfuseTelemetry;
-import com.paicli.runtime.CancellationContext;
-import com.paicli.runtime.CancellationToken;
+import com.paicli.ai.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationToken;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -43,7 +42,7 @@ public abstract class AbstractOpenAiCompatibleClient implements LlmClient {
     private ModelProfile modelProfile;
     private String configuredModel;
 
-    final LlmClient withModelProfile(String model, ModelProfile profile) {
+    public final LlmClient withModelProfile(String model, ModelProfile profile) {
         if (profile.maxOutputTokens() != null && profile.maxOutputTokens() >
                 (profile.contextWindow() == null ? maxContextWindow() : profile.contextWindow())) {
             throw new IllegalArgumentException("max-output 不能超过模型上下文窗口");
@@ -111,7 +110,7 @@ public abstract class AbstractOpenAiCompatibleClient implements LlmClient {
 
     @Override
     public ChatResponse chat(List<Message> messages, List<Tool> tools, StreamListener listener) throws IOException {
-        return LangfuseTelemetry.observeGeneration(getProviderName(), getModelName(),
+        return LlmTelemetry.observeGeneration(getProviderName(), getModelName(),
                 () -> chatUntraced(messages, tools, listener));
     }
 

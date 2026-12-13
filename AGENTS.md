@@ -36,7 +36,7 @@ java -jar target/paicli-1.0-SNAPSHOT.jar
 java -jar target/paicli-1.0-SNAPSHOT.jar wechat setup|start
 mvn test -Pquick                            # 常规回归
 mvn test -Pphase16-smoke                    # TUI 相关
-mvn test -Dtest=XxxTest -DskipTests=false   # 针对性（必须带 -DskipTests=false）
+mvn test -Dtest=XxxTest -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=false  # 从根目录点名测试
 mvn test -DskipTests=false                  # 全量
 ```
 
@@ -48,13 +48,13 @@ mvn test -DskipTests=false                  # 全量
 
 三种执行方式共用 ToolRegistry、MemoryManager、SnapshotService、ConversationLedger：ReAct（`Agent.java`，默认）、Plan-and-Execute（`PlanExecuteAgent.java`，`/plan`）、Multi-Agent（`AgentOrchestrator.java`，`/team`）。
 
-仓库是 Maven 聚合工程：根 `pom.xml` 是 `paicli-parent`，集中管理 Java 17、依赖版本和 surefire 等插件配置；全部源码在 `simple-coding-agent` 模块（artifactId 仍是 `paicli`，jar 名不变），构建后可运行 jar 会复制回根 `target/`，启动命令不变。测试的工作目录是模块目录，要引用仓库根数据（如 `benchmarks/`）的测试用 `SuitePaths` 向上定位，不要写死相对路径。
+仓库是 Maven 聚合工程：根 `pom.xml` 管 Java 版本、依赖和测试配置。应用 `simple-coding-agent` 单向依赖 `simple-ai`（模型接口、供应商客户端、协议、重试和取消信号）。`LlmClientFactory` 和 `ModelCatalog` 留在应用的 `config/`，负责读取密钥、选择模型和保存配置。可运行 jar 仍复制到根 `target/`，启动命令不变。测试从各模块目录运行，引用仓库根的套件数据时用 `SuitePaths` 定位。
 
 ```
 simple-coding-agent/src/main/java/com/paicli/
 ├── agent/  cli/  plan/  memory/  context/  history/  prompt/
 ├── tool/ (ToolRegistry)  hitl/  policy/ (PathGuard, CommandGuard, AuditLog)
-├── llm/ (8 个 provider 客户端 + LlmClientFactory)  web/  browser/  mcp/  skill/  rag/
+├── config/ (LlmClientFactory、ModelCatalog)  web/  browser/  mcp/  skill/  rag/
 ├── lsp/  snapshot/  runtime/ (api + task)  image/  wechat/  harness/  render/  tui/
 └── eval/ (LLM-as-a-Judge + benchmark)
 ```
@@ -166,7 +166,7 @@ simple-coding-agent/src/main/java/com/paicli/
 
 ## 验证命令
 
-| 场景 | 命令（都要带 `-DskipTests=false`） |
+| 场景 | 命令（加 `-DskipTests=false`；从根目录用 `-Dtest` 点名时再加 `-Dsurefire.failIfNoSpecifiedTests=false`，允许另一个模块没有匹配项） |
 |---|---|
 | 工具 / 代码搜索 | `mvn test -Dtest=ToolRegistryTest,CodeSearchGoldenSetTest,ApprovalPolicyTest` |
 | 命令解析 | `mvn test -Dtest=CliCommandParserTest,PlanReviewInputParserTest,MainInputNormalizationTest` |

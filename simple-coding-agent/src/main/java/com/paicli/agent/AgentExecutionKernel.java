@@ -2,7 +2,7 @@ package com.paicli.agent;
 
 import com.paicli.llm.LlmClient;
 import com.paicli.llm.LlmTraceLogger;
-import com.paicli.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.tool.ToolRegistry;
 import com.paicli.tool.ToolRegistry.ToolExecutionResult;
 import com.paicli.tool.ToolRegistry.ToolInvocation;

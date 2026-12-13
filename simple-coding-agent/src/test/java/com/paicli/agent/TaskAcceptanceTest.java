@@ -1,7 +1,7 @@
 package com.paicli.agent;
 
 import com.paicli.llm.LlmClient;
-import com.paicli.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.tool.ToolRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

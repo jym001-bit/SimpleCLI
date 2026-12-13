@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+         http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.paicli</groupId>
+        <artifactId>paicli-parent</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>simple-ai</artifactId>
+    <packaging>jar</packaging>
+
+    <name>simple-ai</name>
+    <description>模型层：LlmClient 接口与嵌套消息/工具定义、OpenAI 兼容协议解析（含流式工具调用与思考内容）、供应商客户端、有限重试、模型能力档案，以及运行取消原语（com.paicli.ai.runtime）。应用层负责配置优先级、密钥读取和运行时切换，本模块只消费解析后的参数</description>
+
+    <dependencies>
+        <!-- 版本统一由父工程 dependencyManagement 管理，这里只声明用哪些依赖。 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>okhttp</artifactId>
+        </dependency>
+        <!-- 日志写到 SLF4J；由应用选择 Logback 等具体实现。 -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+        <!-- 流式协议与重试用 MockWebServer 假上游 -->
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>mockwebserver</artifactId>
+        </dependency>
+    </dependencies>
+</project>

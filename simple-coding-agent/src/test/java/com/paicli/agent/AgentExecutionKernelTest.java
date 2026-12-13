@@ -1,7 +1,7 @@
 package com.paicli.agent;
 
 import com.paicli.llm.LlmClient;
-import com.paicli.runtime.CancellationContext;
+import com.paicli.ai.runtime.CancellationContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -14,7 +14,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class AgentExecutionKernelTest {
-    private com.paicli.runtime.CancellationToken token;
+    private com.paicli.ai.runtime.CancellationToken token;
 
     @AfterEach
     void clearCancellation() {

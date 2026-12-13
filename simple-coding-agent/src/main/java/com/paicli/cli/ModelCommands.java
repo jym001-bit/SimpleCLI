@@ -1,6 +1,8 @@
 package com.paicli.cli;
 
 import com.paicli.config.PaiCliConfig;
+import com.paicli.config.LlmClientFactory;
+import com.paicli.config.ModelCatalog;
 import com.paicli.llm.*;
 import com.paicli.util.AnsiStyle;
 import com.paicli.util.TerminalTable;

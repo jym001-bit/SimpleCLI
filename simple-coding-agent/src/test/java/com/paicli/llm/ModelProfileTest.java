@@ -1,6 +1,7 @@
 package com.paicli.llm;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paicli.config.LlmClientFactory;
 import com.paicli.config.PaiCliConfig;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;

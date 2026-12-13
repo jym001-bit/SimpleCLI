@@ -1,4 +1,4 @@
-package com.paicli.runtime;
+package com.paicli.ai.runtime;
 
 import org.junit.jupiter.api.Test;
 
