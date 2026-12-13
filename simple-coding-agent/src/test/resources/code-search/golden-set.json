@@ -27,8 +27,8 @@
     "id": "plan-review-escape",
     "question": "Plan 审阅按键解析器的 Decision 在应用侧哪里映射成执行/取消/补充？",
     "pattern": "PlanReviewInputParser.Decision decision",
-    "glob": "**/Main.java",
-    "expectedPath": "src/main/java/com/paicli/cli/Main.java",
+    "glob": "**/InteractiveCliSession.java",
+    "expectedPath": "src/main/java/com/paicli/cli/InteractiveCliSession.java",
     "expectedText": "mapReviewDecision(PlanReviewInputParser.Decision decision)"
   },
   {

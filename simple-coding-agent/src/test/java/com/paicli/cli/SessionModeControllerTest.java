@@ -98,10 +98,10 @@ class SessionModeControllerTest {
             LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
             AtomicInteger cycles = new AtomicInteger();
 
-            Main.bindSessionModeCycle(reader, cycles::incrementAndGet);
+            InteractiveCliSession.bindSessionModeCycle(reader, cycles::incrementAndGet);
 
             KeyMap<Binding> main = reader.getKeyMaps().get(LineReader.MAIN);
-            Reference bound = assertInstanceOf(Reference.class, main.getBound(Main.SHIFT_TAB));
+            Reference bound = assertInstanceOf(Reference.class, main.getBound(InteractiveCliSession.SHIFT_TAB));
             assertEquals("paicli-cycle-session-mode", bound.name());
             reader.getWidgets().get("paicli-cycle-session-mode").apply();
             assertEquals(1, cycles.get());
@@ -111,7 +111,7 @@ class SessionModeControllerTest {
     @Test
     void shiftTabDuringRawKeyReadingIsNotAStandaloneEscape() {
         // 计划审阅和任务运行中的 ESC 监听读的是原始按键；Shift+Tab 不能被当成取消
-        assertEquals(Main.EscapeSequenceType.CONTROL_SEQUENCE, Main.classifyEscapeSequence("[Z"));
+        assertEquals(CliTerminalInput.EscapeSequenceType.CONTROL_SEQUENCE, CliTerminalInput.classifyEscapeSequence("[Z"));
     }
 
     private static SwitchableHitlHandler interactiveHandler() {

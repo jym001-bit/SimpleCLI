@@ -255,7 +255,7 @@ class RootModeOutcomeTest {
         return () -> team.runWithOutcome(input);
     }
     private static ExecutionOutcome cli(Callable<ExecutionOutcome> task) throws Exception {
-        var method = Main.class.getDeclaredMethod("runOutcomeWithCancelSupport",
+        var method = CliTerminalInput.class.getDeclaredMethod("runOutcomeWithCancelSupport",
                 org.jline.terminal.Terminal.class, PrintStream.class, Callable.class);
         method.setAccessible(true);
         try { return (ExecutionOutcome) method.invoke(null, null, System.out, task); }

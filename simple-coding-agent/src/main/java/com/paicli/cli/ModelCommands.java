@@ -212,9 +212,9 @@ final class ModelCommands {
     private static String info(PaiCliConfig config, LlmClient current, String[] args) {
         if (args.length > 2 || (args.length == 1 && current == null))
             throw new IllegalArgumentException("用法: /model info <模型ID>");
-        Main.ModelSelection selection = args.length == 1
-                ? new Main.ModelSelection(current.getProviderName(), current.getModelName(), true)
-                : Main.resolveModelSelection(args[1], config);
+        CliModelConfigCommands.ModelSelection selection = args.length == 1
+                ? new CliModelConfigCommands.ModelSelection(current.getProviderName(), current.getModelName(), true)
+                : CliModelConfigCommands.resolveModelSelection(args[1], config);
         String provider = selection.provider();
         ModelCatalog.requireProvider(provider);
         String requested = selection.model() == null ? config.getModel(provider) : selection.model();
@@ -303,7 +303,7 @@ final class ModelCommands {
         return Boolean.valueOf(value);
     }
 
-    static LlmClient switchModel(PaiCliConfig config, Main.ModelSelection target) throws IOException {
+    static LlmClient switchModel(PaiCliConfig config, CliModelConfigCommands.ModelSelection target) throws IOException {
         LlmClient client = LlmClientFactory.create(target.provider(), target.model(), config);
         if (client == null) throw new IllegalArgumentException("未配置 " + target.provider() + " 的 API Key 或不支持该供应商");
         PaiCliConfig.ProviderConfig previous = config.getProviders().get(target.provider());

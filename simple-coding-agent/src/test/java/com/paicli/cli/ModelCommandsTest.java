@@ -49,7 +49,7 @@ class ModelCommandsTest {
         assertEquals(200_000, restored.contextWindow());
         assertEquals("deepseek-flash", restored.template());
         assertFalse(restored.imageInput());
-        var selection = Main.resolveModelSelection("next", config);
+        var selection = CliModelConfigCommands.resolveModelSelection("next", config);
         var client = ModelCommands.switchModel(config, selection);
         assertEquals("next", client.getModelName());
         assertEquals(200_000, client.maxContextWindow());
@@ -95,8 +95,8 @@ class ModelCommandsTest {
             assertThrows(IOException.class, () -> ModelCommands.handle("refresh freellmapi", config, null));
             assertEquals(saved, config.saved);
             assertEquals(1, config.getProviders().get("freellmapi").getModels().size());
-            assertEquals("freellmapi", Main.resolveModelSelection("freellmapi/vendor/next", config).provider());
-            assertEquals("vendor/next", Main.resolveModelSelection("freellmapi/vendor/next", config).model());
+            assertEquals("freellmapi", CliModelConfigCommands.resolveModelSelection("freellmapi/vendor/next", config).provider());
+            assertEquals("vendor/next", CliModelConfigCommands.resolveModelSelection("freellmapi/vendor/next", config).model());
         }
     }
 
@@ -107,7 +107,7 @@ class ModelCommandsTest {
         assertThrows(IOException.class, () -> ModelCommands.handle("add deepseek next --like deepseek-flash", config, null));
         assertFalse(config.getProviders().containsKey("deepseek"));
         config.getProviders().put("deepseek", new PaiCliConfig.ProviderConfig("key", null, "deepseek-v4-pro"));
-        assertThrows(IOException.class, () -> ModelCommands.switchModel(config, new Main.ModelSelection("deepseek", "next", true)));
+        assertThrows(IOException.class, () -> ModelCommands.switchModel(config, new CliModelConfigCommands.ModelSelection("deepseek", "next", true)));
         assertEquals("deepseek-v4-pro", config.getModel("deepseek"));
         assertEquals("deepseek", config.getDefaultProvider());
     }
@@ -121,7 +121,7 @@ class ModelCommandsTest {
                 "add deepseek next --vision true --vision false", "add glm next --dsml true", "list deepseek extra")) {
             assertThrows(IllegalArgumentException.class, () -> ModelCommands.handle(input, config, null), input);
         }
-        assertThrows(IllegalArgumentException.class, () -> ModelCommands.switchModel(config, new Main.ModelSelection("deepseek", "next", true)));
+        assertThrows(IllegalArgumentException.class, () -> ModelCommands.switchModel(config, new CliModelConfigCommands.ModelSelection("deepseek", "next", true)));
         assertTrue(config.getProviders().isEmpty());
         assertEquals(0, config.saves);
     }
@@ -131,8 +131,8 @@ class ModelCommandsTest {
         LocalConfig config = new LocalConfig();
         ModelCommands.handle("add deepseek next", config, null);
         ModelCommands.handle("add kimi next", config, null);
-        assertThrows(IllegalArgumentException.class, () -> Main.resolveModelSelection("next", config));
-        assertEquals("kimi", Main.resolveModelSelection("kimi/next", config).provider());
+        assertThrows(IllegalArgumentException.class, () -> CliModelConfigCommands.resolveModelSelection("next", config));
+        assertEquals("kimi", CliModelConfigCommands.resolveModelSelection("kimi/next", config).provider());
         int saves = config.saves;
         var result = ModelCommands.handle("list", config, null);
         assertTrue(result.contains("DeepSeek ·"));
@@ -204,7 +204,7 @@ class ModelCommandsTest {
     void legacyNamesRemainValidForExplicitSelectionAndTemplates() throws Exception {
         LocalConfig config = new LocalConfig();
         config.getProviders().put("deepseek", new PaiCliConfig.ProviderConfig("key", null, "deepseek-flash"));
-        var selection = Main.resolveModelSelection("deepseek-v4-flash-vision-exp", config);
+        var selection = CliModelConfigCommands.resolveModelSelection("deepseek-v4-flash-vision-exp", config);
         assertEquals("deepseek-v4-flash-vision-exp", ModelCommands.switchModel(config, selection).getModelName());
         ModelCommands.handle("add deepseek custom --like deepseek-v4-flash", config, null);
         var preview = ModelCatalog.preview(config, "deepseek", "custom");

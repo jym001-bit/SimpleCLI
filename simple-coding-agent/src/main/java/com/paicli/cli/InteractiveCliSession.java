@@ -6,14 +6,11 @@ import com.paicli.agent.ExecutionOutcome;
 import com.paicli.agent.PlanExecuteAgent;
 import com.paicli.agent.TaskContract;
 import com.paicli.agent.TaskUnderstandingEngine;
-import com.paicli.browser.BrowserAuditMetadata;
 import com.paicli.browser.BrowserConnectivityCheck;
 import com.paicli.browser.BrowserGuard;
-import com.paicli.browser.BrowserMode;
 import com.paicli.browser.BrowserSession;
 import com.paicli.browser.SensitivePagePolicy;
 import com.paicli.config.PaiCliConfig;
-import com.paicli.hitl.HitlHandler;
 import com.paicli.hitl.HitlToolRegistry;
 import com.paicli.hitl.SwitchableHitlHandler;
 import com.paicli.hitl.RendererHitlHandler;
@@ -24,99 +21,58 @@ import com.paicli.harness.BetterHarnessRunner;
 import com.paicli.llm.LlmClient;
 import com.paicli.config.ModelCatalog;
 import com.paicli.config.LlmClientFactory;
-import com.paicli.memory.LongTermMemory;
 import com.paicli.memory.MemoryCommandArgs;
 import com.paicli.memory.MemoryEntry;
-import com.paicli.memory.ExternalContextTracker;
-import com.paicli.memory.MemoryManager;
 import com.paicli.memory.MemoryWriteResult;
 import com.paicli.render.Renderer;
 import com.paicli.render.RendererFactory;
 import com.paicli.tui.BlockRegistry;
 import com.paicli.tui.PlanReviewInputParser;
-import com.paicli.tui.StatusInfo;
 import com.paicli.render.inline.InlineRenderer;
 import com.paicli.image.ClipboardImage;
-import com.paicli.mcp.McpServer;
 import com.paicli.mcp.McpServerManager;
-import com.paicli.mcp.McpServerStatus;
 import com.paicli.mcp.mention.AtMentionExpander;
 import com.paicli.plan.ExecutionPlan;
 import com.paicli.rag.CodeIndex;
-import com.paicli.hitl.ApprovalPolicy;
-import com.paicli.policy.AuditLog;
 import com.paicli.rag.CodeRetriever;
 import com.paicli.rag.CodeRelation;
 import com.paicli.rag.SearchResultFormatter;
 import com.paicli.ai.runtime.CancellationContext;
-import com.paicli.ai.runtime.CancellationToken;
 import com.paicli.runtime.RootTaskScope;
 import com.paicli.runtime.RootTaskLlmClient;
 import com.paicli.observability.LangfuseTelemetry;
-import com.paicli.runtime.api.RuntimeApiServer;
-import com.paicli.runtime.api.RuntimeThreadStore;
 import com.paicli.runtime.task.DurableTaskManager;
 import com.paicli.runtime.task.TaskCommandFormatter;
-import com.paicli.snapshot.RestoreResult;
 import com.paicli.snapshot.SnapshotService;
-import com.paicli.snapshot.TurnSnapshot;
 import com.paicli.skill.SkillRegistry;
-import com.paicli.tool.ToolRegistry;
-import com.paicli.tui.AnsiStyle;
 import com.paicli.tui.TerminalInputLock;
-import com.paicli.tui.TerminalTable;
-import com.paicli.tui.TerminalMarkdownRenderer;
-import com.paicli.wechat.IlinkClient;
-import com.paicli.wechat.WechatAccount;
-import com.paicli.wechat.WechatAccountStore;
-import com.paicli.wechat.WechatCommandMain;
-import com.paicli.wechat.WechatLoginResult;
-import com.paicli.wechat.WechatMessageLoop;
-import com.paicli.wechat.WechatQrLogin;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
-import org.jline.terminal.Attributes;
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
 import org.jline.reader.MaskingCallback;
 import org.jline.reader.EndOfFileException;
-import org.jline.reader.History;
 import org.jline.reader.UserInterruptException;
 import org.jline.reader.Reference;
-import org.jline.utils.NonBlockingReader;
-import org.jline.utils.AttributedString;
 import org.jline.widget.AutosuggestionWidgets;
 import org.jline.widget.AutopairWidgets;
-import org.jline.console.CmdDesc;
 import org.jline.keymap.KeyMap;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.io.PrintStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.regex.Pattern;
 
 import static com.paicli.cli.Main.*;
+import static com.paicli.cli.CliTerminalInput.*;
+import static com.paicli.cli.CliStatusDisplay.*;
+import static com.paicli.cli.CliModelConfigCommands.*;
+import static com.paicli.cli.BrowserChannelCommands.*;
+import static com.paicli.cli.WechatChannelControl.*;
 
 /**
  * 交互式 CLI 会话：装配终端、模型、工具与界面组件，跑命令分发和任务执行的主循环。
@@ -1018,5 +974,345 @@ final class InteractiveCliSession {
             wechatRuntime.stop();
             renderer.close();
         }
+    }
+
+    private static final int CTRL_O = 15;
+
+
+    static PlanExecuteAgent createPlanAgent(LlmClient llmClient, Agent reactAgent,
+                                            PlanExecuteAgent.PlanReviewHandler reviewHandler) {
+        PlanExecuteAgent planAgent = new PlanExecuteAgent(
+                llmClient,
+                reactAgent.getToolRegistry(),
+                reactAgent.getMemoryManager(),
+                reviewHandler,
+                System.out
+        );
+        planAgent.setConversationLedger(reactAgent.getConversationLedger());
+        return planAgent;
+    }
+
+
+    static PlanExecuteAgent createPlanAgent(LlmClient llmClient, Agent reactAgent,
+                                                    Terminal terminal, LineReader lineReader, PrintStream out) {
+        out.println("📋 使用 Plan-and-Execute 模式\n");
+        PlanExecuteAgent planAgent = new PlanExecuteAgent(
+                llmClient,
+                reactAgent.getToolRegistry(),
+                reactAgent.getMemoryManager(),
+                createPlanReviewHandler(terminal, lineReader, out),
+                out
+        );
+        planAgent.setConversationLedger(reactAgent.getConversationLedger());
+        return planAgent;
+    }
+
+
+    static AgentOrchestrator createTeamAgent(LlmClient llmClient, Agent reactAgent, PrintStream out) {
+        out.println("👥 使用 Multi-Agent 协作模式\n");
+        AgentOrchestrator orchestrator =
+                new AgentOrchestrator(llmClient, reactAgent.getToolRegistry(), reactAgent.getMemoryManager(), out);
+        orchestrator.setConversationLedger(reactAgent.getConversationLedger());
+        return orchestrator;
+    }
+
+
+    private static PlanExecuteAgent.PlanReviewHandler createPlanReviewHandler(Terminal terminal,
+                                                                              LineReader lineReader,
+                                                                              PrintStream out) {
+        // 审阅在任务线程里读终端，期间主线程的 ESC 监听必须让出输入，否则按键会被抢走
+        return (String goal, ExecutionPlan plan) -> TerminalInputLock.exclusive(
+                () -> reviewPlan(terminal, lineReader, out, plan));
+    }
+
+
+    private static PlanExecuteAgent.PlanReviewDecision reviewPlan(Terminal terminal,
+                                                                  LineReader lineReader,
+                                                                  PrintStream out,
+                                                                  ExecutionPlan plan) {
+        boolean expanded = false;
+        out.println(plan.summarize());
+        out.println("📝 计划已生成。");
+        out.println("   - 回车：按当前计划执行");
+        out.println("   - Ctrl+O：展开完整计划");
+        out.println("   - ESC：折叠或取消本次计划");
+        out.println("   - I：输入补充要求，在当前计划上修改\n");
+
+        while (true) {
+            KeyReadResult keyReadResult = readSingleKeyFromTerminal(terminal);
+            if (keyReadResult.ignoredControlSequence()) {
+                continue;
+            }
+
+            // 审阅时粘贴的内容按补充要求处理：预填进“补充>”，用户确认后回车再提交
+            if (keyReadResult.pastedText() != null) {
+                out.println();
+                String supplementInput = lineReader.readLine(
+                        "补充> ", null, (MaskingCallback) null, keyReadResult.pastedText()).trim();
+                return mapReviewDecision(PlanReviewInputParser.parse(supplementInput));
+            }
+
+            Integer key = keyReadResult.key();
+            if (key != null) {
+                // Enter
+                if (key == '\n' || key == '\r') {
+                    out.println();
+                    return PlanExecuteAgent.PlanReviewDecision.execute();
+                }
+
+                // ESC (27)
+                if (key == 27) {
+                    out.println();
+                    if (expanded) {
+                        expanded = false;
+                        out.println(plan.summarize());
+                        out.println("📁 已退出完整计划视图，继续按 Enter / Ctrl+O / ESC / I。\n");
+                        continue;
+                    }
+                    return PlanExecuteAgent.PlanReviewDecision.cancel();
+                }
+
+                // I 或 i
+                if (key == 'i' || key == 'I') {
+                    out.println();
+                    String supplementInput = lineReader.readLine("补充> ").trim();
+                    PlanReviewInputParser.Decision supplementDecision =
+                            PlanReviewInputParser.parse(supplementInput);
+                    return mapReviewDecision(supplementDecision);
+                }
+
+                // Ctrl+O
+                if (key == CTRL_O) {
+                    out.println();
+                    out.println(plan.visualize());
+                    expanded = true;
+                    out.println("👆 已展开完整计划，继续按 Enter / Ctrl+O / ESC / I。\n");
+                    continue;
+                }
+
+                out.println();
+                out.println("未识别按键，请按 Enter / Ctrl+O / ESC / I。\n");
+                continue;
+            }
+
+            // 如果无法读取单键，回退到行输入模式
+            String decisionInput = lineReader.readLine("操作/补充> ").trim();
+            if (decisionInput.equalsIgnoreCase("/view")) {
+                out.println();
+                out.println(plan.visualize());
+                expanded = true;
+                out.println("👆 已展开完整计划，继续输入 Enter / /cancel / 补充要求。\n");
+                continue;
+            }
+            PlanReviewInputParser.Decision decision = PlanReviewInputParser.parse(decisionInput);
+            return mapReviewDecision(decision);
+        }
+    }
+
+
+    static void configureSlashCommandHint(LineReader lineReader) {
+        if (lineReader == null) {
+            return;
+        }
+        lineReader.getWidgets().put("paicli-slash-command-hint", () -> {
+            lineReader.getBuffer().write("/");
+            return true;
+        });
+        Reference slashHint = new Reference("paicli-slash-command-hint");
+        bindSlashWidget(lineReader, LineReader.MAIN, slashHint);
+        bindSlashWidget(lineReader, LineReader.EMACS, slashHint);
+        bindSlashWidget(lineReader, LineReader.VIINS, slashHint);
+    }
+
+
+    static void configureJLineInteractiveWidgets(LineReader lineReader) {
+        if (lineReader == null) {
+            return;
+        }
+        new AutosuggestionWidgets(lineReader).enable();
+        new AutopairWidgets(lineReader).enable();
+        // JLine TailTipWidgets 会通过 Status 预留多行底部区域；如果在首屏前 enable，
+        // banner 前会出现大段空白，输入行下方也会长期空出一块。命令说明后续用
+        // 不预留布局的方式展示，避免破坏 Claude Code / Qoder 风格的 inline 体验。
+    }
+
+
+    /**
+     * 审批分类器优先选当前供应商目录中的 Flash 模型（请求时关闭思考）；
+     * 没有 Flash 入口时沿用会话模型。可用 PAICLI_AUTO_CLASSIFIER_MODEL 覆盖。按供应商 + 模型缓存。
+     */
+    static java.util.function.Supplier<LlmClient> approvalClassifierClient(AtomicReference<LlmClient> current,
+                                                                         PaiCliConfig config) {
+        AtomicReference<String> cachedKey = new AtomicReference<>();
+        AtomicReference<LlmClient> cachedClient = new AtomicReference<>();
+        return () -> {
+            LlmClient session = current.get();
+            if (session == null) {
+                return null;
+            }
+            String override = Main.loadConfigValue("PAICLI_AUTO_CLASSIFIER_MODEL", null);
+            String model = override == null || override.isBlank()
+                    ? ModelCatalog.approvalModel(session.getProviderName(), session.getModelName())
+                    : override.trim();
+            String key = session.getProviderName() + "/" + model;
+            if (!key.equals(cachedKey.get())) {
+                cachedClient.set(LlmClientFactory.createApprovalClassifier(session.getProviderName(), model, config));
+                cachedKey.set(key);
+            }
+            return cachedClient.get();
+        };
+    }
+
+
+    /** Shift+Tab 在终端里发送 ESC [ Z，绑定成循环切换会话模式。 */
+    static final String SHIFT_TAB = "\033[Z";
+
+
+    /**
+     * 决定这条输入走哪条执行路径：本条输入里显式写的 /plan、/team 优先，
+     * 其次是上一条 /plan、/team 留下的一次性标记，最后才是 plan 会话模式。
+     */
+    static String resolveRunMode(CliCommandParser.CommandType commandType,
+                                 boolean pendingPlan,
+                                 boolean pendingTeam,
+                                 boolean planSessionMode) {
+        if (commandType == CliCommandParser.CommandType.SWITCH_PLAN) {
+            return "plan";
+        }
+        if (commandType == CliCommandParser.CommandType.SWITCH_TEAM) {
+            return "team";
+        }
+        if (pendingPlan) {
+            return "plan";
+        }
+        if (pendingTeam) {
+            return "team";
+        }
+        return planSessionMode ? "plan" : "react";
+    }
+
+
+    static String returnModeHint(SessionModeController sessionModes, String verb) {
+        return verb + (sessionModes.planMode() ? " plan 模式" : "默认 ReAct");
+    }
+
+
+    static void bindSessionModeCycle(LineReader lineReader, Runnable onCycle) {
+        if (lineReader == null) {
+            return;
+        }
+        lineReader.getWidgets().put("paicli-cycle-session-mode", () -> {
+            onCycle.run();
+            if (lineReader.isReading()) {
+                lineReader.callWidget(LineReader.REDISPLAY);
+            }
+            return true;
+        });
+        Reference cycle = new Reference("paicli-cycle-session-mode");
+        for (String keyMapName : List.of(LineReader.MAIN, LineReader.EMACS, LineReader.VIINS)) {
+            KeyMap<org.jline.reader.Binding> keyMap = lineReader.getKeyMaps().get(keyMapName);
+            if (keyMap != null) {
+                keyMap.bind(cycle, SHIFT_TAB);
+            }
+        }
+    }
+
+
+    private static void bindSlashWidget(LineReader lineReader, String keyMapName, Reference slashHint) {
+        KeyMap<org.jline.reader.Binding> keyMap = lineReader.getKeyMaps().get(keyMapName);
+        if (keyMap != null) {
+            keyMap.bind(slashHint, "/");
+        }
+    }
+
+
+    static void bindCtrlOToFoldableBlocks(LineReader lineReader, InlineRenderer inline) {
+        if (lineReader == null || inline == null) {
+            return;
+        }
+        lineReader.getWidgets().put("paicli-toggle-foldable", () -> {
+            inline.toggleLastBlock();
+            lineReader.callWidget(LineReader.REDISPLAY);
+            return true;
+        });
+        Reference ref = new Reference("paicli-toggle-foldable");
+        String ctrlO = String.valueOf((char) 15);  // Ctrl+O
+        for (String mapName : new String[]{LineReader.MAIN, LineReader.EMACS, LineReader.VIINS}) {
+            KeyMap<org.jline.reader.Binding> map = lineReader.getKeyMaps().get(mapName);
+            if (map != null) {
+                map.bind(ref, ctrlO);
+            }
+        }
+    }
+
+
+    // Ctrl+V 抓系统剪贴板里的图片到 ~/.paicli/cache/ 并把 @image:<path> 注入当前输入行。
+    // 失败（无图 / headless / IO 错误）时只打提示，不破坏现有 buffer，覆盖掉 JLine 默认的
+    // quoted-insert 没有交互价值。注意 macOS Cmd+V 通常被终端劫持成本地粘贴文本，所以这里
+    // 绑的是 Ctrl+V（ASCII 22 / SYN），iTerm / Terminal.app 默认不会拦截。
+    //
+    // 输入层不按模型名拦截图片：与 Claude Code 类似，先把图片读成附件收进
+    // prompt；模型是否接受 image block 由 provider API 自己处理。
+    static void bindCtrlVToClipboardImage(LineReader lineReader) {
+        if (lineReader == null) {
+            return;
+        }
+        lineReader.getWidgets().put("paicli-paste-clipboard-image", () -> {
+            ClipboardImage.GrabResult grab = ClipboardImage.grab();
+            if (!grab.ok()) {
+                lineReader.printAbove("⚠️ Ctrl+V 抓图失败: " + grab.error());
+                lineReader.callWidget(LineReader.REDISPLAY);
+                return true;
+            }
+            String token = "@image:<" + grab.path().toAbsolutePath() + "> ";
+            lineReader.getBuffer().write(token);
+            lineReader.callWidget(LineReader.REDISPLAY);
+            return true;
+        });
+        Reference ref = new Reference("paicli-paste-clipboard-image");
+        String ctrlV = String.valueOf((char) 22);  // Ctrl+V (SYN)
+        for (String mapName : new String[]{LineReader.MAIN, LineReader.EMACS, LineReader.VIINS}) {
+            KeyMap<org.jline.reader.Binding> map = lineReader.getKeyMaps().get(mapName);
+            if (map != null) {
+                map.bind(ref, ctrlV);
+            }
+        }
+    }
+
+
+    static void bindEscToClearInput(LineReader lineReader) {
+        if (lineReader == null) {
+            return;
+        }
+        lineReader.getWidgets().put("paicli-clear-input", () -> {
+            clearInputBuffer(lineReader);
+            lineReader.callWidget(LineReader.REDISPLAY);
+            return true;
+        });
+        Reference clearInput = new Reference("paicli-clear-input");
+        String esc = KeyMap.esc();
+        for (String mapName : new String[]{LineReader.MAIN, LineReader.EMACS, LineReader.VIINS}) {
+            KeyMap<org.jline.reader.Binding> map = lineReader.getKeyMaps().get(mapName);
+            if (map != null) {
+                map.bind(clearInput, esc);
+            }
+        }
+    }
+
+
+    static void clearInputBuffer(LineReader lineReader) {
+        if (lineReader == null || lineReader.getBuffer() == null) {
+            return;
+        }
+        lineReader.getBuffer().clear();
+    }
+
+
+    private static PlanExecuteAgent.PlanReviewDecision mapReviewDecision(PlanReviewInputParser.Decision decision) {
+        return switch (decision.type()) {
+            case EXECUTE -> PlanExecuteAgent.PlanReviewDecision.execute();
+            case CANCEL -> PlanExecuteAgent.PlanReviewDecision.cancel();
+            case SUPPLEMENT -> PlanExecuteAgent.PlanReviewDecision.supplement(decision.feedback());
+        };
     }
 }
