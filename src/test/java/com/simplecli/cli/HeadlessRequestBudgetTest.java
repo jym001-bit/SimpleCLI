@@ -32,8 +32,10 @@ class HeadlessRequestBudgetTest {
     void headlessExecutionCountsAgainstRootRequestBudget(@TempDir Path tempDir) throws Exception {
         String oldLimit = System.getProperty("simplecli.root.model.request.limit");
         String oldHome = System.getProperty("user.home");
+        String oldLogDir = System.getProperty("simplecli.log.dir");
         System.setProperty("simplecli.root.model.request.limit", "1");
         System.setProperty("user.home", tempDir.toString());
+        pointLogsBackAtRealHome(oldHome);
         try {
             CountingClient provider = provider();
             ExecutionOutcome outcome = Main.runHeadlessTask(PROMPT, provider);
@@ -43,6 +45,7 @@ class HeadlessRequestBudgetTest {
         } finally {
             restore("simplecli.root.model.request.limit", oldLimit);
             restore("user.home", oldHome);
+            restore("simplecli.log.dir", oldLogDir);
         }
     }
 
@@ -54,8 +57,10 @@ class HeadlessRequestBudgetTest {
     void wrappedHeadlessExecutionReportsBudgetReasonNotGenericError(@TempDir Path tempDir) throws Exception {
         String oldLimit = System.getProperty("simplecli.root.model.request.limit");
         String oldHome = System.getProperty("user.home");
+        String oldLogDir = System.getProperty("simplecli.log.dir");
         System.setProperty("simplecli.root.model.request.limit", "1");
         System.setProperty("user.home", tempDir.toString());
+        pointLogsBackAtRealHome(oldHome);
         try (RootTaskScope root = new RootTaskScope()) {
             CountingClient provider = provider();
             ExecutionOutcome outcome = root.run(() ->
@@ -66,6 +71,17 @@ class HeadlessRequestBudgetTest {
         } finally {
             restore("simplecli.root.model.request.limit", oldLimit);
             restore("user.home", oldHome);
+            restore("simplecli.log.dir", oldLogDir);
+        }
+    }
+
+    /**
+     * 日志框架按 user.home 解析输出目录并把句柄留在目录里；隔离会话数据时把日志指回
+     * 真实 home，避免 JUnit 清理临时目录时被 simplecli.log 句柄卡住。
+     */
+    private static void pointLogsBackAtRealHome(String realHome) {
+        if (realHome != null && !realHome.isBlank()) {
+            System.setProperty("simplecli.log.dir", Path.of(realHome, ".simplecli", "logs").toString());
         }
     }
 
