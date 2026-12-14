@@ -1,0 +1,962 @@
+[
+  {
+    "id": "inv-1-1",
+    "task": "inv-1",
+    "description": "接受零数量",
+    "before": "n <= 0",
+    "after": "n < 0",
+    "reference": "defect1"
+  },
+  {
+    "id": "inv-1-2",
+    "task": "inv-1",
+    "description": "恰好用完库存也被拒绝",
+    "before": "stock.get(sku) < n",
+    "after": "stock.get(sku) <= n",
+    "reference": "defect2"
+  },
+  {
+    "id": "inv-1-3",
+    "task": "inv-1",
+    "description": "重复请求改变数量时仍报告成功",
+    "before": "reservations.get(key) == n",
+    "after": "true",
+    "reference": "defect3"
+  },
+  {
+    "id": "inv-1-4",
+    "task": "inv-1",
+    "description": "同样的请求被重复扣减库存",
+    "before": "if (reservations.containsKey(key)) return reservations.get(key) == n;",
+    "after": "if (reservations.containsKey(key) && reservations.get(key) != n) return false;",
+    "reference": "defect4"
+  },
+  {
+    "id": "inv-1-5",
+    "task": "inv-1",
+    "description": "库存不足时把可用库存清零",
+    "before": "if (stock.get(sku) < n) return false;",
+    "after": "if (stock.get(sku) < n) { stock.put(sku,0); return false; }",
+    "reference": "defect5"
+  },
+  {
+    "id": "inv-2-1",
+    "task": "inv-2",
+    "description": "零数量被当成成功",
+    "before": "n <= 0",
+    "after": "n < 0",
+    "reference": "defect1"
+  },
+  {
+    "id": "inv-2-2",
+    "task": "inv-2",
+    "description": "恰好释放全部被拒绝",
+    "before": "previous < n",
+    "after": "previous <= n",
+    "reference": "defect2"
+  },
+  {
+    "id": "inv-2-3",
+    "task": "inv-2",
+    "description": "完全释放后留下零值记录",
+    "before": "held.remove(id);",
+    "after": "held.put(id,0);",
+    "reference": "defect3"
+  },
+  {
+    "id": "inv-2-4",
+    "task": "inv-2",
+    "description": "部分释放仍保留原数量",
+    "before": "held.put(id,rest);",
+    "after": "held.put(id,previous);",
+    "reference": "defect4"
+  },
+  {
+    "id": "inv-2-5",
+    "task": "inv-2",
+    "description": "分两次释放时第二次覆盖累计值",
+    "before": "free += n;",
+    "after": "free = n;",
+    "reference": "defect5"
+  },
+  {
+    "id": "inv-3-1",
+    "task": "inv-3",
+    "description": "空白单号被接受",
+    "before": "id.isBlank()",
+    "after": "id.isEmpty()",
+    "reference": "defect1"
+  },
+  {
+    "id": "inv-3-2",
+    "task": "inv-3",
+    "description": "空白 SKU 被接受",
+    "before": "sku.isBlank()",
+    "after": "sku.isEmpty()",
+    "reference": "defect2"
+  },
+  {
+    "id": "inv-3-3",
+    "task": "inv-3",
+    "description": "同一入库单再次提交重复加库存",
+    "before": "if (received.contains(id)) return true;",
+    "after": "if (received.contains(id)) received.remove(id);",
+    "reference": "defect3"
+  },
+  {
+    "id": "inv-3-4",
+    "task": "inv-3",
+    "description": "后一次入库覆盖旧数量",
+    "before": "stock.put(sku,old+n);",
+    "after": "stock.put(sku,n);",
+    "reference": "defect4"
+  },
+  {
+    "id": "inv-3-5",
+    "task": "inv-3",
+    "description": "整数溢出后仍记录入库成功",
+    "before": "(long) old + n > Integer.MAX_VALUE",
+    "after": "old + n > Integer.MAX_VALUE",
+    "reference": "defect5"
+  },
+  {
+    "id": "inv-4-1",
+    "task": "inv-4",
+    "description": "同仓调拨导致库存增加",
+    "before": "from.equals(to) || n <= 0",
+    "after": "n <= 0",
+    "reference": "defect1"
+  },
+  {
+    "id": "inv-4-2",
+    "task": "inv-4",
+    "description": "库存恰好满足仍拒绝",
+    "before": "a < n",
+    "after": "a <= n",
+    "reference": "defect2"
+  },
+  {
+    "id": "inv-4-3",
+    "task": "inv-4",
+    "description": "不累计目标仓已有库存",
+    "before": "stock.put(to,b+n);",
+    "after": "stock.put(to,n);",
+    "reference": "defect3"
+  },
+  {
+    "id": "inv-4-4",
+    "task": "inv-4",
+    "description": "目标仓溢出时仍执行",
+    "before": "(long) b + n > Integer.MAX_VALUE",
+    "after": "b + n > Integer.MAX_VALUE",
+    "reference": "defect4"
+  },
+  {
+    "id": "inv-4-5",
+    "task": "inv-4",
+    "description": "源库存不足时仍删减源库存",
+    "before": "if (a < n || (long) b + n > Integer.MAX_VALUE) return false;",
+    "after": "if (a < n || (long) b + n > Integer.MAX_VALUE) { stock.put(from,0); return false; }",
+    "reference": "defect5"
+  },
+  {
+    "id": "inv-5-1",
+    "task": "inv-5",
+    "description": "到期当天仍参与分配",
+    "before": "l.expires() > today",
+    "after": "l.expires() >= today",
+    "reference": "defect1"
+  },
+  {
+    "id": "inv-5-2",
+    "task": "inv-5",
+    "description": "新批次先出库",
+    "before": "Comparator.comparingInt(Lot::arrived).thenComparing(Lot::id)",
+    "after": "Comparator.comparingInt(Lot::arrived).reversed().thenComparing(Lot::id)",
+    "reference": "defect2"
+  },
+  {
+    "id": "inv-5-3",
+    "task": "inv-5",
+    "description": "同日批次倒序",
+    "before": "thenComparing(Lot::id)",
+    "after": "thenComparing(Lot::id, Comparator.reverseOrder())",
+    "reference": "defect3"
+  },
+  {
+    "id": "inv-5-4",
+    "task": "inv-5",
+    "description": "总库存不足时仍扣减已取出的批次",
+    "before": "if (ordered.stream().mapToLong(Lot::qty).sum() < n) return Map.of();",
+    "after": "if (ordered.isEmpty()) return Map.of();",
+    "reference": "defect4"
+  },
+  {
+    "id": "inv-5-5",
+    "task": "inv-5",
+    "description": "跨多个批次重复分配需求量",
+    "before": "n-=count;",
+    "after": "n = taken.size()==1 && count<n ? n : n-count;",
+    "reference": "defect5"
+  },
+  {
+    "id": "inv-6-1",
+    "task": "inv-6",
+    "description": "允许负库存",
+    "before": "count<0",
+    "after": "count<-1",
+    "reference": "defect1"
+  },
+  {
+    "id": "inv-6-2",
+    "task": "inv-6",
+    "description": "拒绝恰好上限的修正",
+    "before": "count>10000",
+    "after": "count>=10000",
+    "reference": "defect2"
+  },
+  {
+    "id": "inv-6-3",
+    "task": "inv-6",
+    "description": "允许旧版本覆盖新库存",
+    "before": "old.revision()!=expectedRevision",
+    "after": "old.revision()<expectedRevision",
+    "reference": "defect3"
+  },
+  {
+    "id": "inv-6-4",
+    "task": "inv-6",
+    "description": "相同数量的盘点仍推进版本",
+    "before": "if(old.qty()==count) return true;",
+    "after": "if(old.qty()==count) { items.put(sku,new Stock(count,old.revision()+1)); return true; }",
+    "reference": "defect4"
+  },
+  {
+    "id": "inv-6-5",
+    "task": "inv-6",
+    "description": "修正为零的记录被删掉",
+    "before": "items.put(sku,new Stock(count,old.revision()+1));\n        return true;",
+    "after": "if(count==0) items.remove(sku); else items.put(sku,new Stock(count,old.revision()+1));\n        return true;",
+    "reference": "defect5"
+  },
+  {
+    "id": "con-1-1",
+    "task": "con-1",
+    "description": "接受负配置值",
+    "before": "value<0",
+    "after": "value<-1",
+    "reference": "defect1"
+  },
+  {
+    "id": "con-1-2",
+    "task": "con-1",
+    "description": "最大合法值被拒绝",
+    "before": "value>600",
+    "after": "value>=600",
+    "reference": "defect2"
+  },
+  {
+    "id": "con-1-3",
+    "task": "con-1",
+    "description": "旧版本覆盖已有配置",
+    "before": "rev!=expected",
+    "after": "rev<expected",
+    "reference": "defect3"
+  },
+  {
+    "id": "con-1-4",
+    "task": "con-1",
+    "description": "无变化写入仍推进版本",
+    "before": "if(old!=null && old.value()==value) return true;",
+    "after": "if(old!=null && old.value()==value) { entries.put(key,new Entry(value,rev+1)); return true; }",
+    "reference": "defect4"
+  },
+  {
+    "id": "con-1-5",
+    "task": "con-1",
+    "description": "非法配置请求删除同名记录",
+    "before": "if(key==null || key.isBlank() || value<0 || value>600) return false;",
+    "after": "if(key==null || key.isBlank() || value<0 || value>600) { entries.remove(key); return false; }",
+    "reference": "defect5"
+  },
+  {
+    "id": "con-2-1",
+    "task": "con-2",
+    "description": "环境覆写优先级丢失",
+    "before": "if(local.containsKey(scoped)) return local.get(scoped);",
+    "after": "if(local.containsKey(scoped) && !defaults.containsKey(key)) return local.get(scoped);",
+    "reference": "defect1"
+  },
+  {
+    "id": "con-2-2",
+    "task": "con-2",
+    "description": "显式 null 被当作缺失",
+    "before": "if(local.containsKey(scoped))",
+    "after": "if(local.get(scoped)!=null)",
+    "reference": "defect2"
+  },
+  {
+    "id": "con-2-3",
+    "task": "con-2",
+    "description": "显式空字符串被回退",
+    "before": "return local.get(scoped);",
+    "after": "return \"\".equals(local.get(scoped)) ? fallback : local.get(scoped);",
+    "reference": "defect3"
+  },
+  {
+    "id": "con-2-4",
+    "task": "con-2",
+    "description": "缺失键没有返回调用方的缺省值",
+    "before": "return fallback;",
+    "after": "return null;",
+    "reference": "defect4"
+  },
+  {
+    "id": "con-2-5",
+    "task": "con-2",
+    "description": "环境名称被错误地折叠为小写",
+    "before": "String scoped=env+\":\"+key;",
+    "after": "String scoped=env.toLowerCase(Locale.ROOT)+\":\"+key;",
+    "reference": "defect5"
+  },
+  {
+    "id": "con-3-1",
+    "task": "con-3",
+    "description": "删除缺失键错误报告成功",
+    "before": "if(old==null) return false;",
+    "after": "if(old==null) return true;",
+    "reference": "defect1"
+  },
+  {
+    "id": "con-3-2",
+    "task": "con-3",
+    "description": "保护键可被删除",
+    "before": "old.fixed() || old.rev()!=expected",
+    "after": "old.rev()!=expected",
+    "reference": "defect2"
+  },
+  {
+    "id": "con-3-3",
+    "task": "con-3",
+    "description": "允许用旧版本删除",
+    "before": "old.rev()!=expected",
+    "after": "old.rev()<expected",
+    "reference": "defect3"
+  },
+  {
+    "id": "con-3-4",
+    "task": "con-3",
+    "description": "删除成功无审计",
+    "before": "audit.add(key);",
+    "after": "audit.remove(key);",
+    "reference": "defect4"
+  },
+  {
+    "id": "con-3-5",
+    "task": "con-3",
+    "description": "新删除覆盖旧审计事件",
+    "before": "audit.add(key);",
+    "after": "audit.clear(); audit.add(key);",
+    "reference": "defect5"
+  },
+  {
+    "id": "con-4-1",
+    "task": "con-4",
+    "description": "空批次推进版本号",
+    "before": "expected!=revision || patch.isEmpty()",
+    "after": "expected!=revision",
+    "reference": "defect1"
+  },
+  {
+    "id": "con-4-2",
+    "task": "con-4",
+    "description": "旧版本请求覆盖已有值",
+    "before": "expected!=revision",
+    "after": "expected>revision",
+    "reference": "defect2"
+  },
+  {
+    "id": "con-4-3",
+    "task": "con-4",
+    "description": "部分非法输入也留下之前的写入",
+    "before": "if(k==null || k.isBlank() || (v!=null && (v<0 || v>99))) return false;",
+    "after": "if(k==null || k.isBlank() || (v!=null && (v<0 || v>99))) { values.putAll(next); return false; }",
+    "reference": "defect3"
+  },
+  {
+    "id": "con-4-4",
+    "task": "con-4",
+    "description": "null 删除请求被忽略",
+    "before": "if(v==null) next.remove(k);",
+    "after": "if(v==null) continue;",
+    "reference": "defect4"
+  },
+  {
+    "id": "con-4-5",
+    "task": "con-4",
+    "description": "批量写入丢弃未涉及的旧键",
+    "before": "var next=new HashMap<>(values);",
+    "after": "var next=new HashMap<String,Integer>();",
+    "reference": "defect5"
+  },
+  {
+    "id": "con-5-1",
+    "task": "con-5",
+    "description": "重复标记覆盖历史快照",
+    "before": "versions.putIfAbsent(label,new HashMap<>(current))",
+    "after": "versions.put(label,new HashMap<>(current))",
+    "reference": "defect1"
+  },
+  {
+    "id": "con-5-2",
+    "task": "con-5",
+    "description": "快照随着当前配置一起变化",
+    "before": "new HashMap<>(current)",
+    "after": "current",
+    "reference": "defect2"
+  },
+  {
+    "id": "con-5-3",
+    "task": "con-5",
+    "description": "修复时未移除快照外的键",
+    "before": "current.clear();",
+    "after": "if(current.size()==1) current.clear();",
+    "reference": "defect3"
+  },
+  {
+    "id": "con-5-4",
+    "task": "con-5",
+    "description": "允许旧版本发起恢复",
+    "before": "expected!=version",
+    "after": "expected>version",
+    "reference": "defect4"
+  },
+  {
+    "id": "con-5-5",
+    "task": "con-5",
+    "description": "恢复成功未推进版本",
+    "before": "current.putAll(snapshot);\n        version++;",
+    "after": "current.putAll(snapshot);",
+    "reference": "defect5"
+  },
+  {
+    "id": "con-6-1",
+    "task": "con-6",
+    "description": "负配额被接受",
+    "before": "n<0",
+    "after": "n<-1",
+    "reference": "defect1"
+  },
+  {
+    "id": "con-6-2",
+    "task": "con-6",
+    "description": "恰好达到总预算被拒绝",
+    "before": "n>remaining",
+    "after": "n>=remaining",
+    "reference": "defect2"
+  },
+  {
+    "id": "con-6-3",
+    "task": "con-6",
+    "description": "同键调整时未归还原有份额",
+    "before": "maximum-total()+assigned(key)",
+    "after": "maximum-total()",
+    "reference": "defect3"
+  },
+  {
+    "id": "con-6-4",
+    "task": "con-6",
+    "description": "拒绝上调时清掉已有配额",
+    "before": "if(n>remaining) return false;",
+    "after": "if(n>remaining) {assigned.remove(key); return false;}",
+    "reference": "defect4"
+  },
+  {
+    "id": "con-6-5",
+    "task": "con-6",
+    "description": "重复设置配额时金额叠加",
+    "before": "assigned.put(key,n);",
+    "after": "assigned.merge(key,n,Integer::sum);",
+    "reference": "defect5"
+  },
+  {
+    "id": "ord-1-1",
+    "task": "ord-1",
+    "description": "允许取消已发货订单",
+    "before": "!status.equals(\"PAID\") || time<paidAt",
+    "after": "time<paidAt",
+    "reference": "defect1"
+  },
+  {
+    "id": "ord-1-2",
+    "task": "ord-1",
+    "description": "允许支付前的取消时间",
+    "before": "time<paidAt || time-paidAt>30",
+    "after": "time-paidAt>30",
+    "reference": "defect2"
+  },
+  {
+    "id": "ord-1-3",
+    "task": "ord-1",
+    "description": "恰好到窗口边界被拒绝",
+    "before": "time-paidAt>30",
+    "after": "time-paidAt>=30",
+    "reference": "defect3"
+  },
+  {
+    "id": "ord-1-4",
+    "task": "ord-1",
+    "description": "重复取消再次退款",
+    "before": "if(status.equals(\"CANCELLED\")) return true;",
+    "after": "if(status.equals(\"CANCELLED\")) {refunded+=payment;return true;}",
+    "reference": "defect4"
+  },
+  {
+    "id": "ord-1-5",
+    "task": "ord-1",
+    "description": "取消未登记退款",
+    "before": "refunded+=payment;",
+    "after": "refunded+=0;",
+    "reference": "defect5"
+  },
+  {
+    "id": "ord-2-1",
+    "task": "ord-2",
+    "description": "少付金额仍被确认",
+    "before": "amount!=price",
+    "after": "amount>price",
+    "reference": "defect1"
+  },
+  {
+    "id": "ord-2-2",
+    "task": "ord-2",
+    "description": "空白支付号通过校验",
+    "before": "transaction.isBlank()",
+    "after": "transaction.isEmpty()",
+    "reference": "defect2"
+  },
+  {
+    "id": "ord-2-3",
+    "task": "ord-2",
+    "description": "已过期订单仍能确认",
+    "before": "if(!state.equals(\"OPEN\")) return false;",
+    "after": "if(!state.equals(\"OPEN\") && !state.equals(\"EXPIRED\")) return false;",
+    "reference": "defect3"
+  },
+  {
+    "id": "ord-2-4",
+    "task": "ord-2",
+    "description": "同订单接受不同支付号的确认",
+    "before": "return Objects.equals(reference,transaction);",
+    "after": "return true;",
+    "reference": "defect4"
+  },
+  {
+    "id": "ord-2-5",
+    "task": "ord-2",
+    "description": "相同支付通知重复计账",
+    "before": "if(state.equals(\"PAID\")) return Objects.equals(reference,transaction);",
+    "after": "if(state.equals(\"PAID\")) { if (Objects.equals(reference,transaction)) settled+=amount; return Objects.equals(reference,transaction); }",
+    "reference": "defect5"
+  },
+  {
+    "id": "ord-3-1",
+    "task": "ord-3",
+    "description": "接受零金额退款",
+    "before": "amount<=0",
+    "after": "amount<0",
+    "reference": "defect1"
+  },
+  {
+    "id": "ord-3-2",
+    "task": "ord-3",
+    "description": "全额退款在边界被拒绝",
+    "before": "amount>paid-refunded",
+    "after": "amount>=paid-refunded",
+    "reference": "defect2"
+  },
+  {
+    "id": "ord-3-3",
+    "task": "ord-3",
+    "description": "退款上限忽略历史部分退款",
+    "before": "amount>paid-refunded",
+    "after": "amount>paid",
+    "reference": "defect3"
+  },
+  {
+    "id": "ord-3-4",
+    "task": "ord-3",
+    "description": "重复退款单号允许冲突金额",
+    "before": "return refunds.get(id)==amount;",
+    "after": "return true;",
+    "reference": "defect4"
+  },
+  {
+    "id": "ord-3-5",
+    "task": "ord-3",
+    "description": "第二次部分退款覆盖累计值",
+    "before": "refunded+=amount;",
+    "after": "refunded=amount;",
+    "reference": "defect5"
+  },
+  {
+    "id": "ord-4-1",
+    "task": "ord-4",
+    "description": "空批次描述为成功",
+    "before": "if(batch.isEmpty()) return false;",
+    "after": "if(batch.isEmpty()) return true;",
+    "reference": "defect1"
+  },
+  {
+    "id": "ord-4-2",
+    "task": "ord-4",
+    "description": "允许发货数量为零",
+    "before": "e.getValue()<=0",
+    "after": "e.getValue()<0",
+    "reference": "defect2"
+  },
+  {
+    "id": "ord-4-3",
+    "task": "ord-4",
+    "description": "混合批次拒绝时仍扣掉前面的商品",
+    "before": "if(e.getValue()<=0 || e.getValue()>left(e.getKey())) return false;",
+    "after": "if(e.getValue()<=0 || e.getValue()>left(e.getKey())) { batch.entrySet().stream().filter(x -> x.getValue()>0 && x.getValue()<=left(x.getKey())).forEach(x -> pending.merge(x.getKey(),-x.getValue(),Integer::sum)); return false; }",
+    "reference": "defect3"
+  },
+  {
+    "id": "ord-4-4",
+    "task": "ord-4",
+    "description": "第二个批次覆盖已发数量",
+    "before": "sent.merge(e.getKey(),e.getValue(),Integer::sum);",
+    "after": "sent.put(e.getKey(),e.getValue());",
+    "reference": "defect4"
+  },
+  {
+    "id": "ord-4-5",
+    "task": "ord-4",
+    "description": "只发完一个 SKU 就完成整单",
+    "before": "allMatch(n->n==0)",
+    "after": "anyMatch(n->n==0)",
+    "reference": "defect5"
+  },
+  {
+    "id": "ord-5-1",
+    "task": "ord-5",
+    "description": "恰好 14 日被拒绝",
+    "before": "day>14",
+    "after": "day>=14",
+    "reference": "defect1"
+  },
+  {
+    "id": "ord-5-2",
+    "task": "ord-5",
+    "description": "允许早于收货日期发起",
+    "before": "day<0 || day>14",
+    "after": "day>14",
+    "reference": "defect2"
+  },
+  {
+    "id": "ord-5-3",
+    "task": "ord-5",
+    "description": "重复回执只比较数量",
+    "before": "return receipts.get(id).equals(mark);",
+    "after": "return receipts.get(id).n()==n;",
+    "reference": "defect3"
+  },
+  {
+    "id": "ord-5-4",
+    "task": "ord-5",
+    "description": "累计退货未从送达件数扣除",
+    "before": "delivered.getOrDefault(sku,0)-returned(sku)",
+    "after": "delivered.getOrDefault(sku,0)",
+    "reference": "defect4"
+  },
+  {
+    "id": "ord-5-5",
+    "task": "ord-5",
+    "description": "多件退货总额按一件退款",
+    "before": "cents+=n*900;",
+    "after": "cents+=900;",
+    "reference": "defect5"
+  },
+  {
+    "id": "ord-6-1",
+    "task": "ord-6",
+    "description": "错误账户可确认收货",
+    "before": "!owner.equals(actor) || day<0",
+    "after": "day<0",
+    "reference": "defect1"
+  },
+  {
+    "id": "ord-6-2",
+    "task": "ord-6",
+    "description": "负签收日期被接受",
+    "before": "|| day<0",
+    "after": "|| day<-1",
+    "reference": "defect2"
+  },
+  {
+    "id": "ord-6-3",
+    "task": "ord-6",
+    "description": "未发货订单允许确认",
+    "before": "if(!state.equals(\"SHIPPED\")) return false;",
+    "after": "if(!state.equals(\"SHIPPED\") && !state.equals(\"PAID\")) return false;",
+    "reference": "defect3"
+  },
+  {
+    "id": "ord-6-4",
+    "task": "ord-6",
+    "description": "撤销订单被确认成功",
+    "before": "if(!state.equals(\"SHIPPED\")) return false;",
+    "after": "if(state.equals(\"VOID\")) return true; if(!state.equals(\"SHIPPED\")) return false;",
+    "reference": "defect4"
+  },
+  {
+    "id": "ord-6-5",
+    "task": "ord-6",
+    "description": "重复提交覆盖原签收时间并再次发事件",
+    "before": "if(state.equals(\"COMPLETE\")) return true;",
+    "after": "if(state.equals(\"COMPLETE\")) {receivedAt=day; events++; return true;}",
+    "reference": "defect5"
+  },
+  {
+    "id": "job-1-1",
+    "task": "job-1",
+    "description": "接受空白任务 ID",
+    "before": "id.isBlank()",
+    "after": "id.isEmpty()",
+    "reference": "defect1"
+  },
+  {
+    "id": "job-1-2",
+    "task": "job-1",
+    "description": "接受空白任务内容",
+    "before": "payload.isBlank()",
+    "after": "payload.isEmpty()",
+    "reference": "defect2"
+  },
+  {
+    "id": "job-1-3",
+    "task": "job-1",
+    "description": "相同 ID 允许不同内容",
+    "before": "return jobs.get(id).equals(payload);",
+    "after": "return true;",
+    "reference": "defect3"
+  },
+  {
+    "id": "job-1-4",
+    "task": "job-1",
+    "description": "允许超出队列容量",
+    "before": "jobs.size()>=capacity",
+    "after": "jobs.size()>capacity",
+    "reference": "defect4"
+  },
+  {
+    "id": "job-1-5",
+    "task": "job-1",
+    "description": "队列已满时阻断相同请求确认",
+    "before": "if(jobs.containsKey(id)) return jobs.get(id).equals(payload);",
+    "after": "if(jobs.containsKey(id)) return jobs.size()<capacity && jobs.get(id).equals(payload);",
+    "reference": "defect5"
+  },
+  {
+    "id": "job-2-1",
+    "task": "job-2",
+    "description": "仍在运行的任务也被重复排队",
+    "before": "!status.equals(\"FAILED\") || tries>=3",
+    "after": "status.equals(\"QUEUED\") || tries>=3",
+    "reference": "defect1"
+  },
+  {
+    "id": "job-2-2",
+    "task": "job-2",
+    "description": "已达到次数上限再排队",
+    "before": "tries>=3",
+    "after": "tries>3",
+    "reference": "defect2"
+  },
+  {
+    "id": "job-2-3",
+    "task": "job-2",
+    "description": "到冷却结束的时刻仍被拒绝",
+    "before": "now<nextAllowed",
+    "after": "now<=nextAllowed",
+    "reference": "defect3"
+  },
+  {
+    "id": "job-2-4",
+    "task": "job-2",
+    "description": "成功排队不累计重试次数",
+    "before": "tries++;",
+    "after": "tries=tries;",
+    "reference": "defect4"
+  },
+  {
+    "id": "job-2-5",
+    "task": "job-2",
+    "description": "成功重试保留旧错误",
+    "before": "error=null;",
+    "after": "error=\"example\";",
+    "reference": "defect5"
+  },
+  {
+    "id": "job-3-1",
+    "task": "job-3",
+    "description": "空白工作者可取得租约",
+    "before": "worker.isBlank()",
+    "after": "worker.isEmpty()",
+    "reference": "defect1"
+  },
+  {
+    "id": "job-3-2",
+    "task": "job-3",
+    "description": "恰好到就绪时间仍取不到",
+    "before": "j.ready()<=now",
+    "after": "j.ready()<now",
+    "reference": "defect2"
+  },
+  {
+    "id": "job-3-3",
+    "task": "job-3",
+    "description": "取任务时忽略已有租约",
+    "before": " && !leased.containsKey(j.id())",
+    "after": "",
+    "reference": "defect3"
+  },
+  {
+    "id": "job-3-4",
+    "task": "job-3",
+    "description": "先取序号更大的同时间任务",
+    "before": "thenComparingInt(Job::order)",
+    "after": "thenComparing(Comparator.comparingInt(Job::order).reversed())",
+    "reference": "defect4"
+  },
+  {
+    "id": "job-3-5",
+    "task": "job-3",
+    "description": "登记租约时丢失工作者 ID",
+    "before": "leased.put(id,worker);",
+    "after": "leased.put(id,id);",
+    "reference": "defect5"
+  },
+  {
+    "id": "job-4-1",
+    "task": "job-4",
+    "description": "接受错误工作者回执",
+    "before": "!worker.equals(by) || output==null",
+    "after": "output==null",
+    "reference": "defect1"
+  },
+  {
+    "id": "job-4-2",
+    "task": "job-4",
+    "description": "拒绝租约到期时刻的正常回执",
+    "before": "now>leaseUntil",
+    "after": "now>=leaseUntil",
+    "reference": "defect2"
+  },
+  {
+    "id": "job-4-3",
+    "task": "job-4",
+    "description": "冲突输出仍报告完成成功",
+    "before": "return Objects.equals(output,stored);",
+    "after": "return true;",
+    "reference": "defect3"
+  },
+  {
+    "id": "job-4-4",
+    "task": "job-4",
+    "description": "重复正常回执改写完成时刻",
+    "before": "if(completedAt!=null) return Objects.equals(output,stored);",
+    "after": "if(completedAt!=null) {completedAt=now; return Objects.equals(output,stored);}",
+    "reference": "defect4"
+  },
+  {
+    "id": "job-4-5",
+    "task": "job-4",
+    "description": "空内容与缺少输出混为一谈",
+    "before": "output==null",
+    "after": "(output==null || output.isEmpty())",
+    "reference": "defect5"
+  },
+  {
+    "id": "job-5-1",
+    "task": "job-5",
+    "description": "已完成任务也报告成功取消",
+    "before": "if(!state.equals(\"RUNNING\")) return false;",
+    "after": "if(!state.equals(\"RUNNING\")) return true;",
+    "reference": "defect1"
+  },
+  {
+    "id": "job-5-2",
+    "task": "job-5",
+    "description": "运行中直接标记已取消",
+    "before": "stopRequested=true;",
+    "after": "stopRequested=true; state=\"CANCELLED\";",
+    "reference": "defect2"
+  },
+  {
+    "id": "job-5-3",
+    "task": "job-5",
+    "description": "取消请求没有传递停止信号",
+    "before": "stopRequested=true;",
+    "after": "stopRequested=false;",
+    "reference": "defect3"
+  },
+  {
+    "id": "job-5-4",
+    "task": "job-5",
+    "description": "重复的运行中取消再次发通知",
+    "before": "if(state.equals(\"CANCELLED\") || stopRequested) return true;",
+    "after": "if(state.equals(\"CANCELLED\")) return true;",
+    "reference": "defect4"
+  },
+  {
+    "id": "job-5-5",
+    "task": "job-5",
+    "description": "排队任务取消不发通知",
+    "before": "state=\"CANCELLED\"; notifications++; return true;",
+    "after": "state=\"CANCELLED\"; return true;",
+    "reference": "defect5"
+  },
+  {
+    "id": "job-6-1",
+    "task": "job-6",
+    "description": "等于当前时间的任务未被取出",
+    "before": "i.at()<=now",
+    "after": "i.at()<now",
+    "reference": "defect1"
+  },
+  {
+    "id": "job-6-2",
+    "task": "job-6",
+    "description": "同到期时刻的排序倒置",
+    "before": "thenComparing(Item::id)",
+    "after": "thenComparing(Item::id,Comparator.reverseOrder())",
+    "reference": "defect2"
+  },
+  {
+    "id": "job-6-3",
+    "task": "job-6",
+    "description": "每批多取一件",
+    "before": "limit(limit)",
+    "after": "limit((long) limit+1)",
+    "reference": "defect3"
+  },
+  {
+    "id": "job-6-4",
+    "task": "job-6",
+    "description": "取出时也删除未来任务",
+    "before": "for(Item item:batch) queue.remove(item.id());",
+    "after": "queue.clear();",
+    "reference": "defect4"
+  },
+  {
+    "id": "job-6-5",
+    "task": "job-6",
+    "description": "后到期任务先执行",
+    "before": "Comparator.comparingLong(Item::at).thenComparing(Item::id)",
+    "after": "Comparator.comparingLong(Item::at).reversed().thenComparing(Item::id)",
+    "reference": "defect5"
+  }
+]

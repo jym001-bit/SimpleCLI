@@ -13,14 +13,23 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
     printf '%s\n' "Simple CLI SSH deployment receiver is ready."
     exit 0
     ;;
+  campaign-status\ *|campaign-resume\ *)
+    read -r command id extra <<< "$SSH_ORIGINAL_COMMAND"
+    [[ "$id" =~ ^[a-z0-9][a-z0-9-]{0,63}$ && -z "$extra" ]]
+    exec bash "$HOME/bin/campaign-server" "$command" "$id"
+    ;;
   ''|receive-release) ;;
   *) exit 2 ;;
 esac
 
-read -r digest mode review extra
+read -r digest mode review campaign repetitions extra
 [[ "$digest" =~ ^[[:xdigit:]]{64}$ && -z "$extra" ]]
-[[ "$mode" == preflight || "$mode" == evaluate ]]
 [[ "$review" == off || "$review" == on ]]
+case "$mode" in
+  preflight|evaluate) [[ -z "$campaign" && -z "$repetitions" ]] ;;
+  campaign) [[ "$campaign" =~ ^[a-z0-9][a-z0-9-]{0,63}$ && "$repetitions" =~ ^[1-5]$ ]] ;;
+  *) exit 2 ;;
+esac
 
 source "$HOME/tools/env.sh"
 export PYTHONDONTWRITEBYTECODE=1
@@ -60,6 +69,9 @@ with ZipFile(sys.argv[1]) as archive:
 PY
 
 printf 'Release directory: %s\n' "$run_dir" >&2
+if [[ "$mode" == campaign ]]; then
+  exec bash "$HOME/bin/campaign-server" start "$campaign" "$workspace" "$repetitions"
+fi
 cd "$workspace"
 mkdir "$run_dir/fixture-warmup"
 cp evals/fixtures/fixture-shop/pom.xml "$run_dir/fixture-warmup/"

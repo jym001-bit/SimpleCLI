@@ -1,0 +1,249 @@
+{
+  "name": "business-v2",
+  "fixture": "evals/fixtures/fixture-business-v2",
+  "oracle": "evals/mutation-v2/oracle/bench",
+  "mutants": "evals/mutation-v2/mutants.json",
+  "defects_per_task": 5,
+  "tasks": [
+    {
+      "id": "inv-1",
+      "domain": "inventory",
+      "split": "development",
+      "title": "库存预留与重复请求",
+      "goal": "检查库存预留的数量边界、相同请求再次提交、未知商品，以及拒绝预留后原有数据的状态。",
+      "service": "StockReservation",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "inv-2",
+      "domain": "inventory",
+      "split": "development",
+      "title": "库存释放",
+      "goal": "检查释放全部或部分预留，非法数量、未知记录以及目标已经清理时的后续请求。",
+      "service": "StockRelease",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "inv-3",
+      "domain": "inventory",
+      "split": "development",
+      "title": "库存入库",
+      "goal": "检查入库单的校验、同 SKU 多次入库、按单号去重，以及整数上限时订单和数量的状态。",
+      "service": "StockReceipt",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "inv-4",
+      "domain": "inventory",
+      "split": "development",
+      "title": "跨仓调拨",
+      "goal": "检查不同仓之间调拨后的来源及目标数量、调拨拒绝后的状态、相同仓和容量边界。",
+      "service": "StockTransfer",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "inv-5",
+      "domain": "inventory",
+      "split": "holdout",
+      "title": "分批次出库",
+      "goal": "检查按到货时间分配、同时间的排序规则、过期批次及库存不足时的回滚。",
+      "service": "StockAllocation",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "inv-6",
+      "domain": "inventory",
+      "split": "holdout",
+      "title": "盘点修正",
+      "goal": "检查修正量上下限、原版本号、合计变化和零变化盘点。",
+      "service": "StockReconcile",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "con-1",
+      "domain": "configuration",
+      "split": "development",
+      "title": "配置更新",
+      "goal": "检查带版本号的配置更新、值的范围、冲突后的已有记录以及重复写入。",
+      "service": "ConfigUpdate",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "con-2",
+      "domain": "configuration",
+      "split": "development",
+      "title": "分层配置查找",
+      "goal": "检查环境级和全局配置的优先级、空值的含义、默认回退与大小写处理。",
+      "service": "ConfigLookup",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "con-3",
+      "domain": "configuration",
+      "split": "development",
+      "title": "配置删除与审计",
+      "goal": "检查固定键保护、按版本删除、删除不存在的键和审计事件累积。",
+      "service": "ConfigRemoval",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "con-4",
+      "domain": "configuration",
+      "split": "development",
+      "title": "批量配置更新",
+      "goal": "检查批量写入的原子性、修订号、已存在的键、删除语义和空变更。",
+      "service": "ConfigBatch",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "con-5",
+      "domain": "configuration",
+      "split": "holdout",
+      "title": "配置快照恢复",
+      "goal": "检查标记快照和恢复的版本检查、撤回后键范围、重复恢复和快照独立性。",
+      "service": "ConfigRollback",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "con-6",
+      "domain": "configuration",
+      "split": "holdout",
+      "title": "配置预算分配",
+      "goal": "检查账户配额达到上限、初始预算、重复分配与已有分配更新失败的状态。",
+      "service": "ConfigQuota",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "ord-1",
+      "domain": "order",
+      "split": "development",
+      "title": "支付后取消订单",
+      "goal": "检查可取消状态、取消窗口、退款记录、重复请求与失败操作的原状态。",
+      "service": "OrderCancellation",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "ord-2",
+      "domain": "order",
+      "split": "development",
+      "title": "订单确认和收款",
+      "goal": "检查金额校验、确认后的状态和支付标识，以及重复确认或冲突请求。",
+      "service": "OrderConfirmation",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "ord-3",
+      "domain": "order",
+      "split": "development",
+      "title": "部分退款与幂等",
+      "goal": "检查退款上限、剩余额度、支付状态、重复退款单号和被拒绝后的累计退款。",
+      "service": "OrderRefund",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "ord-4",
+      "domain": "order",
+      "split": "development",
+      "title": "分批发货",
+      "goal": "检查逐 SKU 发货、分批后的订单状态、批次内原子性和明细与入参的隔离。",
+      "service": "OrderShipment",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "ord-5",
+      "domain": "order",
+      "split": "holdout",
+      "title": "退货登记",
+      "goal": "检查退货时限、累计数量、重复回执、退款单价和拒绝后的历史记录。",
+      "service": "OrderReturn",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "ord-6",
+      "domain": "order",
+      "split": "holdout",
+      "title": "订单确认收货",
+      "goal": "检查仅允许发货订单确认、确认人归属、撤销后状态与重复确认事件。",
+      "service": "OrderCompletion",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "job-1",
+      "domain": "jobs",
+      "split": "development",
+      "title": "任务提交与幂等",
+      "goal": "检查相同任务 ID 的重复提交和不同负载冲突，以及队列容量与非法字段。",
+      "service": "JobSubmission",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "job-2",
+      "domain": "jobs",
+      "split": "development",
+      "title": "失败任务重新排队",
+      "goal": "检查可重试的起始状态、次数上限、最早重试时间，以及重试失败时的字段状态。",
+      "service": "JobRetry",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "job-3",
+      "domain": "jobs",
+      "split": "development",
+      "title": "抢占待执行任务",
+      "goal": "检查延迟任务、就绪队列排序、工作者归属、已有租约和空队列。",
+      "service": "JobClaim",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "job-4",
+      "domain": "jobs",
+      "split": "development",
+      "title": "任务完成回执",
+      "goal": "检查回执身份、临界时间、重复或冲突回执以及输出可查询状态。",
+      "service": "JobCompletion",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "job-5",
+      "domain": "jobs",
+      "split": "holdout",
+      "title": "排队与运行中取消",
+      "goal": "检查有权取消的状态、运行中停止请求、去重和已结束任务的返回状态。",
+      "service": "JobCancellation",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    },
+    {
+      "id": "job-6",
+      "domain": "jobs",
+      "split": "holdout",
+      "title": "延迟任务调度",
+      "goal": "检查不同任务的到期顺序、同时间的输出顺序、批量上限与已取任务的状态保留。",
+      "service": "JobScheduling",
+      "max_requests": 20,
+      "timeout_seconds": 240
+    }
+  ]
+}
