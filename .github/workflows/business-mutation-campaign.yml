@@ -1,0 +1,119 @@
+name: Simple CLI 大规模缺陷检出 A/B
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 选择冻结题集
+        type: choice
+        options: [business-v2]
+        default: business-v2
+      action:
+        description: start 下发新批次，status 下载进度，resume 续跑原批次
+        type: choice
+        options: [start, status, resume]
+        default: start
+      campaign_id:
+        description: 服务器批次编号，续跑和查询沿用原编号
+        type: string
+        required: true
+        default: business-v2-opencode-ab-01
+      repeats:
+        description: 每题每组重复次数，仅在创建批次时生效
+        type: choice
+        options: ['1', '2', '3']
+        default: '3'
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  campaign:
+    name: 下发或读取服务器批次
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: simplecli-server
+    concurrency:
+      group: simplecli-campaign-${{ inputs.campaign_id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        if: inputs.action == 'start'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        if: inputs.action == 'start'
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-python@v5
+        if: inputs.action == 'start'
+        with:
+          python-version: '3.11'
+      - name: Build and package chosen suite
+        if: inputs.action == 'start'
+        env:
+          SUITE_NAME: ${{ inputs.suite }}
+        shell: bash
+        run: |
+          [[ "$SUITE_NAME" == business-v2 ]]
+          python -m unittest discover -s evals/mutation-v2 -p 'test_campaign.py'
+          mvn -B package -Dtest=AgentTaskContractContextTest,PromptAssemblerTest \
+            -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=false
+          python evals/mutation-v1/pack_release.py --suite evals/mutation-v2/suite.json \
+            --out target/campaign-delivery/release.zip
+      - name: Send authenticated request to evaluation server
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.SIMPLECLI_SSH_HOST }}
+          DEPLOY_KEY: ${{ secrets.SIMPLECLI_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SIMPLECLI_SSH_KNOWN_HOSTS }}
+          OPERATION: ${{ inputs.action }}
+          CAMPAIGN_ID: ${{ inputs.campaign_id }}
+          REPETITIONS: ${{ inputs.repeats }}
+        run: |
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9.-]+$ && -n "$DEPLOY_KEY" && -n "$KNOWN_HOSTS" ]]
+          [[ "$CAMPAIGN_ID" =~ ^[a-z0-9][a-z0-9-]{0,63}$ && "$REPETITIONS" =~ ^[1-3]$ ]]
+          umask 077
+          settings="$(mktemp -d "$RUNNER_TEMP/simplecli-campaign.XXXXXX")"
+          trap 'rm -f -- "$settings/id_ed25519" "$settings/known_hosts"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$settings/id_ed25519"
+          printf '%s\n' "$KNOWN_HOSTS" > "$settings/known_hosts"
+          unset DEPLOY_KEY
+          ssh_command=(ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes
+            -o ConnectTimeout=15 -o StrictHostKeyChecking=yes
+            -o "UserKnownHostsFile=$settings/known_hosts" -o GlobalKnownHostsFile=/dev/null
+            -i "$settings/id_ed25519" -l simplecli-eval -- "$DEPLOY_HOST")
+          mkdir -p target/campaign-report
+          case "$OPERATION" in
+            start)
+              digest="$(< target/campaign-delivery/release.sha256)"
+              {
+                printf '%s campaign off %s %s\n' "$digest" "$CAMPAIGN_ID" "$REPETITIONS"
+                cat target/campaign-delivery/release.zip
+              } | "${ssh_command[@]}" receive-release > target/campaign-report.zip
+              ;;
+            status|resume)
+              "${ssh_command[@]}" "campaign-$OPERATION $CAMPAIGN_ID" > target/campaign-report.zip
+              ;;
+            *) exit 2 ;;
+          esac
+          python3 -m zipfile -e target/campaign-report.zip target/campaign-report
+          cat target/campaign-report/metrics.md >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f target/campaign-report/report.md ]]; then
+            cat target/campaign-report/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Archive campaign reports
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v4
+        with:
+          name: simplecli-campaign-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/campaign-report/
+          if-no-files-found: ignore
+          retention-days: 14
