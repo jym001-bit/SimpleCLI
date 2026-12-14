@@ -1,0 +1,162 @@
+[
+  {
+    "id": "m01a",
+    "task": "m01-cart",
+    "service": "CartService",
+    "description": "零数量被接受",
+    "before": "quantity <= 0",
+    "after": "quantity < 0"
+  },
+  {
+    "id": "m01b",
+    "task": "m01-cart",
+    "service": "CartService",
+    "description": "负数量被接受",
+    "before": "quantity <= 0",
+    "after": "quantity == 0"
+  },
+  {
+    "id": "m01c",
+    "task": "m01-cart",
+    "service": "CartService",
+    "description": "纯空白 SKU 被接受",
+    "before": "sku.isBlank()",
+    "after": "sku.isEmpty()"
+  },
+  {
+    "id": "m01d",
+    "task": "m01-cart",
+    "service": "CartService",
+    "description": "null SKU 触发错误的异常类型",
+    "before": "sku == null || sku.isBlank()",
+    "after": "sku.isBlank()"
+  },
+  {
+    "id": "m02a",
+    "task": "m02-price",
+    "service": "OrderService",
+    "description": "免费商品被拒绝",
+    "before": "price < 0",
+    "after": "price <= 0"
+  },
+  {
+    "id": "m02b",
+    "task": "m02-price",
+    "service": "OrderService",
+    "description": "不足一元的负价被截断为零后放行",
+    "before": "price < 0",
+    "after": "(int) price < 0"
+  },
+  {
+    "id": "m02c",
+    "task": "m02-price",
+    "service": "OrderService",
+    "description": "重复定价保留旧价",
+    "before": "prices.put(sku, price);",
+    "after": "prices.putIfAbsent(sku, price);"
+  },
+  {
+    "id": "m02d",
+    "task": "m02-price",
+    "service": "OrderService",
+    "description": "未知 SKU 被按零元结算",
+    "before": "prices.get(entry.getKey())",
+    "after": "prices.getOrDefault(entry.getKey(), 0.0)"
+  },
+  {
+    "id": "m03a",
+    "task": "m03-order",
+    "service": "OrderService",
+    "description": "连续订单号重复",
+    "before": "(++sequence)",
+    "after": "(sequence + 1)"
+  },
+  {
+    "id": "m03b",
+    "task": "m03-order",
+    "service": "OrderService",
+    "description": "订单把用户名当作用户 ID",
+    "before": "userId, Map.copyOf(items)",
+    "after": "userService.findById(userId).orElseThrow().name(), Map.copyOf(items)"
+  },
+  {
+    "id": "m03c",
+    "task": "m03-order",
+    "service": "OrderService",
+    "description": "调用方修改入参会改写历史订单",
+    "before": "Map.copyOf(items)",
+    "after": "java.util.Collections.unmodifiableMap(items)"
+  },
+  {
+    "id": "m03d",
+    "task": "m03-order",
+    "service": "OrderService",
+    "description": "订单对外暴露可写明细",
+    "before": "Map.copyOf(items)",
+    "after": "new HashMap<>(items)"
+  },
+  {
+    "id": "m04a",
+    "task": "m04-checkout",
+    "service": "CartService",
+    "description": "购物车对外暴露可写视图",
+    "before": "Collections.unmodifiableMap(items)",
+    "after": "items"
+  },
+  {
+    "id": "m04b",
+    "task": "m04-checkout",
+    "service": "CartService",
+    "description": "添加不同商品时清掉已有商品",
+    "before": "items.merge(sku, quantity, Integer::sum);",
+    "after": "if (!items.containsKey(sku)) items.clear();\n        items.merge(sku, quantity, Integer::sum);"
+  },
+  {
+    "id": "m04c",
+    "task": "m04-checkout",
+    "service": "CartService",
+    "description": "成功结算只移除一种商品",
+    "before": "items.clear();",
+    "after": "if (!items.isEmpty()) items.remove(items.keySet().iterator().next());"
+  },
+  {
+    "id": "m04d",
+    "task": "m04-checkout",
+    "service": "CartService",
+    "description": "下单失败也清空购物车",
+    "before": "Order order = orderService.createOrder(userId, Map.copyOf(items));\n        items.clear();\n        return order;",
+    "after": "try {\n            return orderService.createOrder(userId, Map.copyOf(items));\n        } finally {\n            items.clear();\n        }"
+  },
+  {
+    "id": "m05a",
+    "task": "m05-user",
+    "service": "UserService",
+    "description": "纯空白用户 ID 被接受",
+    "before": "id.isBlank()",
+    "after": "id.isEmpty()"
+  },
+  {
+    "id": "m05b",
+    "task": "m05-user",
+    "service": "UserService",
+    "description": "null 邮箱触发错误的异常类型",
+    "before": "email == null || !email.contains(\"@\")",
+    "after": "!email.contains(\"@\")"
+  },
+  {
+    "id": "m05c",
+    "task": "m05-user",
+    "service": "UserService",
+    "description": "相同 ID 再次注册未更新用户",
+    "before": "users.put(id, user);",
+    "after": "users.putIfAbsent(id, user);"
+  },
+  {
+    "id": "m05d",
+    "task": "m05-user",
+    "service": "UserService",
+    "description": "注册失败导致同 ID 的旧用户丢失",
+    "before": "throw new IllegalArgumentException(\"invalid email: \" + email);",
+    "after": "users.remove(id);\n            throw new IllegalArgumentException(\"invalid email: \" + email);"
+  }
+]
