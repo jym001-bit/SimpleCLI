@@ -258,7 +258,12 @@ public class Agent {
                 () -> memoryManager.buildContextForQuery(
                         userInput, contextProfile.memoryContextTokens()
                 ));
-        updateSystemPromptWithMemory(memoryContext, contract.executionView(userInput));//把长期记忆和本轮契约交给sys prompt
+        String taskContext = contract.executionView(userInput);
+        if (TestReviewPrompt.appliesTo(submittedUserInput)) {
+            taskContext = TestReviewPrompt.appendTo(taskContext);
+            log.info("Test review guidance enabled for this ReAct turn");
+        }
+        updateSystemPromptWithMemory(memoryContext, taskContext);
         String turnSystemPrompt = conversationHistory.get(0).content();//保存第一条sys
         //把Q加入对话中
         appendConversationMessage(ImageReferenceParser.userMessage(
