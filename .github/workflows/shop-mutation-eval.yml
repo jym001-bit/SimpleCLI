@@ -1,0 +1,156 @@
+name: Simple CLI 评测 CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: preflight 仅在服务器校验，evaluate 调用 GLM 完整评测
+        type: choice
+        options: [preflight, evaluate]
+        default: preflight
+      test_review:
+        description: ReAct 测试复核开关
+        type: choice
+        options: ['off', 'on']
+        default: 'off'
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  CI_RESULTS: evals/out/mutation-v1/ci-check
+  CI_MEASUREMENTS: evals/out/mutation-v1/ci-metrics
+  RELEASE_NAME: simplecli-eval-${{ github.run_id }}-${{ github.run_attempt }}
+
+jobs:
+  ci:
+    name: 编译与离线回归
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run regression tests and build JAR
+        run: >-
+          mvn -B package
+          -Dtest=AgentTaskContractContextTest,PromptAssemblerTest
+          -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=false
+      - name: Prepare fixture dependencies
+        shell: bash
+        run: |
+          fixture_cache_dir="$(mktemp -d "$RUNNER_TEMP/shop-deps.XXXXXX")"
+          cp evals/fixtures/fixture-shop/pom.xml "$fixture_cache_dir/"
+          cp -R evals/fixtures/fixture-shop/src "$fixture_cache_dir/"
+          mvn -B -f "$fixture_cache_dir/pom.xml" test
+      - name: Calibrate five tasks and twenty mutant versions
+        run: python evals/mutation-v1/run.py --check-only --out "$CI_RESULTS" --jobs 2
+      - name: Check CI metrics and write job summary
+        if: '!cancelled()'
+        shell: bash
+        run: |
+          status=0
+          python evals/mutation-v1/pipeline_metrics.py --mode ci --results "$CI_RESULTS" \
+            --out "$CI_MEASUREMENTS" || status=$?
+          if [[ -f "$CI_MEASUREMENTS/metrics.md" ]]; then
+            cat "$CI_MEASUREMENTS/metrics.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+      - name: Save offline metrics
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.RELEASE_NAME }}-ci
+          path: |
+            ${{ env.CI_MEASUREMENTS }}/metrics.*
+            ${{ env.CI_RESULTS }}/calibration/calibration.json
+            simple-coding-agent/target/surefire-reports/TEST-*.xml
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Package the validated release
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+        run: python evals/mutation-v1/pack_release.py --out target/eval-delivery/release.zip
+      - name: Publish release bundle
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.RELEASE_NAME }}-bundle
+          path: target/eval-delivery/release.*
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    name: 交付并运行服务器评测
+    needs: ci
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    environment: simplecli-server
+    timeout-minutes: 40
+    concurrency:
+      group: simplecli-server-evaluation
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.RELEASE_NAME }}-bundle
+          path: target/eval-delivery
+      - name: Deliver bundle over SSH and collect metrics
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.SIMPLECLI_SSH_HOST }}
+          DEPLOY_KEY: ${{ secrets.SIMPLECLI_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SIMPLECLI_SSH_KNOWN_HOSTS }}
+          EVAL_MODE: ${{ inputs.mode }}
+          TEST_REVIEW: ${{ inputs.test_review }}
+        run: |
+          if [[ ! "$DEPLOY_HOST" =~ ^[A-Za-z0-9.-]+$ || -z "$DEPLOY_KEY" || -z "$KNOWN_HOSTS" ]]; then
+            echo "Configure SIMPLECLI_SSH_HOST, SIMPLECLI_SSH_KEY and SIMPLECLI_SSH_KNOWN_HOSTS first." >&2
+            exit 2
+          fi
+          umask 077
+          settings="$(mktemp -d "$RUNNER_TEMP/simplecli-ssh.XXXXXX")"
+          trap 'rm -f -- "$settings/id_ed25519" "$settings/known_hosts"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$settings/id_ed25519"
+          printf '%s\n' "$KNOWN_HOSTS" > "$settings/known_hosts"
+          unset DEPLOY_KEY
+          digest="$(< target/eval-delivery/release.sha256)"
+          mkdir -p target/server-report
+          status=0
+          {
+            printf '%s %s %s\n' "$digest" "$EVAL_MODE" "$TEST_REVIEW"
+            cat target/eval-delivery/release.zip
+          } | ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$settings/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null -i "$settings/id_ed25519" \
+            -l simplecli-eval -- "$DEPLOY_HOST" receive-release > target/server-report.zip || status=$?
+          if [[ -s target/server-report.zip ]]; then
+            python3 -m zipfile -e target/server-report.zip target/server-report
+          fi
+          if [[ -f target/server-report/metrics.md ]]; then
+            cat target/server-report/metrics.md >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$status" == 0 ]]; then
+            echo "The server did not return a metrics report." >&2
+            status=1
+          fi
+          exit "$status"
+      - name: Save server metrics
+        if: '!cancelled()'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.RELEASE_NAME }}-server
+          path: target/server-report/
+          if-no-files-found: ignore
+          retention-days: 14
