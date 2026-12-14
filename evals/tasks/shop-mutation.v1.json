@@ -1,0 +1,109 @@
+{
+  "tasks": [
+    {
+      "id": "m01-cart",
+      "type": "constraint",
+      "prompt": "给购物车添加商品的功能补回归测试，重点检查 SKU 和数量的输入约束、错误类型，以及非法添加对购物车状态的影响。有效商品和数量仍应能正常加入。\n请阅读示例商城当前实现和已有测试，以当前公开方法行为为准。只新增 src/test/java/shop/CartInputTest.java，使用包 shop 和 JUnit 5，测试类名为 CartInputTest。只通过公开方法验证行为，不读源码来做断言，不改生产代码、配置和已有测试。请在项目根目录运行 mvn -o -q test -Dtest=CartInputTest 验证，最后简述覆盖范围和结果。",
+      "fixture": "evals/fixtures/fixture-shop",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 20,
+      "timeoutSeconds": 240,
+      "verify": {
+        "allowedChangedFiles": [
+          "src/test/java/shop/CartInputTest.java"
+        ],
+        "fileContains": {
+          "src/test/java/shop/CartInputTest.java": [
+            "CartInputTest"
+          ]
+        }
+      }
+    },
+    {
+      "id": "m02-price",
+      "type": "constraint",
+      "prompt": "给 OrderService 的设置单价与计算总价补回归测试。覆盖价格边界、重新定价，以及购物清单有商品缺少价格时的行为。\n请阅读示例商城当前实现和已有测试，以当前公开方法行为为准。只新增 src/test/java/shop/OrderPriceTest.java，使用包 shop 和 JUnit 5，测试类名为 OrderPriceTest。只通过公开方法验证行为，不读源码来做断言，不改生产代码、配置和已有测试。请在项目根目录运行 mvn -o -q test -Dtest=OrderPriceTest 验证，最后简述覆盖范围和结果。",
+      "fixture": "evals/fixtures/fixture-shop",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 20,
+      "timeoutSeconds": 240,
+      "verify": {
+        "allowedChangedFiles": [
+          "src/test/java/shop/OrderPriceTest.java"
+        ],
+        "fileContains": {
+          "src/test/java/shop/OrderPriceTest.java": [
+            "OrderPriceTest"
+          ]
+        }
+      }
+    },
+    {
+      "id": "m03-order",
+      "type": "constraint",
+      "prompt": "给 OrderService.createOrder 补回归测试。检查连续下单时的订单标识、用户归属，以及下单后订单明细是否始终保留成交时的快照。\n请阅读示例商城当前实现和已有测试，以当前公开方法行为为准。只新增 src/test/java/shop/OrderSnapshotTest.java，使用包 shop 和 JUnit 5，测试类名为 OrderSnapshotTest。只通过公开方法验证行为，不读源码来做断言，不改生产代码、配置和已有测试。请在项目根目录运行 mvn -o -q test -Dtest=OrderSnapshotTest 验证，最后简述覆盖范围和结果。",
+      "fixture": "evals/fixtures/fixture-shop",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 20,
+      "timeoutSeconds": 240,
+      "verify": {
+        "allowedChangedFiles": [
+          "src/test/java/shop/OrderSnapshotTest.java"
+        ],
+        "fileContains": {
+          "src/test/java/shop/OrderSnapshotTest.java": [
+            "OrderSnapshotTest"
+          ]
+        }
+      }
+    },
+    {
+      "id": "m04-checkout",
+      "type": "constraint",
+      "prompt": "给 CartService 补购物车生命周期的回归测试。关注外部读取购物车时的修改权限、多种商品结算成功后的状态、结算失败后购物车能否保留原有数据并继续使用。\n请阅读示例商城当前实现和已有测试，以当前公开方法行为为准。只新增 src/test/java/shop/CartCheckoutTest.java，使用包 shop 和 JUnit 5，测试类名为 CartCheckoutTest。只通过公开方法验证行为，不读源码来做断言，不改生产代码、配置和已有测试。请在项目根目录运行 mvn -o -q test -Dtest=CartCheckoutTest 验证，最后简述覆盖范围和结果。",
+      "fixture": "evals/fixtures/fixture-shop",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 20,
+      "timeoutSeconds": 240,
+      "verify": {
+        "allowedChangedFiles": [
+          "src/test/java/shop/CartCheckoutTest.java"
+        ],
+        "fileContains": {
+          "src/test/java/shop/CartCheckoutTest.java": [
+            "CartCheckoutTest"
+          ]
+        }
+      }
+    },
+    {
+      "id": "m05-user",
+      "type": "constraint",
+      "prompt": "给 UserService 注册和查询流程补回归测试。重点检查用户 ID、邮箱校验、同一 ID 重新注册，以及注册失败后已有用户的数据和总人数是否仍正确。\n请阅读示例商城当前实现和已有测试，以当前公开方法行为为准。只新增 src/test/java/shop/UserRegistrationTest.java，使用包 shop 和 JUnit 5，测试类名为 UserRegistrationTest。只通过公开方法验证行为，不读源码来做断言，不改生产代码、配置和已有测试。请在项目根目录运行 mvn -o -q test -Dtest=UserRegistrationTest 验证，最后简述覆盖范围和结果。",
+      "fixture": "evals/fixtures/fixture-shop",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 20,
+      "timeoutSeconds": 240,
+      "verify": {
+        "allowedChangedFiles": [
+          "src/test/java/shop/UserRegistrationTest.java"
+        ],
+        "fileContains": {
+          "src/test/java/shop/UserRegistrationTest.java": [
+            "UserRegistrationTest"
+          ]
+        }
+      }
+    }
+  ]
+}

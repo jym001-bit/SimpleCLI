@@ -7,6 +7,8 @@ import com.paicli.memory.MemoryEntry;
 import com.paicli.tool.ToolRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -108,6 +110,69 @@ class AgentTaskContractContextTest {
         assertFalse(client.requests.get(2).get(0).content().contains("## Current Task Context"));
         assertTrue(client.requests.get(2).stream().anyMatch(message -> "user".equals(message.role())
                 && "法国首都是什么？".equals(message.content())));
+    }
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void testReviewRemainsOffByDefault() {
+        withTestReview(null, () -> {
+            RecordingClient client = new RecordingClient(false, true);
+            Agent agent = agent(client);
+            agent.runWithOutcome("给用户注册补回归测试");
+            assertFalse(hasTestReview(client, 0));
+        });
+    }
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void testReviewOnlyAppliesToWritingTestsInTheCurrentTurn() {
+        withTestReview("true", () -> {
+            RecordingClient client = new RecordingClient(false, true);
+            Agent agent = agent(client);
+            agent.runWithOutcome("给订单服务补结算生命周期的回归测试。");
+            agent.runWithOutcome("Please add JUnit regression tests for updating an existing record.");
+            agent.runWithOutcome("运行已有的测试，不要修改文件。");
+            agent.runWithOutcome("请解释怎么写回归测试。");
+            agent.runWithOutcome("Run the existing tests and report failures.");
+            assertEquals(5, client.requests.size());
+            assertTrue(hasTestReview(client, 0));
+            assertTrue(hasTestReview(client, 1));
+            assertFalse(hasTestReview(client, 2));
+            assertFalse(hasTestReview(client, 3));
+            assertFalse(hasTestReview(client, 4));
+        });
+    }
+
+    @Test
+    @ResourceLock(Resources.SYSTEM_PROPERTIES)
+    void testReviewAppearsOnceAndPersistsAfterAToolCall() throws Exception {
+        Files.writeString(project.resolve("alpha.txt"), "ALPHA=17\n");
+        withTestReview("true", () -> {
+            RecordingClient client = new RecordingClient(false);
+            agent(client).runWithOutcome("给注册流程补回归测试，并读取 alpha.txt 核对输入。");
+            assertEquals(2, client.requests.size());
+            for (List<LlmClient.Message> request : client.requests) {
+                String prompt = request.get(0).content();
+                assertEquals(1, occurrences(prompt, TestReviewPrompt.HEADING));
+                assertTrue(prompt.contains("先准备原记录"));
+            }
+        });
+    }
+
+    private static boolean hasTestReview(RecordingClient client, int index) {
+        return client.requests.get(index).get(0).content().contains(TestReviewPrompt.HEADING);
+    }
+
+    private static void withTestReview(String value, Runnable check) {
+        String prior = System.getProperty(TestReviewPrompt.PROPERTY);
+        try {
+            if (value == null) System.clearProperty(TestReviewPrompt.PROPERTY);
+            else System.setProperty(TestReviewPrompt.PROPERTY, value);
+            check.run();
+        } finally {
+            if (prior == null) System.clearProperty(TestReviewPrompt.PROPERTY);
+            else System.setProperty(TestReviewPrompt.PROPERTY, prior);
+        }
     }
 
     private Agent agent(RecordingClient client) {
