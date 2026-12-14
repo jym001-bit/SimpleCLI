@@ -43,7 +43,7 @@ def package(out, suite_path=None):
 
         suite = Suite(suite_path)
         manifest["suite_path"] = suite.path.relative_to(ROOT).as_posix()
-        files.extend([*suite.paths(), pack/"campaign.py", pack/"scoring.py"])
+        files.extend([*suite.paths(), pack/"campaign.py", pack/"scoring.py", pack/"claude_driver.py"])
     out.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(out, "x", ZIP_DEFLATED) as bundle:
         bundle.writestr("release-manifest.json", json.dumps(manifest, indent=2) + "\n")

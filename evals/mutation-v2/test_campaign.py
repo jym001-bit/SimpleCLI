@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import campaign
+from claude_driver import normalize
 from scoring import Suite, read, save
 
 TASK = {"id":"inv-1","domain":"inventory","split":"development"}
@@ -73,6 +74,24 @@ class CheckpointTest(unittest.TestCase):
         self.assertEqual(sum(arm=="B" for _,_,arm in plan),72)
         self.assertTrue(all(t["split"]=="development" for t,_,_ in plan[:96]))
         self.assertTrue(all(t["split"]=="holdout" for t,_,_ in plan[96:]))
+
+
+class ClaudeResultTest(unittest.TestCase):
+    def test_cache_tokens_count_and_only_candidate_is_allowed(self):
+        expected="src/test/java/bench/ExampleCandidateTest.java"
+        payload={"subtype":"success","is_error":False,"num_turns":4,
+                 "modelUsage":{"glm-5.3":{}},
+                 "usage":{"input_tokens":10,"cache_creation_input_tokens":6,
+                          "cache_read_input_tokens":21,"output_tokens":8}}
+        row=normalize(payload,0,"glm-5.3",{expected},expected,2.5,"example",1)
+        self.assertTrue(row["passed"])
+        self.assertEqual(row["inputTokens"],37)
+        self.assertEqual(row["outputTokens"],8)
+        self.assertEqual(row["requests"],4)
+        self.assertFalse(normalize(payload,0,"glm-5.3",{expected,"pom.xml"},expected,2.5,
+                                   "example",1)["passed"])
+        self.assertEqual(normalize(payload,0,"different",{expected},expected,2.5,"example",1)
+                         ["exitReason"],"unexpected_model")
 
 
 if __name__=="__main__":
