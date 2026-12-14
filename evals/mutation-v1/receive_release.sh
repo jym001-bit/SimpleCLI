@@ -22,12 +22,15 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
   *) exit 2 ;;
 esac
 
-read -r digest mode review campaign repetitions extra
+read -r digest mode review campaign repetitions stack extra
 [[ "$digest" =~ ^[[:xdigit:]]{64}$ && -z "$extra" ]]
 [[ "$review" == off || "$review" == on ]]
 case "$mode" in
-  preflight|evaluate) [[ -z "$campaign" && -z "$repetitions" ]] ;;
-  campaign) [[ "$campaign" =~ ^[a-z0-9][a-z0-9-]{0,63}$ && "$repetitions" =~ ^[1-5]$ ]] ;;
+  preflight|evaluate) [[ -z "$campaign" && -z "$repetitions" && -z "$stack" ]] ;;
+  campaign)
+    [[ "$campaign" =~ ^[a-z0-9][a-z0-9-]{0,63}$ && "$repetitions" =~ ^[1-5]$ ]]
+    [[ -z "$stack" || "$stack" == simplecli-deepseek || "$stack" == claude-glm53 ]]
+    ;;
   *) exit 2 ;;
 esac
 
@@ -70,7 +73,7 @@ PY
 
 printf 'Release directory: %s\n' "$run_dir" >&2
 if [[ "$mode" == campaign ]]; then
-  exec bash "$HOME/bin/campaign-server" start "$campaign" "$workspace" "$repetitions"
+  exec bash "$HOME/bin/campaign-server" start "$campaign" "$workspace" "$repetitions" "${stack:-simplecli-deepseek}"
 fi
 cd "$workspace"
 mkdir "$run_dir/fixture-warmup"

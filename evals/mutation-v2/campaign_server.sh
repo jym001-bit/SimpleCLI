@@ -56,11 +56,13 @@ case "$operation" in
   start)
     workspace="$3"
     repetitions="$4"
+    stack="${5:-simplecli-deepseek}"
     [[ "$workspace" =~ ^/opt/simplecli-eval/releases/run-[a-zA-Z0-9.]+/workspace$ ]]
     [[ "$repetitions" =~ ^[1-5]$ && -f "$workspace/release-manifest.json" ]]
+    [[ "$stack" == simplecli-deepseek || "$stack" == claude-glm53 ]]
     mkdir -p "$HOME/campaigns"
     mkdir "$directory"
-    printf '%s\n%s\n' "$workspace" "$repetitions" > "$config"
+    printf '%s\n%s\n%s\n' "$workspace" "$repetitions" "$stack" > "$config"
     start_worker initial
     action_status
     ;;
@@ -89,6 +91,7 @@ case "$operation" in
     mapfile -t launch < "$config"
     workspace="${launch[0]}"
     repetitions="${launch[1]}"
+    stack="${launch[2]:-simplecli-deepseek}"
     [[ "$workspace" =~ ^/opt/simplecli-eval/releases/run-[a-zA-Z0-9.]+/workspace$ && "$repetitions" =~ ^[1-5]$ ]]
     cd "$workspace"
     source "$HOME/tools/env.sh"
@@ -105,7 +108,7 @@ case "$operation" in
       mvn -B -f "$warmup/pom.xml" test
       touch "$directory/maven-ready"
     fi
-    args=(--suite "$suite" --release-manifest release-manifest.json --state "$directory/state"
+    args=(--suite "$suite" --stack "$stack" --release-manifest release-manifest.json --state "$directory/state"
           --repeats "$repetitions" --workers 2 --calibration-jobs 2)
     if [[ "$3" == resume ]]; then args+=(--resume-provider); fi
     code=0

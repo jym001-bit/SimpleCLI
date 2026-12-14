@@ -16,9 +16,11 @@ from scoring import (
     ROOT, CONSOLE_NAME, CONSOLE_SHA256, Suite, calibrate, console, digest, executable,
     read, save, score, subprocess_env,
 )
+from claude_driver import call_claude
 
 PROVIDER = "opencode-go"
 MODEL = "deepseek-v4.1-flash"
+STACKS = {"simplecli-deepseek": ("simplecli", MODEL), "claude-glm53": ("claude", "glm-5.3")}
 KEY = "OPENCODE_GO_API_KEY"
 ARMS = {"A": "off", "B": "on"}
 FAIL_STATES = {"missed", "no_usable_test"}
@@ -61,9 +63,18 @@ def provenance(release, jar):
 
 
 def frozen_manifest(args, suite, jar):
-    sources = [Path(__file__), Path(__file__).with_name("scoring.py"), *suite.paths()]
+    sources = [Path(__file__), Path(__file__).with_name("scoring.py"),
+               Path(__file__).with_name("claude_driver.py"), *suite.paths()]
+    driver,model=STACKS[args.stack]
+    runtime={}
+    if driver=="claude":
+        runtime["claude_sha256"]=digest(args.claude_bin)
+        runtime["claude_version"]=subprocess.check_output([str(args.claude_bin),"--version"],
+                                                           text=True,timeout=15).strip()
     return {**provenance(args.release_manifest,jar), "suite":suite.config["name"],
-            "provider":PROVIDER, "model":MODEL, "repeats":args.repeats,
+            "provider":PROVIDER, "model":model, "repeats":args.repeats, "stack":args.stack,
+            "driver":driver, "runtime":runtime,
+            "request_measure":"agent_turns" if driver=="claude" else "model_requests",
             "order":"development first, then holdout, A/B order alternates",
             "junit_sha256":CONSOLE_SHA256, "requests_retried":False,
             "inputs":{f.relative_to(ROOT).as_posix():digest(f) for f in sources}}
@@ -125,7 +136,7 @@ def get_result(path, task, repeat):
     return data[0]
 
 
-def execute_cell(item, state, suite, junit, jar, task_file, manifest):
+def execute_cell(item, state, suite, junit, jar, task_file, manifest, claude=None):
     task,rep,arm=item
     cell=cell_path(state,task,rep,arm)
     terminal=cell/"result.json"
@@ -139,12 +150,17 @@ def execute_cell(item, state, suite, junit, jar, task_file, manifest):
         attempt.mkdir()
         save(attempt/"started.json",{"at":now(),"task":task["id"],"repeat":rep,"arm":arm})
         try:
-            call_agent(attempt,task,rep,arm,task_file,jar,manifest)
+            if manifest.get("driver")=="claude":
+                call_claude(attempt,task,rep,arm,task_file,claude,manifest["model"])
+            else:
+                call_agent(attempt,task,rep,arm,task_file,jar,manifest)
         except (OSError,subprocess.TimeoutExpired) as exc:
             save(attempt/"process-error.json",{"type":type(exc).__name__})
     runner=attempt/"runs.json"
     if runner.is_file():
         row=get_result(runner,task,rep)
+        if row["exitReason"]=="unexpected_model":
+            raise RuntimeError("Claude used a different or unreported model. The batch stopped before further requests.")
         pause=blocked(row)
         if pause:
             save(attempt/"provider-block.json",pause)
@@ -184,6 +200,8 @@ def build_report(state,suite,manifest,phase,pause=None):
                 cost[arm]["attempts_without_usage"]+=1
                 continue
             row=get_result(attempt/"runs.json",t,rep)
+            if row.get("inputTokens") is None or row.get("outputTokens") is None:
+                cost[arm]["attempts_without_usage"]+=1
             for target, source in (("requests","requests"),("input_tokens","inputTokens"),
                                    ("output_tokens","outputTokens")):
                 cost[arm][target]+=row.get(source) or 0
@@ -235,8 +253,10 @@ def build_report(state,suite,manifest,phase,pause=None):
         writer.writeheader()
         writer.writerows(repeated)
     os.replace(temp,csv_path)
-    lines=["# Simple CLI 缺陷检出 A/B", "",
-           f"{MODEL}，A 关闭复核，B 开启复核，每题每组 {manifest['repeats']} 次。",
+    measure="Claude 会话轮次" if manifest["request_measure"]=="agent_turns" else "模型请求"
+    lines=["# 缺陷检出 A/B", "",
+           f"{manifest['driver']} Harness，OpenCode Go {manifest['model']}，"
+           f"A 关闭复核，B 开启复核，每题每组 {manifest['repeats']} 次。",
            f"状态为 {phase}，已保存 {len(cells)}/{len(plan)} 份任务结果。","",
            "| 题集 | 组别 | 检出/可评分 | 检出率 | 漏检或无可用测试 | 无法评分 | 待运行 |",
            "| --- | --- | ---: | ---: | ---: | ---: | ---: |"]
@@ -245,7 +265,7 @@ def build_report(state,suite,manifest,phase,pause=None):
             rate=f"{c['rate_pct']}%" if c["rate_pct"] is not None else "—"
             lines.append(f"| {label} | {arm} | {c['detected']}/{c['assessed']} | {rate} | "
                          f"{c['missed_or_unusable']} | {c['unscored']} | {c['pending']} |")
-    lines+=["","| 组别 | 模型请求 | 输入 Token | 输出 Token | 合计 Token | 无用量记录的尝试 |",
+    lines+=["",f"| 组别 | {measure} | 输入 Token | 输出 Token | 合计 Token | 无用量记录的尝试 |",
             "| --- | ---: | ---: | ---: | ---: | ---: |"]
     for arm,c in cost.items():
         lines.append(f"| {arm} | {c['requests']} | {c['input_tokens']} | {c['output_tokens']} | "
@@ -299,7 +319,7 @@ def campaign(args):
                         item=next(items,None)
                         if item is None:
                             return
-                        future=pool.submit(execute_cell,item,state,suite,junit,jar,tf,manifest)
+                        future=pool.submit(execute_cell,item,state,suite,junit,jar,tf,manifest,args.claude_bin)
                         active[future]=item
                 submit()
                 while active:
@@ -323,6 +343,9 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite",required=True,type=Path)
     parser.add_argument("--state",required=True,type=Path)
+    parser.add_argument("--stack",choices=STACKS,default="simplecli-deepseek")
+    parser.add_argument("--claude-bin",type=Path,
+                        default=Path("/opt/simplecli-eval/tools/claude-code/claude"))
     parser.add_argument("--jar",type=Path,default=ROOT/"target/paicli-eval-1.0-SNAPSHOT.jar")
     parser.add_argument("--junit",type=Path)
     parser.add_argument("--release-manifest",type=Path)
