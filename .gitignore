@@ -29,3 +29,12 @@ temp_articles.json
 
 # 教程文章（本地保留，不入版本控制）
 docs/articles/
+
+# 面试备稿与宣传页（本地保留，不入版本控制）
+docs/interview.md
+docs/interview-upgrade-plan.md
+docs/interview-answers-corrected.md
+landing/
+site/
+ppt/
+docs/website/
