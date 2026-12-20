@@ -14,8 +14,6 @@ AI 编码助手进入 PaiCLI 仓库时先读这个文件：Codex 直接读取，
 - 启动画面显示的版本是 `v16.1.0`，Maven 打出的 jar 是 `paicli-1.0-SNAPSHOT.jar`，两者不一致是正常的
 - `PAI.md` 是项目级记忆，启动时放进 system prompt，写团队共享、长期不变的规则；个人的、会变化的事实用 `/save` 存成长期记忆
 - 下一步：MCP 的 OAuth 登录、sampling。面试题对齐升级（`docs/interview-upgrade-plan.md`）已全部完成，里面记着各项的取舍和实测数据
-- 配套教程和面试文章以 `docs/articles/` 为准，改完用 `tools/sync-articles-to-javabetter.sh` 同步到 javabetter.cn 的副本
-
 ### 评测（Native AgentBench）
 
 - 2026-09-05 起，用户因为 Token 消耗太大暂停了评测：**不要主动继续做评测代码，也不要主动调用真实模型或跑 Docker**。只在用户明确同意某一步时执行那一步，默认不开子代理
