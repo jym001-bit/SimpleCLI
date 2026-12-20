@@ -26,3 +26,6 @@ target/
 Thumbs.db
 /reports
 temp_articles.json
+
+# 教程文章（本地保留，不入版本控制）
+docs/articles/
