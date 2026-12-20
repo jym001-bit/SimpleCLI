@@ -33,7 +33,7 @@ class AgentMemoryHintTest {
             ));
             Agent agent = new Agent(llmClient);
 
-            agent.run("打开 https://www.yuque.com/itwanger/gykdzg 这个语雀文档");
+            agent.run("打开 https://www.yuque.com/demo-user/demo-doc 这个语雀文档");
             assertEquals(0, agent.getMemoryManager().getLongTermMemory().size());
 
             agent.run("你可以直接复用我已经登录的Chrome，记一下");
@@ -65,7 +65,7 @@ class AgentMemoryHintTest {
             ));
             Agent agent = new Agent(llmClient);
 
-            agent.run("打开 https://www.yuque.com/itwanger/gykdzg 这个语雀文档");
+            agent.run("打开 https://www.yuque.com/demo-user/demo-doc 这个语雀文档");
             // 模拟上一轮 web_fetch / 浏览器 MCP 结果已进入上下文。
             agent.getMemoryManager().getExternalContextTracker().record("web_fetch");
             agent.run("你可以直接复用我已经登录的Chrome，记一下");
