@@ -10,7 +10,7 @@ Langfuse 可以把一轮任务里的模型调用和工具调用显示为一条�
 
 在 Windows 上，未启用命令沙箱时 `execute_command` 通过 Windows PowerShell 执行；Linux/macOS 使用 Bash。代码搜索结果统一使用 `/` 作为相对路径分隔符，便于跨平台按路径继续读取文件。
 
-一个成熟的 Java Agent CLI 产品，对标 Claude Code，作者是沉默王二。从第一期的 `ReAct` 单代理循环逐步演进到第十六期的 `TUI 产品化`。
+一个对标 Claude Code 的 Java Agent CLI 产品，作者是姜奕名。从第一期的 `ReAct` 单代理循环逐步演进到第十六期的 `TUI 产品化`。
 
 当前进度：已完成第 16.1 期 inline 流式 TUI 形态修正、第 17 期 `LSP 诊断注入` MVP、第 18 期 `Git Side-History 快照与回滚` MVP、第 19 期 `Prompt 分层架构` MVP、第 20 期 `异步后台任务 + Runtime API` MVP、第 21 期 `图片复制粘贴输入` MVP、第 23 期 `微信 iLink 通道` 文本 MVP。
 
