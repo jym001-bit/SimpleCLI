@@ -1,6 +1,7 @@
 package com.paicli.render.inline;
 
 import com.paicli.llm.LlmClient;
+import com.paicli.render.ToolCallLabels;
 import com.paicli.tui.BlockRegistry;
 import com.paicli.tui.FoldableBlock;
 import org.junit.jupiter.api.Test;
@@ -95,26 +96,26 @@ class ToolCallRendererTest {
 
     @Test
     void toolLabelRendersBuiltinTools() {
-        assertEquals("📖 读取 1 个文件", ToolCallRenderer.toolLabel("read_file", 1));
-        assertEquals("✏️ 写入 2 个文件", ToolCallRenderer.toolLabel("write_file", 2));
-        assertEquals("⚡ 执行 1 条命令", ToolCallRenderer.toolLabel("execute_command", 1));
+        assertEquals("📖 读取 1 个文件", ToolCallLabels.toolLabel("read_file", 1));
+        assertEquals("✏️ 写入 2 个文件", ToolCallLabels.toolLabel("write_file", 2));
+        assertEquals("⚡ 执行 1 条命令", ToolCallLabels.toolLabel("execute_command", 1));
     }
 
     @Test
     void toolLabelRendersMcpTool() {
         assertEquals("🔌 调用 MCP 工具 chrome-devtools.click",
-                ToolCallRenderer.toolLabel("mcp__chrome-devtools__click", 1));
+                ToolCallLabels.toolLabel("mcp__chrome-devtools__click", 1));
     }
 
     @Test
     void extractKeyParamPullsOutPath() {
         assertEquals("README.md",
-                ToolCallRenderer.extractKeyParam("read_file", "{\"path\":\"README.md\"}"));
+                ToolCallLabels.extractKeyParam("read_file", "{\"path\":\"README.md\"}"));
     }
 
     @Test
     void extractKeyParamReturnsEmptyForNullArgs() {
-        assertEquals("", ToolCallRenderer.extractKeyParam("read_file", null));
+        assertEquals("", ToolCallLabels.extractKeyParam("read_file", null));
     }
 
     private static LlmClient.ToolCall tc(String name, String args) {
