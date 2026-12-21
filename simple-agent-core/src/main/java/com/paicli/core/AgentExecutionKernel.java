@@ -114,8 +114,8 @@ public final class AgentExecutionKernel {
 
     /**
      * 共享的执行循环次序：①检查取消与预算准入，再由应用侧维护上下文并给出工具清单
-     * ②请求一次模型轮（取消先过门），无工具调用就是最终正文 ③带工具调用的轮次先回灌
-     * 助手消息，再经网关执行工具、把结果回填。每个阶段的具体动作由应用侧 {@link LoopBody}
+     * ②请求一次模型轮（取消先过门），无工具调用就是最终正文 ③带工具调用的轮次先按
+     * 原始批次记一次工具预算，再回灌助手消息，经网关执行工具、把结果回填。每个阶段的具体动作由应用侧 {@link LoopBody}
      * 实现；模型请求的 IOException 和循环内的运行时异常不在这里分派——转成结果还是原样
      * 抛出属于各模式的失败策略，由调用方自己的 catch 决定。
      */
@@ -153,6 +153,8 @@ public final class AgentExecutionKernel {
             }
             LlmClient.ChatResponse response = modelTurn.response();
             if (response.hasToolCalls()) {
+                // 按模型返回的原始工具批次记一次预算（整个批次一条记录，不是按工具数计费）。
+                budget.recordToolCalls(response.toolCalls());
                 body.beforeToolExecution(iteration, response);
                 body.afterToolExecution(iteration, executeToolCalls(response.toolCalls(), preparation.gateway()));
                 continue;
@@ -197,7 +199,7 @@ public final class AgentExecutionKernel {
         /** ② 模型不再调用工具，给出最终正文。 */
         T finalResponse(int iteration, LlmClient.ChatResponse response);
 
-        /** ③ 助手消息带工具调用：追加消息、渲染、记预算（内核随后经网关执行这批调用）。 */
+        /** ③ 助手消息带工具调用：追加消息、渲染（预算由内核在本分支统一记录，随后经网关执行这批调用）。 */
         void beforeToolExecution(int iteration, LlmClient.ChatResponse response);
 
         /** ③ 工具结果回灌对话、Skill 注入、图片消息、停滞提醒。 */

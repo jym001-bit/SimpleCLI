@@ -445,7 +445,6 @@ public class Agent {
         public void beforeToolExecution(int iteration, LlmClient.ChatResponse response) {
             appendReasoning(reasoningTranscript, response.reasoningContent());
             log.info("LLM requested {} tool call(s) in iteration {}", response.toolCalls().size(), iteration);
-            budget.recordToolCalls(response.toolCalls());//停止判断
             // 添加助手消息（包含工具调用）
             appendConversationMessage(LlmClient.Message.assistant(
                     response.reasoningContent(),

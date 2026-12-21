@@ -383,7 +383,6 @@ public class SubAgent {
 
         @Override
         public void beforeToolExecution(int iteration, LlmClient.ChatResponse response) {
-            budget.recordToolCalls(response.toolCalls());
             printToolCalls(out,
                     activeToolPolicy.visibleToolCalls(response.toolCalls(), exposure));
             appendConversationMessage(LlmClient.Message.assistant(

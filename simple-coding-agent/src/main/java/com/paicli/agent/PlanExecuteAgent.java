@@ -949,7 +949,6 @@ public class PlanExecuteAgent {
                     response.reasoningContent() == null ? 0 : response.reasoningContent().length(),
                     response.content() == null ? 0 : response.content().length());
             // 有工具调用：执行工具并将结果回灌到消息历史
-            budget.recordToolCalls(response.toolCalls());
             printToolCalls(out, taskToolPolicy.visibleToolCalls(response.toolCalls(), exposure));
             appendTaskMessage(messages, actor, "llm_response", LlmClient.Message.assistant(
                     response.reasoningContent(),
