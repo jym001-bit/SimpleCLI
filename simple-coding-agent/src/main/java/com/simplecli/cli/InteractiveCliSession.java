@@ -38,6 +38,7 @@ import com.simplecli.rag.CodeRetriever;
 import com.simplecli.rag.CodeRelation;
 import com.simplecli.rag.SearchResultFormatter;
 import com.simplecli.ai.runtime.CancellationContext;
+import com.simplecli.runtime.ModeAgents;
 import com.simplecli.runtime.RootTaskScope;
 import com.simplecli.runtime.RootTaskLlmClient;
 import com.simplecli.observability.LangfuseTelemetry;
@@ -986,40 +987,19 @@ final class InteractiveCliSession {
 
 
     static PlanExecuteAgent createPlanAgent(LlmClient llmClient, Agent reactAgent,
-                                            PlanExecuteAgent.PlanReviewHandler reviewHandler) {
-        PlanExecuteAgent planAgent = new PlanExecuteAgent(
-                llmClient,
-                reactAgent.getToolRegistry(),
-                reactAgent.getMemoryManager(),
-                reviewHandler,
-                System.out
-        );
-        planAgent.setConversationLedger(reactAgent.getConversationLedger());
-        return planAgent;
-    }
-
-
-    static PlanExecuteAgent createPlanAgent(LlmClient llmClient, Agent reactAgent,
                                                     Terminal terminal, LineReader lineReader, PrintStream out) {
         out.println("📋 使用 Plan-and-Execute 模式\n");
-        PlanExecuteAgent planAgent = new PlanExecuteAgent(
+        return ModeAgents.planAgent(
                 llmClient,
-                reactAgent.getToolRegistry(),
-                reactAgent.getMemoryManager(),
+                reactAgent,
                 createPlanReviewHandler(terminal, lineReader, out),
-                out
-        );
-        planAgent.setConversationLedger(reactAgent.getConversationLedger());
-        return planAgent;
+                out);
     }
 
 
     static AgentOrchestrator createTeamAgent(LlmClient llmClient, Agent reactAgent, PrintStream out) {
         out.println("👥 使用 Multi-Agent 协作模式\n");
-        AgentOrchestrator orchestrator =
-                new AgentOrchestrator(llmClient, reactAgent.getToolRegistry(), reactAgent.getMemoryManager(), out);
-        orchestrator.setConversationLedger(reactAgent.getConversationLedger());
-        return orchestrator;
+        return ModeAgents.teamAgent(llmClient, reactAgent, out);
     }
 
 

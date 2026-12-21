@@ -13,6 +13,7 @@ import com.simplecli.memory.MemoryCommandArgs;
 import com.simplecli.memory.MemoryEntry;
 import com.simplecli.memory.MemoryManager;
 import com.simplecli.runtime.ExecutionService;
+import com.simplecli.runtime.ModeAgents;
 import com.simplecli.runtime.RootTaskScope;
 import com.simplecli.snapshot.RestoreResult;
 import com.simplecli.snapshot.SnapshotService;
@@ -294,17 +295,15 @@ public final class TuiSessionController implements AutoCloseable {
     private ExecutionOutcome executeMode(String input, RunMode mode, TaskContract contract, PrintStream out) {
         return switch (mode) {
             case REACT -> reactAgent.runWithOutcome(input, contract);
+            // TUI 入口策略差异：计划不经人工审阅直接执行（全屏界面没有审阅按键流），
+            // 逐轮汇总照旧显示；交互式 CLI 走的是它自己的人工审阅回调。
             case PLAN -> {
-                PlanExecuteAgent planAgent = new PlanExecuteAgent(llmClient,
-                        reactAgent.getToolRegistry(), reactAgent.getMemoryManager(),
+                PlanExecuteAgent planAgent = ModeAgents.planAgent(llmClient, reactAgent,
                         (goal, plan) -> PlanExecuteAgent.PlanReviewDecision.execute(), out);
-                planAgent.setConversationLedger(reactAgent.getConversationLedger());
                 yield planAgent.runWithOutcome(input, contract);
             }
             case TEAM -> {
-                AgentOrchestrator orchestrator = new AgentOrchestrator(llmClient,
-                        reactAgent.getToolRegistry(), reactAgent.getMemoryManager(), out);
-                orchestrator.setConversationLedger(reactAgent.getConversationLedger());
+                AgentOrchestrator orchestrator = ModeAgents.teamAgent(llmClient, reactAgent, out);
                 yield orchestrator.runWithOutcome(input, contract);
             }
         };
