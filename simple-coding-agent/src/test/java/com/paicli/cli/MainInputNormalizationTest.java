@@ -46,13 +46,21 @@ class MainInputNormalizationTest {
     }
 
     @Test
-    void startupHintsKeepSlashCommandDetailsOutOfInitialScreen() {
-        List<String> hints = CliStatusDisplay.startupHints();
+    void startupBannerKeepsSlashCommandDetailsOutOfInitialScreen() {
+        // 普通和行内两个界面都从 startupBannerLines 生成首屏，这里断言实际输出：
+        // 首屏只留 "/ 命令" 指针，不铺开 /model、/index、/skill 的详细用法。
+        List<String> lines = CliStatusDisplay.startupBannerLines();
+        String screen = String.join("\n", lines);
 
-        assertTrue(hints.stream().anyMatch(hint -> hint.contains("输入 '/' 后按 Tab 补全命令")));
-        assertTrue(hints.stream().noneMatch(hint -> hint.contains("/model")));
-        assertTrue(hints.stream().noneMatch(hint -> hint.contains("/index [路径]")));
-        assertTrue(hints.stream().noneMatch(hint -> hint.contains("/skill list")));
+        assertTrue(screen.contains("/ 命令"), screen);
+        assertFalse(screen.contains("/model"), screen);
+        assertFalse(screen.contains("/index [路径]"), screen);
+        assertFalse(screen.contains("/skill list"), screen);
+
+        // Tab 补全提示实际出现在按 Tab 弹出的命令选择列表里，不在首屏。
+        String choices = CliStatusDisplay.formatSlashCommandChoices(120);
+        assertTrue(choices.contains("Tab 补全"), choices);
+        assertTrue(choices.contains("/model"), choices);
     }
 
     @Test

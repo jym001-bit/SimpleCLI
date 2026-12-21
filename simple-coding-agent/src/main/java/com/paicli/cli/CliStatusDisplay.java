@@ -147,17 +147,6 @@ final class CliStatusDisplay {
     }
 
 
-    static List<String> startupHints() {
-        return List.of(
-                "输入你的问题或任务",
-                "输入 '/' 后按 Tab 补全命令",
-                "输入 '@server:protocol://path' 可显式引用 MCP resource",
-                "任务运行中按 ESC 取消当前任务",
-                "默认模式是 ReAct"
-        );
-    }
-
-
     record SlashCommandHint(String insertText, String display, String description) {
     }
 
@@ -596,15 +585,6 @@ final class CliStatusDisplay {
         } catch (NumberFormatException e) {
             return defaultN;
         }
-    }
-
-
-    private static void printStartupHints(PrintStream out) {
-        out.println("💡 提示:");
-        for (String hint : startupHints()) {
-            out.println("   - " + hint);
-        }
-        out.println();
     }
 
 
