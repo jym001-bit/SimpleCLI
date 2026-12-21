@@ -17,19 +17,23 @@
 - `simple-tui`：终端纯组件（`com.paicli.tui`）：宽度探测、ANSI 转义、Markdown 渲染、表格、行内状态栏/活动显示/折叠块、计划审阅按键解析、代码高亮（`highlight/` 子包）。只依赖 JLine。应用层的 `render/`（行内与纯文本 Renderer）和 `tui/lanterna/`（全屏界面装配）把模型增量、工具进度和结束事件映射到这些组件；`Renderer` 接口保留在应用侧，作为迁移期的兼容入口。
 - `simple-eval`：评测层（`com.paicli.eval` 包）：AgentBench 黑盒 runner、headless 入口、协调器、评分与独立验证器。单向依赖应用，应用字节码里不出现任何 `com.paicli.eval` 引用（`AppClassesNeverReferenceEvalTest` 守卫）；聚合 jar 复制到根 `target/paicli-eval-1.0-SNAPSHOT.jar`，评测入口统一 `java -cp` 它运行，trusted runner 仍是根 `target/paicli-1.0-SNAPSHOT-agentbench-runner.jar`。
 
-## 1. 启动装配顺序（实测 `Main.java`）
+## 1. 启动装配顺序（实测 `Main.java` / `cli/InteractiveCliSession.java`）
+
+`Main.main()` 只是进程入口：`CliStartup` 配置 AWT 与日志后，微信命令和 Runtime API 提前分流，其余进 `InteractiveCliSession.run()` 完成装配。
 
 | 顺序 | 动作 | 位置 |
 |---|---|---|
-| 1 | `LlmClientFactory.createFromConfig(config)` 建默认模型客户端 | `Main.java:231` |
-| 2 | `new HitlToolRegistry(hitlHandler)` 建工具拦截层 | `Main.java:243` |
-| 3 | `new McpServerManager(hitlToolRegistry, Path.of("."))` 启动 MCP（最多等 8s，不阻塞首屏） | `Main.java:247` |
-| 4 | `RendererFactory.create(RendererFactory.resolveMode(), terminal)` 选渲染器 | `Main.java:285` |
-| 5 | `new Agent(llmClient, hitlToolRegistry)` 建 ReAct 主循环 | `Main.java:329` |
-| 6 | `/plan` → `PlanExecuteAgent`；`/team` → `new AgentOrchestrator(...)` 复用同一 ToolRegistry / MemoryManager | `Main.java:1091`、`Main.java:1116` |
-| 7 | `RuntimeApiServer` 独立启动路径 | `Main.java:885` |
+| 1 | `LlmClientFactory.createFromConfig(config)` 建默认模型客户端 | `InteractiveCliSession.run()` |
+| 2 | `new TerminalHitlHandler` + `SwitchableHitlHandler`，`new HitlToolRegistry(hitlHandler)` 建工具拦截层 | `InteractiveCliSession.run()` |
+| 3 | `new McpServerManager(hitlToolRegistry, Path.of("."))` 启动 MCP（最多等 8s，不阻塞首屏） | `InteractiveCliSession.run()` |
+| 4 | `RendererFactory.create(RendererFactory.resolveMode(), terminal)` 选渲染器；`RendererHitlHandler` 接管审批 UI，`hitlHandler.setDelegate` 随界面切换 | `InteractiveCliSession.run()` |
+| 5 | `new Agent(llmClient, hitlToolRegistry)` 建 ReAct 主循环 | `InteractiveCliSession.run()` |
+| 6 | `/plan` → `ModeAgents.planAgent(...)`；`/team` → `ModeAgents.teamAgent(...)` 复用同一 ToolRegistry / MemoryManager / ConversationLedger；全屏 TUI 的同类入口也走同一装配（审阅回调按入口策略传入：CLI 人工审阅，TUI 自动执行） | `cli/InteractiveCliSession` 与 `tui/lanterna/TuiSessionController` 共用 `runtime/ModeAgents` |
+| 7 | `HeadlessTaskEntry.startRuntimeApiAndBlock(args)` 独立启动 Runtime API | `Main.main()` |
 
-微信通道是**另一条装配路径**：`WechatCommandMain.isWechatCommand(args)` 提前分流（`Main.java:214`），`WechatAgentSession` 自建 `new Agent(client, registry)`，其中 `registry = WechatToolRegistry(new WechatPolicyDecider(...))` —— 即微信链路**不走** CLI 的 `HitlToolRegistry`。
+TUI 全屏是同一装配里的一个分支：`PAICLI_TUI` / renderer=lanterna 时走 `TuiBootstrap.launch(...)`，初始化失败时切回终端 HITL 处理器继续 CLI 循环（`InteractiveCliSession.run()` 的 TUI 分支）。
+
+微信通道是**另一条装配路径**：`WechatCommandMain.isWechatCommand(args)` 提前分流（`Main.main()`），`WechatAgentSession` 自建 `new Agent(client, registry)`，其中 `registry = WechatToolRegistry(new WechatPolicyDecider(...))` —— 即微信链路**不走** CLI 的 `HitlToolRegistry`。
 
 ## 2. 三条执行路径
 
@@ -41,7 +45,7 @@
 
 ## 3. 工具与治理
 
-- 内置工具（`tool/ToolRegistry.java` 实测 12 个）：`read_file` `write_file` `list_dir` `glob_files` `grep_code` `execute_command` `create_project` `search_code` `web_search` `web_fetch` `revert_turn` `load_skill`
+- 内置工具（`tool/ToolRegistry.java` 实测 18 个）：`read_file` `write_file` `edit_file` `list_dir` `glob_files` `grep_code` `execute_command` `create_project` `search_code` `web_search` `web_fetch` `browser_connect` `browser_disconnect` `browser_status` `save_memory` `load_skill` `save_skill_reference` `revert_turn`
 - 代码检索：`tool/RipgrepCodeSearchEngine.java` 优先用本机 ripgrep，缺失时回退 `JavaCodeSearchEngine`
 - **拦截顺序：HitlToolRegistry → ToolRegistry → PathGuard/CommandGuard**；用户无法批准被策略拒绝的请求
 - 策略层：`policy/PathGuard.java`（强制路径限定项目根）、`policy/CommandGuard.java`（辅助黑名单，非主防线）、`policy/AuditLog.java`（默认 `~/.paicli/audit`）
@@ -63,7 +67,7 @@
 
 ## 6. 模型接入
 
-`llm/LlmClientFactory.java` 支持的 provider（实测 case 分支）：`glm` · `deepseek` · `step` · `kimi` · `freellmapi` · `xfyun` · `agnes`；并做别名归一（如 `stepfun`→`step`、`moonshot`→`kimi`、`iflytek`→`xfyun`、`sapiens`→`agnes`）。
+`llm/LlmClientFactory.java` 支持的 provider（实测 case 分支）：`glm` · `deepseek` · `hunyuan` · `step` · `kimi` · `opencode-go` · `freellmapi` · `xfyun` · `agnes`；并做别名归一（如 `stepfun`→`step`、`hy4`/`tencent-hunyuan`→`hunyuan`、`moonshot`→`kimi`、`free-llm-api`→`freellmapi`、`iflytek`→`xfyun`、`sapiens`→`agnes`）。
 
 两个易踩的坑（来自 `AGENTS.md`，与代码行为一致）：
 - DeepSeek 默认强制 HTTP/1.1，且按**纯文本 provider** 处理：历史/工具回灌中的图片 `ContentPart` 会被替换为文本，不能发 `image_url`
@@ -84,7 +88,7 @@
 | 改动 | 必须同步 |
 |---|---|
 | 行为 | `AGENTS.md` / `README.md`（状态变化才动 `ROADMAP.md`） |
-| 命令入口 | `Main.java` + `CliCommandParser.java` + 测试 + 文档 |
+| 命令入口 | `InteractiveCliSession.java` + `CliCommandParser.java` + 测试 + 文档；进程入口选择看 `Main.java` |
 | 工具集 | `ToolRegistry.java` + 三条路径提示词 + 可能 `Planner` 提示词 + 文档 |
 | 模型/接口 | 对应 `*Client.java` + `LlmClientFactory.java` + `.env.example` + 文档 |
 | HITL/策略 | `policy/` + `ToolRegistry` + `HitlToolRegistry` + 提示词 + `.env.example` + 文档 + 测试 |
@@ -94,7 +98,7 @@
 
 ## 9. 当前已知边界（路线图有、但未交付）
 
-容器/VM 沙箱 · MCP OAuth / sampling / server 自动重启。**不要把 `ROADMAP.md` 的"将来要做"当成"现在已有"。**
+容器/VM 沙箱 · MCP OAuth / sampling · HTTP 类型 MCP server 的断线重连（stdio 子进程的意外退出与 ping 卡死自动重启已交付，重连缺口只在 HTTP 类型）。**不要把 `ROADMAP.md` 的"将来要做"当成"现在已有"。**
 
 ---
 
