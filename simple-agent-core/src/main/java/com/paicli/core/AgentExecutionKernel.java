@@ -1,5 +1,6 @@
 package com.paicli.core;
 
+import com.paicli.llm.ContextOverflowClassifier;
 import com.paicli.llm.LlmClient;
 import com.paicli.llm.LlmTraceLogger;
 import com.paicli.ai.runtime.CancellationContext;
@@ -140,18 +141,22 @@ public final class AgentExecutionKernel {
             }
             int iteration = admission.iteration();
             IterationPreparation preparation = body.prepareIteration(iteration);
-            ModelTurn modelTurn = requestModelTurn(
+            ModelTurn modelTurn = requestModelTurnWithRecovery(
                     client,
                     messages,
-                    preparation.tools(),
+                    preparation,
                     streamHandler,
                     budget,
                     logger,
-                    operation + " iteration=" + iteration);
+                    operation + " iteration=" + iteration,
+                    iteration,
+                    body);
             if (modelTurn.cancelled()) {
                 return body.cancelledDuringModelTurn();
             }
             LlmClient.ChatResponse response = modelTurn.response();
+            // 成功拿到响应说明本轮模型调用已有进展，各模式在这里重置溢出恢复状态。
+            body.modelTurnAccepted(iteration, response);
             if (response.hasToolCalls()) {
                 // 按模型返回的原始工具批次记一次预算（整个批次一条记录，不是按工具数计费）。
                 budget.recordToolCalls(response.toolCalls());
@@ -160,6 +165,127 @@ public final class AgentExecutionKernel {
                 continue;
             }
             return body.finalResponse(iteration, response);
+        }
+    }
+
+    /** 每次独立模型请求最多允许一次“压缩后重试”，防止恢复逻辑自身形成死循环。 */
+    private static final int MAX_RECOVERY_ATTEMPTS_PER_REQUEST = 1;
+
+    /**
+     * 执行一次模型请求，并在明确属于上下文溢出（或可恢复的输出截断）时询问 LoopBody 是否已修复上下文。
+     *
+     * <p>三条边界：</p>
+     * <ul>
+     *   <li>已经向流式监听器交付过任何增量文本时不再重试，避免重复输出；</li>
+     *   <li>重试不重新进入迭代（不调用 {@code admitIteration}，不重复记录工具预算），只是同一轮模型请求再发一次；</li>
+     *   <li>普通网络/鉴权/限流/400 参数错误不会进入这里，仍按原路径抛出或由供应商重试策略处理。</li>
+     * </ul>
+     */
+    private static <T> ModelTurn requestModelTurnWithRecovery(
+            LlmClient client,
+            List<LlmClient.Message> messages,
+            IterationPreparation preparation,
+            LlmClient.StreamListener streamHandler,
+            AgentBudget budget,
+            Logger logger,
+            String operation,
+            int iteration,
+            LoopBody<T> body) throws IOException {
+        int recoveryAttempts = 0;
+        while (true) {
+            if (CancellationContext.isCancelled()) {
+                return new ModelTurn(null, true);
+            }
+            DeliveredOutputListener tracked = new DeliveredOutputListener(streamHandler);
+            LlmClient.ChatResponse response;
+            try {
+                response = requestAndAccount(
+                        client, messages, preparation.tools(), tracked, budget, logger, operation);
+            } catch (IOException failure) {
+                if (CancellationContext.isCancelled()) {
+                    return new ModelTurn(null, true);
+                }
+                if (tracked.delivered() || !ContextOverflowClassifier.isContextOverflow(failure)) {
+                    throw failure;
+                }
+                ContextRecoveryDecision decision = body.recoverFromModelFailure(
+                        iteration, ContextRecoveryTrigger.CONTEXT_OVERFLOW, failure);
+                if (CancellationContext.isCancelled()) {
+                    return new ModelTurn(null, true);
+                }
+                if (decision == null || decision.action() == ContextRecoveryDecision.Action.NOT_HANDLED) {
+                    throw failure;
+                }
+                if (decision.action() == ContextRecoveryDecision.Action.FAILED) {
+                    throw decision.failure() != null
+                            ? decision.failure()
+                            : new IOException("上下文溢出恢复失败", failure);
+                }
+                if (recoveryAttempts >= MAX_RECOVERY_ATTEMPTS_PER_REQUEST) {
+                    throw new IOException(
+                            "上下文溢出恢复失败：已完成一次压缩重试后仍然超出模型上下文窗口。"
+                                    + "请减少输入或切换到更大上下文窗口的模型。", failure);
+                }
+                recoveryAttempts++;
+                continue;
+            }
+            if (CancellationContext.isCancelled()) {
+                return new ModelTurn(null, true);
+            }
+            // 只有明确标记为长度截断、没有工具调用（协议状态安全）且尚未向用户输出任何增量时才尝试恢复。
+            if (response.truncated() && !response.hasToolCalls() && !tracked.delivered()) {
+                ContextRecoveryDecision decision = body.recoverFromModelFailure(
+                        iteration, ContextRecoveryTrigger.TRUNCATED_RESPONSE,
+                        new IOException("模型输出因长度限制被截断"));
+                if (CancellationContext.isCancelled()) {
+                    return new ModelTurn(null, true);
+                }
+                if (decision != null && decision.action() == ContextRecoveryDecision.Action.RETRY) {
+                    if (recoveryAttempts >= MAX_RECOVERY_ATTEMPTS_PER_REQUEST) {
+                        throw new IOException(
+                                "模型输出截断恢复失败：已完成一次压缩重试后输出仍被截断。");
+                    }
+                    recoveryAttempts++;
+                    continue;
+                }
+                if (decision != null && decision.action() == ContextRecoveryDecision.Action.FAILED) {
+                    throw decision.failure() != null
+                            ? decision.failure()
+                            : new IOException("模型输出截断恢复失败");
+                }
+                // NOT_HANDLED：保持既有行为，把截断的响应交给 finalResponse。
+            }
+            return new ModelTurn(response, false);
+        }
+    }
+
+    /** 包装流式监听器，只观察是否真的向消费者交付过非空增量，不改变任何回调行为。 */
+    private static final class DeliveredOutputListener implements LlmClient.StreamListener {
+        private final LlmClient.StreamListener delegate;
+        private boolean delivered;
+
+        private DeliveredOutputListener(LlmClient.StreamListener delegate) {
+            this.delegate = delegate == null ? LlmClient.StreamListener.NO_OP : delegate;
+        }
+
+        @Override
+        public void onReasoningDelta(String delta) {
+            if (delegate != LlmClient.StreamListener.NO_OP && delta != null && !delta.isEmpty()) {
+                delivered = true;
+            }
+            delegate.onReasoningDelta(delta);
+        }
+
+        @Override
+        public void onContentDelta(String delta) {
+            if (delegate != LlmClient.StreamListener.NO_OP && delta != null && !delta.isEmpty()) {
+                delivered = true;
+            }
+            delegate.onContentDelta(delta);
+        }
+
+        private boolean delivered() {
+            return delivered;
         }
     }
 
@@ -204,6 +330,22 @@ public final class AgentExecutionKernel {
 
         /** ③ 工具结果回灌对话、Skill 注入、图片消息、停滞提醒。 */
         void afterToolExecution(int iteration, List<ToolExecutionResult> toolResults);
+
+        /**
+         * 成功拿到一次模型响应（即将进入工具分支或最终回答）时调用。
+         * 各模式用它重置“本轮已尝试溢出恢复”状态并更新用量跟踪。
+         */
+        default void modelTurnAccepted(int iteration, LlmClient.ChatResponse response) {
+        }
+
+        /**
+         * 模型请求失败或响应被长度截断时调用，由各模式决定是否压缩上下文并重试。
+         * 默认不处理，保持原有失败/截断行为。
+         */
+        default ContextRecoveryDecision recoverFromModelFailure(
+                int iteration, ContextRecoveryTrigger trigger, IOException failure) {
+            return ContextRecoveryDecision.notHandled();
+        }
     }
 
     public record ModelTurn(LlmClient.ChatResponse response, boolean cancelled) {

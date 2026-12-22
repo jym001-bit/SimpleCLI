@@ -137,6 +137,19 @@ public final class ConversationLedger {
                 metadata == null ? Map.of() : Map.copyOf(metadata));
     }
 
+    /**
+     * 严格追加事件：写入失败时抛出 IOException，供压缩提交等需要“失败就回滚内存上下文”的路径使用。
+     * 关闭的 ledger 仍按无操作成功处理。
+     */
+    public void appendEventStrict(String event, String mode, String actor, String source,
+                                  Map<String, Object> metadata) throws IOException {
+        if (!enabled) {
+            return;
+        }
+        appendOrThrow(normalize(event, "event"), mode, actor, source, null,
+                metadata == null ? Map.of() : Map.copyOf(metadata));
+    }
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -215,7 +228,19 @@ public final class ConversationLedger {
 
     private synchronized void append(String event, String mode, String actor, String source,
                                      LlmClient.Message message, Map<String, Object> metadata) {
-        long sequence = nextSequence.getAndIncrement();
+        long sequence = nextSequence.get();
+        try {
+            appendOrThrow(event, mode, actor, source, message, metadata);
+        } catch (IOException e) {
+            log.error("Failed to append conversation ledger event: session={}, sequence={}, event={}",
+                    sessionId, sequence, event, e);
+        }
+    }
+
+    private synchronized void appendOrThrow(String event, String mode, String actor, String source,
+                                            LlmClient.Message message, Map<String, Object> metadata)
+            throws IOException {
+        long sequence = nextSequence.get();
         Entry entry = new Entry(
                 SCHEMA_VERSION,
                 sessionId,
@@ -228,23 +253,20 @@ public final class ConversationLedger {
                 message,
                 metadata
         );
-        try {
-            byte[] json = MAPPER.writeValueAsBytes(entry);
-            ByteBuffer buffer = ByteBuffer.allocate(json.length + 1);
-            buffer.put(json).put((byte) '\n').flip();
-            try (FileChannel channel = FileChannel.open(
-                    file,
-                    StandardOpenOption.WRITE,
-                    StandardOpenOption.APPEND)) {
-                while (buffer.hasRemaining()) {
-                    channel.write(buffer);
-                }
-                channel.force(false);
+        byte[] json = MAPPER.writeValueAsBytes(entry);
+        ByteBuffer buffer = ByteBuffer.allocate(json.length + 1);
+        buffer.put(json).put((byte) '\n').flip();
+        try (FileChannel channel = FileChannel.open(
+                file,
+                StandardOpenOption.WRITE,
+                StandardOpenOption.APPEND)) {
+            while (buffer.hasRemaining()) {
+                channel.write(buffer);
             }
-        } catch (IOException e) {
-            log.error("Failed to append conversation ledger event: session={}, sequence={}, event={}",
-                    sessionId, sequence, event, e);
+            channel.force(false);
         }
+        // 只有真正落盘成功才推进序号，避免写入失败后留下无法解释的序号空洞。
+        nextSequence.incrementAndGet();
     }
 
     private static String classify(LlmClient.Message message) {

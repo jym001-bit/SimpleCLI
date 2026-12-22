@@ -93,6 +93,13 @@ public class SessionMemoryCompactor {
 
     /** 在阈值前异步生成或增量更新会话记忆，不阻塞主 Agent 调用。 */
     public boolean prepareIfNeeded(List<LlmClient.Message> history, int autoCompactTriggerTokens) {
+        return prepareIfNeeded(history, autoCompactTriggerTokens, TokenUsageRecorder.NONE);
+    }
+
+    /** 带用量回调的准备工作；摘要调用发生在后台线程，回调必须由调用方保证线程安全。 */
+    public boolean prepareIfNeeded(List<LlmClient.Message> history, int autoCompactTriggerTokens,
+                                   TokenUsageRecorder usageRecorder) {
+        TokenUsageRecorder recorder = usageRecorder == null ? TokenUsageRecorder.NONE : usageRecorder;
         if (!enabled || history == null || history.isEmpty() || autoCompactTriggerTokens <= 0) {
             return false;
         }
@@ -141,7 +148,7 @@ public class SessionMemoryCompactor {
 
             CompletableFuture<SummarySnapshot> future = CompletableFuture.supplyAsync(() -> {
                 try {
-                    String summary = summarizeIncrement(previousSummary, delta);
+                    String summary = summarizeIncrementFor(previousSummary, delta, recorder);
                     if (summary == null || summary.isBlank()) {
                         return null;
                     }
@@ -220,6 +227,20 @@ public class SessionMemoryCompactor {
     }
 
     protected String summarizeIncrement(String previousSummary, List<LlmClient.Message> messages) throws IOException {
+        return summarizeIncrement(previousSummary, messages, TokenUsageRecorder.NONE);
+    }
+
+    /** 兼容测试子类只重写两参 summarizeIncrement；正式带预算回调时走三参重载。 */
+    private String summarizeIncrementFor(String previousSummary, List<LlmClient.Message> messages,
+                                         TokenUsageRecorder recorder) throws IOException {
+        if (recorder == null || recorder == TokenUsageRecorder.NONE) {
+            return summarizeIncrement(previousSummary, messages);
+        }
+        return summarizeIncrement(previousSummary, messages, recorder);
+    }
+
+    protected String summarizeIncrement(String previousSummary, List<LlmClient.Message> messages,
+                                        TokenUsageRecorder usageRecorder) throws IOException {
         LlmClient client = llmClient;
         if (client == null) throw new IOException("LLM client not configured");
         String serialized = serialize(messages);
@@ -230,7 +251,19 @@ public class SessionMemoryCompactor {
                 LlmClient.Message.system("你是会话记忆整理器，只输出会话记忆本身，不调用工具。"),
                 LlmClient.Message.user(prompt)
         ), null);
-        return response == null ? null : response.content();
+        if (usageRecorder != null) {
+            usageRecorder.record(response);
+        }
+        if (response == null) {
+            return null;
+        }
+        if (response.truncated()) {
+            throw new IOException("session memory summary generation hit the token cap and is incomplete");
+        }
+        if (response.hasToolCalls()) {
+            throw new IOException("session memory summary response unexpectedly contained tool calls");
+        }
+        return response.content();
     }
 
     private int calculatePreserveFrom(List<LlmClient.Message> history) {
@@ -278,7 +311,11 @@ public class SessionMemoryCompactor {
         StringBuilder sb = new StringBuilder();
         for (LlmClient.Message message : messages) {
             sb.append(message.role().toUpperCase(Locale.ROOT)).append(": ");
-            if (message.content() != null) sb.append(message.content());
+            String content = message.content();
+            if ("tool".equals(message.role())) {
+                content = ConversationHistoryCompactor.truncateToolResultForSummary(content);
+            }
+            if (content != null) sb.append(content);
             if (message.toolCalls() != null) {
                 for (LlmClient.ToolCall call : message.toolCalls()) {
                     sb.append("\nTOOL_CALL ").append(call.function().name())

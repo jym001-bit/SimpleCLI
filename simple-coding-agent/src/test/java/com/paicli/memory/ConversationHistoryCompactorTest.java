@@ -284,6 +284,73 @@ class ConversationHistoryCompactorTest {
         assertEquals(2, client.prompts.size());
     }
 
+    @Test
+    void truncatedSummaryResponseIsNotCommitted() {
+        String summary = "## 当前目标与成功条件\n检查项目\n## 用户要求与已确认决定\n"
+                + "已确认事实\n## 已完成工作及证据\n已读取\n## 未解决问题与下一步\n继续";
+        LlmClient client = new SingleResponseClient(summary, "length", List.of());
+        ConversationHistoryCompactor compactor = new ConversationHistoryCompactor(client, 1);
+        List<LlmClient.Message> history = new ArrayList<>();
+        history.add(LlmClient.Message.system("SYSTEM"));
+        for (int i = 0; i < 3; i++) {
+            history.add(LlmClient.Message.user("Q" + i + " " + longText(2_000)));
+            history.add(LlmClient.Message.assistant("A" + i));
+        }
+        List<LlmClient.Message> before = List.copyOf(history);
+
+        assertFalse(compactor.compactIfNeeded(history, 100));
+        assertEquals(before, history);
+    }
+
+    @Test
+    void summaryResponseWithToolCallsIsNotCommitted() {
+        String summary = "## 当前目标与成功条件\n检查项目\n## 用户要求与已确认决定\n"
+                + "已确认事实\n## 已完成工作及证据\n已读取\n## 未解决问题与下一步\n继续";
+        LlmClient client = new SingleResponseClient(summary, "stop", List.of(new LlmClient.ToolCall(
+                "call-1", new LlmClient.ToolCall.Function("read_file", "{\"path\":\"a.txt\"}"))));
+        ConversationHistoryCompactor compactor = new ConversationHistoryCompactor(client, 1);
+        List<LlmClient.Message> history = new ArrayList<>();
+        history.add(LlmClient.Message.system("SYSTEM"));
+        for (int i = 0; i < 3; i++) {
+            history.add(LlmClient.Message.user("Q" + i + " " + longText(2_000)));
+            history.add(LlmClient.Message.assistant("A" + i));
+        }
+        List<LlmClient.Message> before = List.copyOf(history);
+
+        assertFalse(compactor.compactIfNeeded(history, 100));
+        assertEquals(before, history);
+    }
+
+    @Test
+    void largeToolResultsAreTruncatedInSummaryInputButUserTextIsKept() {
+        int limit = ConversationHistoryCompactor.MAX_TOOL_RESULT_SUMMARY_CHARS;
+        String toolText = "TOOL_HEAD " + "t".repeat(limit + 3_000) + " TOOL_TAIL";
+        String userText = "USER_HEAD " + "u".repeat(limit + 3_000) + " USER_TAIL";
+        List<LlmClient.Message> messages = List.of(
+                LlmClient.Message.tool("call-1", toolText),
+                LlmClient.Message.user(userText));
+
+        String rendered = String.join("", ConversationHistoryCompactor.renderSummaryChunks(messages));
+
+        assertTrue(rendered.contains("TOOL_HEAD"));
+        assertFalse(rendered.contains("TOOL_TAIL"));
+        assertTrue(rendered.contains("[... " + (toolText.length() - limit)
+                + " more characters truncated]"));
+        assertTrue(rendered.contains("USER_TAIL"));
+    }
+
+    @Test
+    void toolResultTruncationDoesNotSplitSurrogatePair() {
+        int limit = ConversationHistoryCompactor.MAX_TOOL_RESULT_SUMMARY_CHARS;
+        String content = "a".repeat(limit - 1) + "😀" + "b".repeat(100);
+
+        String truncated = ConversationHistoryCompactor.truncateToolResultForSummary(content);
+
+        assertTrue(truncated.startsWith("a".repeat(limit - 1)));
+        assertFalse(truncated.startsWith("a".repeat(limit - 1) + "\uD83D"));
+        assertTrue(truncated.contains("more characters truncated"));
+    }
+
     private static String longText(int chars) {
         StringBuilder sb = new StringBuilder(chars);
         for (int i = 0; i < chars; i++) sb.append('x');
@@ -321,6 +388,39 @@ class ConversationHistoryCompactorTest {
                     : prompt.contains("请仅整理下面已有的会话摘要") && !invalidRepair
                         ? STRUCTURED_SUMMARY : "PARTIAL_SUMMARY_" + prompts.size();
             return new ChatResponse("assistant", content, List.of(), 0, 0);
+        }
+
+        @Override
+        public ChatResponse chat(List<Message> messages, List<Tool> tools, StreamListener listener) {
+            return chat(messages, tools);
+        }
+
+        @Override
+        public String getModelName() {
+            return "test";
+        }
+
+        @Override
+        public String getProviderName() {
+            return "test";
+        }
+    }
+
+    private static final class SingleResponseClient implements LlmClient {
+        private final String content;
+        private final String finishReason;
+        private final List<ToolCall> toolCalls;
+
+        private SingleResponseClient(String content, String finishReason, List<ToolCall> toolCalls) {
+            this.content = content;
+            this.finishReason = finishReason;
+            this.toolCalls = toolCalls;
+        }
+
+        @Override
+        public ChatResponse chat(List<Message> messages, List<Tool> tools) {
+            return new ChatResponse("assistant", content, null, toolCalls,
+                    10, 10, 0, null, false, finishReason);
         }
 
         @Override

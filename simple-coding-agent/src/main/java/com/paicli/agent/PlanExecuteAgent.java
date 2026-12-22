@@ -1,14 +1,21 @@
 package com.paicli.agent;
 import com.paicli.core.AgentBudget;
 import com.paicli.core.AgentExecutionKernel;
+import com.paicli.core.ContextRecoveryDecision;
+import com.paicli.core.ContextRecoveryTrigger;
 import com.paicli.core.ToolExecutionResult;
 import com.paicli.observability.LangfuseTelemetry;
 
+import com.paicli.context.CompactionReason;
+import com.paicli.context.CompactionSettings;
+import com.paicli.context.ContextUsageTracker;
 import com.paicli.history.ConversationLedger;
 import com.paicli.llm.LlmClient;
 import com.paicli.lsp.LspDiagnosticReport;
 import com.paicli.memory.AutoCompactionManager;
+import com.paicli.memory.CompactionReport;
 import com.paicli.memory.MemoryManager;
+import com.paicli.memory.TokenUsageRecorder;
 import com.paicli.plan.*;
 import com.paicli.prompt.PromptAssembler;
 import com.paicli.prompt.PromptContext;
@@ -264,40 +271,97 @@ public class PlanExecuteAgent {
         }
     }
 
-    private void maybeCompactHistory(List<LlmClient.Message> messages, PrintStream out, String actor) {
-        int trigger = memoryManager.getContextProfile().compressionTriggerTokens();
-        int beforeMessages = messages.size();
+    private String modelKey() {
+        return llmClient == null ? "" : llmClient.getProviderName() + "/" + llmClient.getModelName();
+    }
+
+    private int effectiveTriggerTokens() {
+        com.paicli.context.ContextProfile profile = memoryManager.getContextProfile();
+        return autoCompactionManager.settings().triggerTokens(
+                profile.maxContextWindow(), profile.compressionTriggerTokens());
+    }
+
+    private long estimatePlanContextTokens(List<LlmClient.Message> messages, ContextUsageTracker tracker) {
+        int toolsTokens = 0;
         try {
-            AutoCompactionManager.Result result = autoCompactionManager.compactIfNeeded(messages, trigger);
+            toolsTokens = com.paicli.memory.MemoryEntry.estimateTokens(
+                    new com.fasterxml.jackson.databind.ObjectMapper()
+                            .writeValueAsString(toolRegistry.getToolDefinitions()));
+        } catch (Exception ignored) {
+            // 工具定义估算失败时只按消息估算，不影响压缩判断。
+        }
+        return tracker.estimate(messages, toolsTokens,
+                com.paicli.memory.TokenBudget::estimateMessagesTokens);
+    }
+
+    private void maybeCompactHistory(List<LlmClient.Message> messages, PrintStream out, String actor,
+                                     ContextUsageTracker tracker, long estimatedContextTokens,
+                                     TokenUsageRecorder usageRecorder) {
+        int trigger = effectiveTriggerTokens();
+        int beforeMessages = messages.size();
+        long beforeTokens = estimatedContextTokens > 0
+                ? estimatedContextTokens : estimatePlanContextTokens(messages, tracker);
+        List<LlmClient.Message> snapshot = List.copyOf(messages);
+        try {
+            AutoCompactionManager.Result result = autoCompactionManager.compactIfNeeded(
+                    messages, trigger, (int) Math.min(Integer.MAX_VALUE, beforeTokens), usageRecorder);
+            CompactionReport report = result.report();
+            boolean changed = result.clearedToolResults() > 0 || result.compacted();
+            if (!changed) {
+                if (report != null && report.failureReason() != null) {
+                    LangfuseTelemetry.recordCompaction(CompactionReason.THRESHOLD,
+                            report.strategy() == null ? "none" : report.strategy(),
+                            beforeTokens, estimatePlanContextTokens(messages, tracker), false,
+                            report.durationMs(), false);
+                }
+                return;
+            }
+            tracker.invalidate();
+            long afterTokens = estimatePlanContextTokens(messages, tracker);
             if (result.clearedToolResults() > 0) {
-                conversationLedger.appendEvent(
-                        "compaction",
-                        "plan",
-                        actor,
-                        "automatic",
-                        Map.of(
-                                "beforeMessages", beforeMessages,
-                                "afterMessages", messages.size(),
-                                "strategy", "tool_result_clearing",
-                                "clearedToolResults", result.clearedToolResults()));
+                Map<String, Object> metadata = CompactionRecords.metadata(CompactionReason.THRESHOLD,
+                        null, report, "tool_result_clearing", beforeTokens, afterTokens, 0,
+                        beforeMessages, messages.size());
+                metadata.put("clearedToolResults", result.clearedToolResults());
+                conversationLedger.appendEventStrict("compaction", "plan", actor, "automatic", metadata);
+                LangfuseTelemetry.recordCompaction(CompactionReason.THRESHOLD, "tool_result_clearing",
+                        beforeTokens, afterTokens, false, 0L, true);
             }
             if (result.compacted()) {
-                conversationLedger.appendEvent(
-                        "compaction",
-                        "plan",
-                        actor,
-                        "automatic",
-                        Map.of(
-                                "beforeMessages", beforeMessages,
-                                "afterMessages", messages.size(),
-                                "strategy", result.strategy().name().toLowerCase()));
+                String strategyName = report == null || report.strategy() == null
+                        ? result.strategy().name().toLowerCase() : report.strategy();
+                Map<String, Object> metadata = CompactionRecords.metadata(CompactionReason.THRESHOLD,
+                        null, report, strategyName, beforeTokens, afterTokens, 0,
+                        beforeMessages, messages.size());
+                conversationLedger.appendEventStrict("compaction", "plan", actor, "automatic", metadata);
+                LangfuseTelemetry.recordCompaction(CompactionReason.THRESHOLD, strategyName,
+                        beforeTokens, afterTokens, report != null && report.splitTurn(),
+                        report == null ? 0L : report.durationMs(), true);
                 if (out != null) {
                     out.println("📦 上下文接近窗口上限，已把早期对话压缩为摘要后继续。");
                 }
             }
+        } catch (IOException persistenceFailure) {
+            messages.clear();
+            messages.addAll(snapshot);
+            tracker.invalidate();
+            log.warn("plan compaction persistence failed; restored original messages", persistenceFailure);
         } catch (Exception e) {
+            messages.clear();
+            messages.addAll(snapshot);
+            tracker.invalidate();
             log.warn("conversationHistory compaction failed", e);
         }
+    }
+
+    private void commitRecoveryPlan(List<LlmClient.Message> messages, String actor,
+                                    CompactionReport report, CompactionReason reason, String trigger,
+                                    int contextTokensBefore, int contextTokensAfter,
+                                    int attempts, int beforeMessages) throws IOException {
+        String strategy = report == null || report.strategy() == null ? "none" : report.strategy();
+        Map<String, Object> metadata = CompactionRecords.metadata(reason, trigger, report, strategy,
+                contextTokensBefore, contextTokensAfter, attempts, beforeMessages, messages.size());
+        conversationLedger.appendEventStrict("compaction", "plan", actor, "overflow_recovery", metadata);
     }
 
     private String buildSkillIndex() {
@@ -855,6 +919,65 @@ public class PlanExecuteAgent {
         private final List<LlmClient.Message> messages;
         private final PrintStream out;
         private final RunawayGuard runawayGuard = new RunawayGuard();
+        private final ContextUsageTracker usageTracker = new ContextUsageTracker();
+        private final ContextRecoveryController recoveryController = new ContextRecoveryController();
+        private final ContextRecoveryController.RecoveryHost recoveryHost =
+                new ContextRecoveryController.RecoveryHost() {
+                    @Override
+                    public List<LlmClient.Message> history() {
+                        return messages;
+                    }
+
+                    @Override
+                    public CompactionSettings settings() {
+                        return autoCompactionManager.settings();
+                    }
+
+                    @Override
+                    public String modelKey() {
+                        return PlanExecuteAgent.this.modelKey();
+                    }
+
+                    @Override
+                    public int estimateContextTokens() {
+                        return (int) Math.min(Integer.MAX_VALUE,
+                                estimatePlanContextTokens(messages, usageTracker));
+                    }
+
+                    @Override
+                    public int triggerTokens() {
+                        return effectiveTriggerTokens();
+                    }
+
+                    @Override
+                    public AutoCompactionManager compactionManager() {
+                        return autoCompactionManager;
+                    }
+
+                    @Override
+                    public TokenUsageRecorder tokenUsageRecorder() {
+                        return budget::recordTokens;
+                    }
+
+                    @Override
+                    public void invalidateUsage() {
+                        usageTracker.invalidate();
+                    }
+
+                    @Override
+                    public void commitRecovery(CompactionReport report, CompactionReason reason,
+                                               String trigger, int contextTokensBefore,
+                                               int contextTokensAfter, int attempts,
+                                               int beforeMessages) throws IOException {
+                        commitRecoveryPlan(messages, actor, report, reason, trigger,
+                                contextTokensBefore, contextTokensAfter, attempts, beforeMessages);
+                    }
+
+                    @Override
+                    public void prepareRetry() {
+                        streamRenderer.resetBetweenIterations();
+                    }
+                };
         private TurnToolPolicy.ToolExposure exposure;
 
         PlanTaskLoopBody(Task task, TurnToolPolicy taskToolPolicy, PlanObservation observation,
@@ -867,13 +990,15 @@ public class PlanExecuteAgent {
             this.messages = messages;
             this.out = out;
             this.streamRenderer = new TaskStreamRenderer(task.getId(), streamState, out);
+            this.recoveryController.onNewTask(PlanExecuteAgent.this.modelKey());
         }
 
         @Override
         public AgentExecutionKernel.IterationPreparation prepareIteration(int iteration) {
             // 调 LLM 前评估 messages 是否接近 window 上限；超阈值压缩早期消息为摘要。
             injectPendingLspDiagnostics(messages, out, actor);
-            maybeCompactHistory(messages, out, actor);
+            long estimatedContext = estimatePlanContextTokens(messages, usageTracker);
+            maybeCompactHistory(messages, out, actor, usageTracker, estimatedContext, budget::recordTokens);
 
             List<LlmClient.Tool> toolDefinitions = llmClient.supportsTools()
                     ? toolRegistry.getToolDefinitions()
@@ -909,6 +1034,18 @@ public class PlanExecuteAgent {
             return TaskRunResult.of(new ExecutionOutcome(ExecutionOutcome.Reason.CANCELLED,
                             "⏹️ 已取消任务 [" + task.getId() + "]。"),
                     streamRenderer.hasStreamedOutput(), taskToolPolicy);
+        }
+
+        @Override
+        public void modelTurnAccepted(int iteration, LlmClient.ChatResponse response) {
+            recoveryController.onModelTurnAccepted();
+        }
+
+        @Override
+        public ContextRecoveryDecision recoverFromModelFailure(int iteration,
+                                                               ContextRecoveryTrigger trigger,
+                                                               IOException failure) {
+            return recoveryController.recover(trigger, failure, recoveryHost);
         }
 
         @Override
@@ -955,6 +1092,7 @@ public class PlanExecuteAgent {
                     response.content(),
                     response.toolCalls()
             ));
+            usageTracker.record(messages, response, PlanExecuteAgent.this.modelKey());
 
             // 在工具执行前 flush 并重置流式渲染器：避免 Markdown renderer pending 文本
             // 被 HITL 提示"跨过"导致 🧠 / 🤖 标题与内容错位

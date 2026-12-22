@@ -1,15 +1,22 @@
 package com.paicli.agent;
 import com.paicli.core.AgentBudget;
 import com.paicli.core.AgentExecutionKernel;
+import com.paicli.core.ContextRecoveryDecision;
+import com.paicli.core.ContextRecoveryTrigger;
 import com.paicli.core.ToolExecutionResult;
 import com.paicli.observability.LangfuseTelemetry;
 
 import com.paicli.llm.LlmClient;
+import com.paicli.context.CompactionReason;
+import com.paicli.context.CompactionSettings;
 import com.paicli.context.ContextProfile;
+import com.paicli.context.ContextUsageTracker;
 import com.paicli.context.TokenUsageFormatter;
 import com.paicli.history.ConversationLedger;
 import com.paicli.lsp.LspDiagnosticReport;
 import com.paicli.memory.AutoCompactionManager;
+import com.paicli.memory.TokenUsageRecorder;
+import com.paicli.memory.CompactionReport;
 import com.paicli.memory.ExplicitMemoryHints;
 import com.paicli.memory.MemoryManager;
 import com.paicli.prompt.PromptAssembler;
@@ -60,6 +67,7 @@ public class Agent {
     private final List<LlmClient.Message> conversationHistory;
     private final MemoryManager memoryManager;
     private final AutoCompactionManager autoCompactionManager;
+    private final ContextUsageTracker usageTracker = new ContextUsageTracker();
     private ConversationLedger conversationLedger = ConversationLedger.disabled();
     private Supplier<String> externalContextSupplier = () -> "";
     private SkillRegistry skillRegistry;
@@ -111,8 +119,30 @@ public class Agent {
         this.llmClient = llmClient;
         this.memoryManager.setLlmClient(llmClient);
         this.autoCompactionManager.setLlmClient(llmClient);
+        // 模型切换后旧的供应商用量和旧的上下文窗口假设都不再可靠。
+        this.usageTracker.invalidate();
         this.toolRegistry.setContextProfile(memoryManager.getContextProfile());
         this.toolRegistry.setCurrentModel(llmClient.getProviderName(), llmClient.getModelName());
+    }
+
+    /** 测试/评测可注入压缩配置；默认从系统属性/环境变量读取。 */
+    public void setCompactionSettings(CompactionSettings settings) {
+        this.autoCompactionManager.setSettings(settings);
+    }
+
+    public CompactionSettings compactionSettings() {
+        return autoCompactionManager.settings();
+    }
+
+    private String modelKey() {
+        return llmClient == null ? "" : llmClient.getProviderName() + "/" + llmClient.getModelName();
+    }
+
+    /** 当前窗口下的主动压缩阈值（在旧公式基础上允许配置更大的预留把阈值提前）。 */
+    private int effectiveTriggerTokens() {
+        ContextProfile profile = memoryManager.getContextProfile();
+        return autoCompactionManager.settings().triggerTokens(
+                profile.maxContextWindow(), profile.compressionTriggerTokens());
     }
 
     public void setExternalContextSupplier(Supplier<String> externalContextSupplier) {
@@ -303,6 +333,64 @@ public class Agent {
         private final String turnSystemPrompt;
         private final String submittedUserInput;
         private final boolean retainStreamedContent;
+        private final ContextRecoveryController recoveryController = new ContextRecoveryController();
+        private final ContextRecoveryController.RecoveryHost recoveryHost =
+                new ContextRecoveryController.RecoveryHost() {
+                    @Override
+                    public List<LlmClient.Message> history() {
+                        return conversationHistory;
+                    }
+
+                    @Override
+                    public CompactionSettings settings() {
+                        return autoCompactionManager.settings();
+                    }
+
+                    @Override
+                    public String modelKey() {
+                        return Agent.this.modelKey();
+                    }
+
+                    @Override
+                    public int estimateContextTokens() {
+                        return (int) Math.min(Integer.MAX_VALUE, estimateCurrentContextTokens());
+                    }
+
+                    @Override
+                    public int triggerTokens() {
+                        return effectiveTriggerTokens();
+                    }
+
+                    @Override
+                    public AutoCompactionManager compactionManager() {
+                        return autoCompactionManager;
+                    }
+
+                    @Override
+                    public TokenUsageRecorder tokenUsageRecorder() {
+                        // 摘要请求也消耗当前任务的预算；按响应使用量回调，每条摘要只记一次。
+                        return budget::recordTokens;
+                    }
+
+                    @Override
+                    public void invalidateUsage() {
+                        usageTracker.invalidate();
+                    }
+
+                    @Override
+                    public void commitRecovery(CompactionReport report, CompactionReason reason,
+                                               String trigger, int contextTokensBefore,
+                                               int contextTokensAfter, int attempts,
+                                               int beforeMessages) throws IOException {
+                        commitRecoveryReact(report, reason, trigger, contextTokensBefore,
+                                contextTokensAfter, attempts, beforeMessages);
+                    }
+
+                    @Override
+                    public void prepareRetry() {
+                        streamRenderer.resetBetweenIterations();
+                    }
+                };
         private TurnToolPolicy.ToolExposure exposure;
 
         ReactLoopBody(TurnToolPolicy turnToolPolicy, String turnSystemPrompt, TaskContract contract,
@@ -312,6 +400,7 @@ public class Agent {
             this.submittedUserInput = submittedUserInput;
             this.retainStreamedContent = retainStreamedContent;
             this.acceptance = TaskAcceptance.fromContract(contract, toolRegistry.getProjectPath());
+            this.recoveryController.onNewTask(modelKey());
             pushStatus(budget, startNanos, "running");
         }
 
@@ -321,7 +410,7 @@ public class Agent {
             // 回退路径都由同一个协调器管理，不再复制一份影子短期记忆。
             injectPendingLspDiagnostics();
             LangfuseTelemetry.observeStage("context maintenance", () -> {
-                maybeCompactHistory();//检查上下文压缩
+                maybeCompactHistory(budget::recordTokens);//检查上下文压缩
                 return null;
             });
             List<LlmClient.Tool> toolDefinitions = llmClient.supportsTools()
@@ -367,6 +456,7 @@ public class Agent {
             // Keep the delivery view compatible with providers that do not require
             // final-turn reasoning replay, while the raw ledger preserves the complete response.
             conversationHistory.add(LlmClient.Message.assistant(response.content()));
+            usageTracker.record(conversationHistory, response, modelKey());
             conversationLedger.appendMessage(
                     "react",
                     "agent",
@@ -451,6 +541,7 @@ public class Agent {
                     response.content(),
                     response.toolCalls()
             ), "llm_response");
+            usageTracker.record(conversationHistory, response, modelKey());
 
             // 在工具执行前就 flush 本轮流式渲染器，避免 TerminalMarkdownRenderer
             // 内部 pending 缓冲区（仅按换行 flush）里的文本被 HITL 提示"跨过"
@@ -492,6 +583,18 @@ public class Agent {
             appendLoadedSkillMessage(skills.message());
             runawayGuard.observe(executedResults).ifPresent(Agent.this::appendRunawayReminder);//把本轮工具结果给检测器
             pushStatus(budget, startNanos, "running");
+        }
+
+        @Override
+        public void modelTurnAccepted(int iteration, LlmClient.ChatResponse response) {
+            // 拿到有效响应即视为有进展，重置溢出恢复尝试标记并上报恢复成功。
+            recoveryController.onModelTurnAccepted();
+        }
+
+        @Override
+        public ContextRecoveryDecision recoverFromModelFailure(
+                int iteration, ContextRecoveryTrigger trigger, IOException failure) {
+            return recoveryController.recover(trigger, failure, recoveryHost);
         }
     }
 
@@ -540,6 +643,7 @@ public class Agent {
             String responseContent = response.content() == null ? "" : response.content().trim();
             String partialResult = formatPartialResult(description, responseContent);
             conversationHistory.add(LlmClient.Message.assistant(partialResult));
+            usageTracker.record(conversationHistory, response, modelKey());
             conversationLedger.appendMessage(
                     "react",
                     "agent",
@@ -579,6 +683,7 @@ public class Agent {
      */
     public void clearHistory() {
         autoCompactionManager.clear(conversationHistory);
+        usageTracker.invalidate();
         memoryManager.getExternalContextTracker().reset();
         conversationLedger.appendEvent(
                 ConversationLedger.HISTORY_CLEAR_EVENT,
@@ -588,7 +693,7 @@ public class Agent {
                 java.util.Map.of("discardedViewMessages", conversationHistory.size()));
         conversationHistory.clear();
         appendConversationMessage(
-                LlmClient.Message.system(buildSystemPrompt("")),
+                LlmClient.Message.system(buildResetSystemPrompt()),
                 "history_reset");
     }
 
@@ -598,10 +703,11 @@ public class Agent {
      */
     public void resumeConversation(String fromSessionId, List<LlmClient.Message> messages) {
         autoCompactionManager.clear(conversationHistory);
+        usageTracker.invalidate();
         memoryManager.getExternalContextTracker().reset();
         conversationHistory.clear();
         appendConversationMessage(
-                LlmClient.Message.system(buildSystemPrompt("")),
+                LlmClient.Message.system(buildResetSystemPrompt()),
                 "history_reset");
         if (messages != null) {
             conversationHistory.addAll(messages);
@@ -645,14 +751,34 @@ public class Agent {
         if (!conversationLedger.isEnabled()) {
             return;
         }
+        conversationLedger.appendEvent(
+                ConversationLedger.VIEW_CHECKPOINT_EVENT, "react", "agent", source,
+                viewCheckpointMetadata(extra));
+    }
+
+    /**
+     * 严格写入视图检查点：写失败抛出 IOException，供压缩提交在失败时恢复内存中的原始历史。
+     */
+    private void recordViewCheckpointStrict(String source, Map<String, Object> extra) throws IOException {
+        if (!conversationLedger.isEnabled()) {
+            return;
+        }
+        conversationLedger.appendEventStrict(
+                ConversationLedger.VIEW_CHECKPOINT_EVENT, "react", "agent", source,
+                viewCheckpointMetadata(extra));
+    }
+
+    private Map<String, Object> viewCheckpointMetadata(Map<String, Object> extra) {
         List<LlmClient.Message> messages = conversationHistory.stream()
                 .skip(1)
                 .map(LlmClient.Message::withoutImageContent)
                 .toList();
-        Map<String, Object> metadata = new java.util.LinkedHashMap<>(extra);
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        if (extra != null) {
+            metadata.putAll(extra);
+        }
         metadata.put("messages", messages);
-        conversationLedger.appendEvent(
-                ConversationLedger.VIEW_CHECKPOINT_EVENT, "react", "agent", source, metadata);
+        return metadata;
     }
 
     /**
@@ -661,17 +787,51 @@ public class Agent {
     public CompactionResult compactHistoryNow() {
         long beforeTokens = estimateCurrentContextTokens();
         int beforeMessages = conversationHistory.size();
+        List<LlmClient.Message> snapshot = List.copyOf(conversationHistory);
         try {
             AutoCompactionManager.Result result = autoCompactionManager.compactNow(conversationHistory);
+            CompactionReport report = result.report();
             if (result.compacted()) {
-                recordCompaction("manual", beforeMessages, beforeTokens);
-                recordViewCheckpoint("manual_compaction", Map.of());
+                usageTracker.invalidate();
+                long afterTokens = estimateCurrentContextTokens();
+                Map<String, Object> metadata = compactionMetadata(CompactionReason.MANUAL, null,
+                        report, "full_summary", beforeTokens, afterTokens, 0,
+                        beforeMessages, conversationHistory.size());
+                Map<String, Object> viewExtra = compactionViewExtra(CompactionReason.MANUAL, null, report);
+                try {
+                    recordViewCheckpointStrict("manual_compaction", viewExtra);
+                } catch (IOException persistenceFailure) {
+                    restoreHistory(snapshot);
+                    log.warn("manual compaction checkpoint failed; restored original history", persistenceFailure);
+                    return new CompactionResult(false, beforeTokens, estimateCurrentContextTokens(),
+                            "保存会话检查点失败: " + persistenceFailure.getMessage());
+                }
+                appendCompactionEventBestEffort("manual", metadata);
+                LangfuseTelemetry.recordCompaction(CompactionReason.MANUAL,
+                        report == null ? "full_summary" : report.strategy(),
+                        beforeTokens, afterTokens, report != null && report.splitTurn(),
+                        report == null ? 0L : report.durationMs(), true);
+                return new CompactionResult(true, beforeTokens, afterTokens, null);
             }
-            return new CompactionResult(result.compacted(), beforeTokens, estimateCurrentContextTokens(), null);
+            String failure = report == null ? null : report.failureReason();
+            if (failure != null && !failure.contains("no older turns")) {
+                LangfuseTelemetry.recordCompaction(CompactionReason.MANUAL,
+                        report.strategy() == null ? "none" : report.strategy(),
+                        beforeTokens, estimateCurrentContextTokens(), false,
+                        report.durationMs(), false);
+            }
+            return new CompactionResult(false, beforeTokens, estimateCurrentContextTokens(), null);
         } catch (Exception e) {
+            restoreHistory(snapshot);
             log.warn("manual conversationHistory compaction failed", e);
             return new CompactionResult(false, beforeTokens, estimateCurrentContextTokens(), e.getMessage());
         }
+    }
+
+    private void restoreHistory(List<LlmClient.Message> snapshot) {
+        conversationHistory.clear();
+        conversationHistory.addAll(snapshot);
+        usageTracker.invalidate();
     }
 
     public record CompactionResult(boolean compacted, long beforeTokens, long afterTokens, String error) {
@@ -699,7 +859,11 @@ public class Agent {
         if (taskContext != null && !taskContext.isBlank())
             prompt += "\n\n## Current Task Context\n\n" + taskContext;
         LlmClient.Message systemMessage = LlmClient.Message.system(prompt);
-        conversationHistory.set(0, systemMessage);
+        if (!systemMessage.equals(conversationHistory.get(0))) {
+            conversationHistory.set(0, systemMessage);
+            // system prompt 变了，上一轮供应商用量里包含的旧前缀不再适用。
+            usageTracker.invalidate();
+        }
         conversationLedger.appendMessage(
                 "react", "agent", "memory_context_refresh", systemMessage);
     }
@@ -711,6 +875,8 @@ public class Agent {
                 ? PromptAssembler.withToolAvailability(baseSystemPrompt, names) : baseSystemPrompt);
         if (system.equals(conversationHistory.get(0))) return;
         conversationHistory.set(0, system);
+        // 工具暴露变化会改变 system prompt，旧 usage 锚点随之失效。
+        usageTracker.invalidate();
         conversationLedger.appendMessage("react", "agent", "tool_exposure_refresh", system);
     }
 
@@ -724,29 +890,156 @@ public class Agent {
                 .build());
     }
 
-    private void maybeCompactHistory() {
-        int trigger = memoryManager.getContextProfile().compressionTriggerTokens();//压缩阈值
+    /**
+     * 清空或恢复会话后立即展示/记录的 system prompt。
+     * 与每轮请求前的工具可用性刷新保持同一形态，避免空闲状态把静态工具目录算进上下文、
+     * 导致刚清理完的占用看起来反而比运行中更高；真正发起请求时仍会按本轮策略再刷新一次。
+     */
+    private String buildResetSystemPrompt() {
+        String prompt = buildSystemPrompt("");
+        if (llmClient == null || !llmClient.supportsTools()) {
+            return prompt;
+        }
+        String toolNames = toolRegistry.getToolDefinitions().stream()
+                .map(LlmClient.Tool::name)
+                .collect(java.util.stream.Collectors.joining(", "));
+        return PromptAssembler.withToolAvailability(prompt, toolNames);
+    }
+
+    private void maybeCompactHistory(TokenUsageRecorder usageRecorder) {
+        int trigger = effectiveTriggerTokens();//压缩阈值
         int beforeMessages = conversationHistory.size();
         long beforeTokens = estimateCurrentContextTokens();
+        List<LlmClient.Message> snapshot = List.copyOf(conversationHistory);
         try {
-            AutoCompactionManager.Result result = autoCompactionManager.compactIfNeeded(conversationHistory, trigger);//按需清理旧工具结果，并在仍超过阈值时尝试摘要压缩
-            if (result.clearedToolResults() > 0) {
-                recordCompaction("automatic:tool_result_clearing", beforeMessages, beforeTokens);
-                renderer().stream().println("🧹 上下文增长，已清理 " + result.clearedToolResults()
-                        + " 条较早的工具结果（保留最近几条；需要时可重新调用工具或读回卸载文件）。");
-            }
-            if (result.compacted()) {
-                recordCompaction("automatic:" + result.strategy().name().toLowerCase(), beforeMessages, beforeTokens);
-                String strategy = result.strategy() == AutoCompactionManager.Strategy.SESSION_MEMORY
-                        ? "会话记忆摘要"
-                        : "完整对话摘要";
-                renderer().stream().println("📦 上下文接近窗口上限，已通过" + strategy + "压缩后继续。");
-            }
-            if (result.clearedToolResults() > 0 || result.compacted()) {
-                recordViewCheckpoint("automatic_compaction", Map.of());
+            int estimatedContext = (int) Math.min(Integer.MAX_VALUE, beforeTokens);
+            AutoCompactionManager.Result result =
+                    autoCompactionManager.compactIfNeeded(conversationHistory, trigger, estimatedContext,
+                            usageRecorder);
+            CompactionReport report = result.report();
+            boolean changed = result.clearedToolResults() > 0 || result.compacted();
+            if (changed) {
+                usageTracker.invalidate();
+                long afterTokens = estimateCurrentContextTokens();
+                Map<String, Object> viewExtra = compactionViewExtra(CompactionReason.THRESHOLD, null, report);
+                try {
+                    recordViewCheckpointStrict("automatic_compaction", viewExtra);
+                } catch (IOException persistenceFailure) {
+                    restoreHistory(snapshot);
+                    log.warn("automatic compaction checkpoint failed; restored original history",
+                            persistenceFailure);
+                    return;
+                }
+                if (result.clearedToolResults() > 0) {
+                    Map<String, Object> metadata = compactionMetadata(CompactionReason.THRESHOLD, null,
+                            report, "tool_result_clearing", beforeTokens, afterTokens, 0,
+                            beforeMessages, conversationHistory.size());
+                    metadata.put("clearedToolResults", result.clearedToolResults());
+                    appendCompactionEventBestEffort("automatic:tool_result_clearing", metadata);
+                    LangfuseTelemetry.recordCompaction(CompactionReason.THRESHOLD, "tool_result_clearing",
+                            beforeTokens, afterTokens, false, 0L, true);
+                    renderer().stream().println("🧹 上下文增长，已清理 " + result.clearedToolResults()
+                            + " 条较早的工具结果（保留最近几条；需要时可重新调用工具或读回卸载文件）。");
+                }
+                if (result.compacted()) {
+                    String strategyName = report == null || report.strategy() == null
+                            ? result.strategy().name().toLowerCase()
+                            : report.strategy();
+                    Map<String, Object> metadata = compactionMetadata(CompactionReason.THRESHOLD, null,
+                            report, strategyName, beforeTokens, afterTokens, 0,
+                            beforeMessages, conversationHistory.size());
+                    appendCompactionEventBestEffort(
+                            "automatic:" + result.strategy().name().toLowerCase(), metadata);
+                    LangfuseTelemetry.recordCompaction(CompactionReason.THRESHOLD, strategyName,
+                            beforeTokens, afterTokens, report != null && report.splitTurn(),
+                            report == null ? 0L : report.durationMs(), true);
+                    String strategy = result.strategy() == AutoCompactionManager.Strategy.SESSION_MEMORY
+                            ? "会话记忆摘要"
+                            : "完整对话摘要";
+                    renderer().stream().println("📦 上下文接近窗口上限，已通过" + strategy + "压缩后继续。");
+                }
+            } else if (report != null && report.failureReason() != null) {
+                LangfuseTelemetry.recordCompaction(CompactionReason.THRESHOLD,
+                        report.strategy() == null ? "none" : report.strategy(),
+                        beforeTokens, estimateCurrentContextTokens(), false,
+                        report.durationMs(), false);
             }
         } catch (Exception e) {
+            restoreHistory(snapshot);
             log.warn("conversationHistory compaction failed", e);
+        }
+    }
+
+    /** 溢出恢复提交：先严格写视图检查点（失败抛出以便控制器回滚），再尽力写压缩元数据事件。 */
+    private void commitRecoveryReact(CompactionReport report, CompactionReason reason, String trigger,
+                                     int contextTokensBefore, int contextTokensAfter, int attempts,
+                                     int beforeMessages) throws IOException {
+        Map<String, Object> viewExtra = compactionViewExtra(reason, trigger, report);
+        recordViewCheckpointStrict("overflow_recovery", viewExtra);
+        Map<String, Object> metadata = compactionMetadata(reason, trigger, report,
+                report == null || report.strategy() == null ? "none" : report.strategy(),
+                contextTokensBefore, contextTokensAfter, attempts,
+                beforeMessages, conversationHistory.size());
+        appendCompactionEventBestEffort("overflow_recovery", metadata);
+    }
+
+    private Map<String, Object> compactionViewExtra(CompactionReason reason, String trigger,
+                                                    CompactionReport report) {
+        Map<String, Object> extra = new java.util.LinkedHashMap<>();
+        extra.put("reason", reason.wireName());
+        if (trigger != null) {
+            extra.put("trigger", trigger);
+        }
+        if (report != null) {
+            extra.put("strategy", report.strategy() == null ? "none" : report.strategy());
+            extra.put("splitTurn", report.splitTurn());
+            if (report.firstKeptMessageId() != null) {
+                extra.put("firstKeptMessageId", report.firstKeptMessageId());
+            }
+        }
+        return extra;
+    }
+
+    /**
+     * 构造压缩事件元数据：既有字段保持兼容（before/afterMessages、before/afterTokens），
+     * 同时记录原因、策略、切分轮次、首条保留消息稳定 ID、双摘要正文、耗时与恢复尝试次数。
+     * 摘要正文只写入本地会话记录，不进入外部遥测。
+     */
+    private static Map<String, Object> compactionMetadata(
+            CompactionReason reason, String trigger, CompactionReport report, String strategy,
+            long tokensBefore, long tokensAfter, int attempts, int beforeMessages, int afterMessages) {
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        metadata.put("reason", reason.wireName());
+        metadata.put("strategy", strategy == null ? "none" : strategy);
+        metadata.put("tokensBefore", tokensBefore);
+        metadata.put("tokensAfter", tokensAfter);
+        metadata.put("beforeTokens", tokensBefore);
+        metadata.put("afterTokens", tokensAfter);
+        metadata.put("beforeMessages", beforeMessages);
+        metadata.put("afterMessages", afterMessages);
+        metadata.put("splitTurn", report != null && report.splitTurn());
+        metadata.put("firstKeptMessageId",
+                report == null || report.firstKeptMessageId() == null ? "" : report.firstKeptMessageId());
+        metadata.put("historySummary",
+                report == null || report.historySummary() == null ? "" : report.historySummary());
+        metadata.put("turnPrefixSummary",
+                report == null || report.turnPrefixSummary() == null ? "" : report.turnPrefixSummary());
+        metadata.put("durationMs", report == null ? 0L : report.durationMs());
+        metadata.put("recoveryAttempts", attempts);
+        metadata.put("historyTokensBefore", report == null ? 0 : report.tokensBefore());
+        metadata.put("historyTokensAfter", report == null ? 0 : report.tokensAfter());
+        if (trigger != null) {
+            metadata.put("trigger", trigger);
+        }
+        return metadata;
+    }
+
+    private void appendCompactionEventBestEffort(String source, Map<String, Object> metadata) {
+        try {
+            conversationLedger.appendEventStrict("compaction", "react", "agent", source, metadata);
+        } catch (IOException e) {
+            // 视图检查点已经提交，模型看到的上下文与可恢复状态一致；元数据事件写失败只记日志。
+            log.warn("compaction metadata event append failed after checkpoint commit", e);
         }
     }
 
@@ -772,6 +1065,7 @@ public class Agent {
             imageCount += images;
         }
         if (imageCount > 0) {
+            usageTracker.invalidate();
             log.info("Pruned historical image payloads before new ReAct turn: messages={}, images={}",
                     messageCount, imageCount);
         }
@@ -886,7 +1180,8 @@ public class Agent {
     public String getContextStatus() {
         com.paicli.context.ContextProfile profile = memoryManager.getContextProfile();
         int window = profile.maxContextWindow();
-        int triggerTokens = profile.compressionTriggerTokens();
+        int triggerTokens = effectiveTriggerTokens();
+        int triggerPercent = window > 0 ? (int) Math.round(triggerTokens * 100.0 / window) : 0;
 
         // 分类估算 token 占用
         int systemTokens = 0, userTokens = 0, assistantTokens = 0, toolTokens = 0;
@@ -921,9 +1216,7 @@ public class Agent {
         sb.append(String.format("    合计:              %8s  (%4.1f%%)%n",
                 formatTokens(total), ratio * 100));
         sb.append(String.format("%n  压缩阈值: %s (%d%%)   距压缩还有: %s%n",
-                formatTokens(triggerTokens),
-                (int) (profile.compressionTriggerRatio() * 100),
-                formatTokens(triggerRemaining)));
+                formatTokens(triggerTokens), triggerPercent, formatTokens(triggerRemaining)));
         int clearTrigger = autoCompactionManager.toolResultClearTriggerTokens(triggerTokens);
         sb.append("  旧工具结果清理: ")
                 .append(clearTrigger > 0
@@ -960,8 +1253,9 @@ public class Agent {
     }
 
     private long estimateCurrentContextTokens() {
-        long messageTokens = com.paicli.memory.TokenBudget.estimateMessagesTokens(conversationHistory);
-        return Math.max(0L, messageTokens + estimateToolsSchemaTokens());
+        int toolsSchemaTokens = estimateToolsSchemaTokens();
+        return Math.max(0L, usageTracker.estimate(conversationHistory, toolsSchemaTokens,
+                com.paicli.memory.TokenBudget::estimateMessagesTokens));
     }
 
     private void logRequestContext(String scope, List<LlmClient.Tool> tools) {

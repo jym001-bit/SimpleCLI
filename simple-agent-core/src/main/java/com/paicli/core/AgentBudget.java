@@ -6,6 +6,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Agent 循环的退出预算。
@@ -52,9 +53,10 @@ public class AgentBudget {
 
     private final Deque<String> recentToolSignatures = new ArrayDeque<>();
     private int iteration;
-    private int totalInputTokens;
-    private int totalOutputTokens;
-    private int totalCachedInputTokens;
+    // 会话记忆摘要会在后台线程回调记录用量，计数必须原子累加，避免与主循环丢更新。
+    private final AtomicInteger totalInputTokens = new AtomicInteger();
+    private final AtomicInteger totalOutputTokens = new AtomicInteger();
+    private final AtomicInteger totalCachedInputTokens = new AtomicInteger();
     private boolean stagnant;
 
     public AgentBudget(int tokenBudget, int stagnationWindow, int hardMaxIterations) {
@@ -93,9 +95,9 @@ public class AgentBudget {
     }
 
     public void recordTokens(int inputTokens, int outputTokens, int cachedInputTokens) {
-        this.totalInputTokens = saturatingAdd(totalInputTokens, inputTokens);
-        this.totalOutputTokens = saturatingAdd(totalOutputTokens, outputTokens);
-        this.totalCachedInputTokens = saturatingAdd(totalCachedInputTokens, cachedInputTokens);
+        accumulate(totalInputTokens, inputTokens);
+        accumulate(totalOutputTokens, outputTokens);
+        accumulate(totalCachedInputTokens, cachedInputTokens);
     }
 
     /**
@@ -124,7 +126,7 @@ public class AgentBudget {
         if (stagnant) {
             return ExitReason.STAGNATION_DETECTED;
         }
-        if ((long) totalInputTokens + totalOutputTokens >= tokenBudget) {
+        if ((long) totalInputTokens.get() + totalOutputTokens.get() >= tokenBudget) {
             return ExitReason.TOKEN_BUDGET_EXCEEDED;
         }
         if (hasHardIterationLimit() && iteration >= hardMaxIterations) {
@@ -138,15 +140,15 @@ public class AgentBudget {
     }
 
     public int totalInputTokens() {
-        return totalInputTokens;
+        return totalInputTokens.get();
     }
 
     public int totalOutputTokens() {
-        return totalOutputTokens;
+        return totalOutputTokens.get();
     }
 
     public int totalCachedInputTokens() {
-        return totalCachedInputTokens;
+        return totalCachedInputTokens.get();
     }
 
     public int tokenBudget() {
@@ -170,7 +172,7 @@ public class AgentBudget {
             case WITHIN_BUDGET -> "未触发兜底条件";
             case TOKEN_BUDGET_EXCEEDED -> String.format(Locale.ROOT,
                     "Token 预算已用尽（%d / %d），将停止工具执行并收尾",
-                    (long) totalInputTokens + totalOutputTokens, tokenBudget);
+                    (long) totalInputTokens.get() + totalOutputTokens.get(), tokenBudget);
             case STAGNATION_DETECTED -> String.format(Locale.ROOT,
                     "检测到连续 %d 轮重复的工具调用，疑似死循环，将停止工具执行并收尾",
                     stagnationWindow);
@@ -203,8 +205,13 @@ public class AgentBudget {
         return sb.toString();
     }
 
-    private static int saturatingAdd(int current, int incoming) {
-        return (int) Math.min(Integer.MAX_VALUE, (long) current + Math.max(0, incoming));
+    private static void accumulate(AtomicInteger total, int incoming) {
+        int add = Math.max(0, incoming);
+        if (add == 0) {
+            return;
+        }
+        total.accumulateAndGet(add, (current, value) ->
+                (int) Math.min(Integer.MAX_VALUE, (long) current + value));
     }
 
     private static int readIntProperty(String key, int defaultValue) {

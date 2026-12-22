@@ -1,15 +1,19 @@
 package com.paicli.agent;
 
+import com.paicli.context.CompactionSettings;
 import com.paicli.core.ToolExecutionResult;
 import com.paicli.core.ToolInvocation;
 import com.paicli.history.ConversationLedger;
 import com.paicli.history.SessionResume;
 import com.paicli.llm.LlmClient;
+import com.paicli.memory.CompactionMessages;
 import com.paicli.tool.ToolRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -89,6 +93,72 @@ class AgentSessionResumeTest {
     }
 
     @Test
+    void multipleCompactionsResumeToLatestContextWithoutDuplicateSummary(@TempDir Path tempDir)
+            throws Exception {
+        Path history = tempDir.resolve("history");
+        Path project = tempDir.resolve("project");
+        String summaryOne = historySummary("HISTORY_ONE");
+        String summaryTwo = historySummary("HISTORY_TWO");
+        QueueClient llm = new QueueClient(List.of(
+                new LlmClient.ChatResponse("assistant", summaryOne, null, null, 10, 2),
+                new LlmClient.ChatResponse("assistant", "follow-up answer", null, null, 10, 2),
+                new LlmClient.ChatResponse("assistant", "large turn answer", null, null, 10, 2),
+                new LlmClient.ChatResponse("assistant", summaryTwo, null, null, 10, 2),
+                new LlmClient.ChatResponse("assistant", "after second answer", null, null, 10, 2)));
+        ConversationLedger ledger = ConversationLedger.open(history, "multi-compaction");
+        Agent agent = newAgent(llm, project, ledger);
+        agent.setCompactionSettings(new CompactionSettings(true, true, 16_384, 40));
+        agent.resumeConversation("seed-session", List.of(
+                LlmClient.Message.user("old turn one " + "a".repeat(5_000)),
+                LlmClient.Message.assistant("old answer one"),
+                LlmClient.Message.user("old turn two " + "b".repeat(5_000)),
+                LlmClient.Message.assistant("old answer two"),
+                LlmClient.Message.user("recent question " + "r".repeat(400)),
+                LlmClient.Message.assistant("recent answer")));
+
+        assertTrue(agent.compactHistoryNow().compacted());
+        agent.run("follow-up question");
+        agent.run("second large " + "c".repeat(3_000));
+        assertTrue(agent.compactHistoryNow().compacted());
+        agent.run("after second compaction");
+
+        List<LlmClient.Message> expected = withoutSystem(agent.getConversationHistory());
+        assertEquals(1, expected.stream().filter(CompactionMessages::isSummaryMessage).count(),
+                "多次压缩后只保留一份最新摘要，不能嵌套重复注入");
+        assertTrue(expected.get(0).content().contains("HISTORY_TWO"));
+        assertFalse(expected.get(0).content().contains("HISTORY_ONE"));
+        List<ConversationLedger.Entry> entries = ledger.readAll();
+        assertEquals(2, entries.stream()
+                .filter(entry -> ConversationLedger.VIEW_CHECKPOINT_EVENT.equals(entry.event()))
+                .filter(entry -> "manual_compaction".equals(entry.source()))
+                .count(), "每次压缩都追加自己的视图检查点");
+        assertEquals(2, entries.stream()
+                .filter(entry -> "compaction".equals(entry.event())).count());
+
+        String rawLog = Files.readString(ledger.file(), StandardCharsets.UTF_8);
+        assertTrue(rawLog.contains("old turn one "), "append-only 原始日志必须保留压缩前的消息");
+        assertTrue(rawLog.contains("HISTORY_ONE"), "旧摘要事件仍留在日志里");
+
+        Path raw = ledger.file().getParent();
+        SessionResume.RestoredConversation restored =
+                SessionResume.load(raw, project.toString(), "current-session", "multi-compaction")
+                        .orElseThrow();
+        assertEquals(expected, restored.messages(), "恢复结果必须与模型最近一次实际看到的上下文一致");
+        assertEquals(0, restored.droppedTrailingMessages());
+        assertEquals("after second compaction", restored.lastQuestion());
+        assertEquals(1, restored.messages().stream().filter(CompactionMessages::isSummaryMessage).count());
+
+        QueueClient nextLlm = new QueueClient(List.of(
+                new LlmClient.ChatResponse("assistant", "resumed answer", null, null, 10, 2)));
+        Agent resumed = newAgent(nextLlm, project, ConversationLedger.open(history, "resumed-again"));
+        resumed.resumeConversation(restored.sessionId(), restored.messages());
+        resumed.run("resumed question");
+        List<LlmClient.Message> request = nextLlm.requests.get(0);
+        assertEquals(expected, request.subList(1, request.size() - 1));
+        assertEquals("resumed question", request.get(request.size() - 1).content());
+    }
+
+    @Test
     void sessionsFromOtherProjectsOrWithoutCliStartAreNotListed(@TempDir Path tempDir) throws Exception {
         Path history = tempDir.resolve("history");
         Path project = tempDir.resolve("project");
@@ -144,6 +214,13 @@ class AgentSessionResumeTest {
 
     private static QueueClient oneAnswer() {
         return new QueueClient(List.of(new LlmClient.ChatResponse("assistant", "hi", null, null, 10, 2)));
+    }
+
+    private static String historySummary(String marker) {
+        return "## 当前目标与成功条件\n" + marker + "\n"
+                + "## 用户要求与已确认决定\n保留用户要求。\n"
+                + "## 已完成工作及证据\n已读取文件。\n"
+                + "## 未解决问题与下一步\n继续回答。\n";
     }
 
     private static List<LlmClient.Message> withoutSystem(List<LlmClient.Message> history) {

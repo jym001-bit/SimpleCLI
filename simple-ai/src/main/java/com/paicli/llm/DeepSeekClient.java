@@ -227,7 +227,8 @@ public class DeepSeekClient extends AbstractOpenAiCompatibleClient {
                 response.outputTokens(),
                 response.cachedInputTokens(),
                 response.resolvedModel(),
-                response.usagePresent());
+                response.usagePresent(),
+                response.finishReason());
     }
 
     private DsmlParseResult parseDsml(String content, Set<String> allowedTools) {
