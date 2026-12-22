@@ -43,6 +43,14 @@ public class HitlToolRegistry extends ToolRegistry {
         consecutiveAutoDenials.set(0);
     }
 
+    /** ask 模式的写操作可能等待用户/改参，绝不进入并行写段；默认/auto 的文件写入直接执行。 */
+    @Override
+    protected boolean isDefinitelyApprovalFree(String name, String argumentsJson) {
+        return getClass() == HitlToolRegistry.class
+                && !hitlHandler.isEnabled()
+                && !ApprovalPolicy.requiresConfirmationByDefault(name);
+    }
+
     @Override
     public String executeTool(String name, String argumentsJson) {
         return executeToolOutput(name, argumentsJson).text();
@@ -54,6 +62,13 @@ public class HitlToolRegistry extends ToolRegistry {
         boolean needsApproval = hitlHandler.isEnabled()
                 ? ApprovalPolicy.requiresApproval(name)
                 : hitlHandler.isHighRiskConfirmationEnabled() && ApprovalPolicy.requiresConfirmationByDefault(name);
+        // 准备阶段之后模式可能变化：批次已占有跨进程锁，不能在锁内弹确认框。
+        // fail closed 而非绕过审批，也不让协调线程与审批动作互相等待。
+        if (needsApproval && inBatchWrite()) {
+            getAuditLog().record(AuditLog.AuditEntry.denyByPolicy(
+                    name, argumentsJson, "审批模式在写入批次内变更，未执行该工具", 0, null));
+            return ToolOutput.failure("[HITL] 审批模式已变更，请重新发起此工具调用");
+        }
         // 参数不合法的调用注定失败：不弹确认框、不调审查模型、不计入 auto 连续被拦次数，直接走执行路径拿到校验错误
         if (!needsApproval || argumentError(name, argumentsJson) != null) {
             return super.doExecuteTool(name, argumentsJson);
