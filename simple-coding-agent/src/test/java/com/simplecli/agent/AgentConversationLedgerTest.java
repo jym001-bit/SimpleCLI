@@ -165,6 +165,7 @@ class AgentConversationLedgerTest {
                 .findFirst()
                 .orElseThrow();
         assertEquals("plan task reasoning", taskResponse.message().reasoningContent());
+        assertNoTreeEvents(entries);
     }
 
     @Test
@@ -208,6 +209,20 @@ class AgentConversationLedgerTest {
         assertTrue(entries.stream()
                 .filter(entry -> "assistant".equals(entry.event()))
                 .anyMatch(entry -> "reviewer reasoning".equals(entry.message().reasoningContent())));
+        assertNoTreeEvents(entries);
+    }
+
+    private static void assertNoTreeEvents(List<ConversationLedger.Entry> entries) {
+        for (ConversationLedger.Entry entry : entries) {
+            String event = entry.event() == null ? "" : entry.event();
+            String source = entry.source() == null ? "" : entry.source();
+            assertTrue(!event.startsWith("turn_")
+                            && !event.startsWith("workspace_restore")
+                            && !"workspace_baseline_invalidated".equals(event)
+                            && !"tree_switch".equals(source)
+                            && !"resume".equals(source),
+                    "Plan/Team 不应写入树形事件: " + event + "/" + source);
+        }
     }
 
     @Test

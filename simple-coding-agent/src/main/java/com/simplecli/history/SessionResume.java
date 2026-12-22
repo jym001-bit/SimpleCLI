@@ -75,8 +75,22 @@ public final class SessionResume {
             if (sessionId.equals(excludeSessionId) || !isCliSessionOf(file, project)) {
                 continue;
             }
-            List<ConversationLedger.Entry> entries = ConversationLedger.readEntriesSkippingBrokenLines(file);
-            RestoredConversation restored = rebuild(sessionId, entries);
+            List<ConversationLedger.Entry> entries;
+            try {
+                entries = ConversationLedger.readEntriesForTree(file).entries();
+            } catch (IOException corrupt) {
+                log.warn("Skip corrupt session file while listing /resume candidates: {}", file, corrupt);
+                continue;
+            }
+            RestoredConversation restored;
+            if (SessionTreeIndex.isTreeSession(entries)) {
+                restored = rebuildTree(file, sessionId, directory);
+                if (restored == null) {
+                    continue;
+                }
+            } else {
+                restored = rebuild(sessionId, entries);
+            }
             if (restored.isEmpty()) {
                 continue;
             }
@@ -110,17 +124,67 @@ public final class SessionResume {
                 return Optional.empty();
             }
             SessionSummary summary = sessions.get(index - 1);
-            return Optional.of(rebuild(summary.sessionId(), ConversationLedger.readEntriesSkippingBrokenLines(summary.file())));
+            return loadSessionFile(summary.sessionId(), summary.file(), directory);
         }
         if (directory == null || !value.matches("[A-Za-z0-9._-]+") || value.equals(excludeSessionId)) {
             return Optional.empty();
         }
-        Path file = directory.resolve(value + ".jsonl");
-        if (!Files.isRegularFile(file) || !isCliSessionOf(file, normalizePath(projectPath))) {
+        Path file = directory.resolve(value + ".jsonl").normalize();
+        if (!file.getParent().equals(directory.toAbsolutePath().normalize())
+                || !Files.isRegularFile(file) || Files.isSymbolicLink(file)
+                || !isCliSessionOf(file, normalizePath(projectPath))) {
             return Optional.empty();
         }
-        RestoredConversation restored = rebuild(value, ConversationLedger.readEntriesSkippingBrokenLines(file));
-        return restored.isEmpty() ? Optional.empty() : Optional.of(restored);
+        return loadSessionFile(value, file, directory);
+    }
+
+    private static Optional<RestoredConversation> loadSessionFile(String sessionId, Path file,
+                                                                  Path rawDirectory)
+            throws IOException {
+        if (Files.isSymbolicLink(file) || !Files.isRegularFile(file)) {
+            return Optional.empty();
+        }
+        List<ConversationLedger.Entry> entries = ConversationLedger.readEntriesForTree(file).entries();
+        RestoredConversation restored = SessionTreeIndex.isTreeSession(entries)
+                ? rebuildTree(file, sessionId, rawDirectory)
+                : rebuild(sessionId, entries);
+        return restored == null || restored.isEmpty() ? Optional.empty() : Optional.of(restored);
+    }
+
+    /**
+     * 树形日志按当前选中节点的投影还原，标题也沿选中路径取，而不是逆扫整份文件。
+     */
+    private static RestoredConversation rebuildTree(Path file, String sessionId, Path rawDirectory) {
+        try {
+            SessionTreeIndex index = SessionTreeIndex.loadFile(file, sessionId, rawDirectory);
+            if (!index.available()) {
+                return null;
+            }
+            SessionTreeIndex.NodeRef target = index.selectedRef();
+            if (target == null) {
+                target = index.nodes().values().stream()
+                        .filter(SessionTreeIndex.Node::legacyRoot)
+                        .map(SessionTreeIndex.Node::ref)
+                        .findFirst()
+                        .orElse(null);
+            }
+            if (target == null) {
+                return null;
+            }
+            SessionProjection.Projection projection = index.project(target);
+            if (!projection.ok()) {
+                return null;
+            }
+            long lastActive = 0L;
+            for (ConversationLedger.Entry entry : index.entriesForSession(sessionId)) {
+                lastActive = Math.max(lastActive, entry.timestamp());
+            }
+            return new RestoredConversation(sessionId, lastActive,
+                    projection.messages(), 0, projection.title());
+        } catch (IOException | RuntimeException failure) {
+            log.warn("Failed to rebuild tree session {}: {}", sessionId, failure.getMessage());
+            return null;
+        }
     }
 
     static RestoredConversation rebuild(String sessionId, List<ConversationLedger.Entry> entries) {
