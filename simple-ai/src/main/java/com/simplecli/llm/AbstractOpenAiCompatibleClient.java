@@ -222,6 +222,7 @@ public abstract class AbstractOpenAiCompatibleClient implements LlmClient {
             boolean resolvedModelConflict = false;
             boolean usagePresent = false;
             boolean streamCompleted = false;
+            String finishReason = null;
 
             while (!source.exhausted()) {
                 String line = source.readUtf8Line();
@@ -273,9 +274,11 @@ public abstract class AbstractOpenAiCompatibleClient implements LlmClient {
                 }
 
                 JsonNode choice = choices.get(0);
-                JsonNode finishReason = choice.get("finish_reason");
-                if (finishReason != null && !finishReason.isNull() && !finishReason.asText("").isBlank()) {
+                JsonNode finishReasonNode = choice.get("finish_reason");
+                if (finishReasonNode != null && !finishReasonNode.isNull()
+                        && !finishReasonNode.asText("").isBlank()) {
                     streamCompleted = true;
+                    finishReason = finishReasonNode.asText("").trim();
                 }
                 JsonNode delta = choice.path("delta");
                 if (delta.isMissingNode() || delta.isNull()) {
@@ -325,7 +328,8 @@ public abstract class AbstractOpenAiCompatibleClient implements LlmClient {
                     outputTokens,
                     cachedInputTokens,
                     resolvedModelConflict ? null : resolvedModel,
-                    usagePresent
+                    usagePresent,
+                    finishReason
             );
         }
     }

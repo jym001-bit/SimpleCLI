@@ -221,27 +221,51 @@ public interface LlmClient {
         default void onContentDelta(String delta) {}
     }
 
+    /**
+     * 一次模型调用的结果。
+     *
+     * <p>{@code finishReason} 保留供应商原始的结束原因（例如 {@code stop}、{@code length}、
+     * {@code tool_calls}），用于区分正常结束和被输出上限截断的响应。旧构造器默认值为
+     * {@code null}，等价于“没有结束原因信息”，调用方必须把它当作正常响应处理。</p>
+     */
     record ChatResponse(String role, String content, String reasoningContent, List<ToolCall> toolCalls,
                         int inputTokens, int outputTokens, int cachedInputTokens,
-                        String resolvedModel, boolean usagePresent) {
+                        String resolvedModel, boolean usagePresent, String finishReason) {
         public ChatResponse(String role, String content, List<ToolCall> toolCalls,
                             int inputTokens, int outputTokens) {
-            this(role, content, null, toolCalls, inputTokens, outputTokens, 0, null, false);
+            this(role, content, null, toolCalls, inputTokens, outputTokens, 0, null, false, null);
         }
 
         public ChatResponse(String role, String content, String reasoningContent, List<ToolCall> toolCalls,
                             int inputTokens, int outputTokens) {
-            this(role, content, reasoningContent, toolCalls, inputTokens, outputTokens, 0, null, false);
+            this(role, content, reasoningContent, toolCalls, inputTokens, outputTokens, 0, null, false, null);
         }
 
         public ChatResponse(String role, String content, String reasoningContent, List<ToolCall> toolCalls,
                             int inputTokens, int outputTokens, int cachedInputTokens) {
             this(role, content, reasoningContent, toolCalls, inputTokens, outputTokens,
-                    cachedInputTokens, null, false);
+                    cachedInputTokens, null, false, null);
+        }
+
+        /** 兼容旧调用方：不带结束原因的 9 参数形式。 */
+        public ChatResponse(String role, String content, String reasoningContent, List<ToolCall> toolCalls,
+                            int inputTokens, int outputTokens, int cachedInputTokens,
+                            String resolvedModel, boolean usagePresent) {
+            this(role, content, reasoningContent, toolCalls, inputTokens, outputTokens,
+                    cachedInputTokens, resolvedModel, usagePresent, null);
         }
 
         public boolean hasToolCalls() {
             return toolCalls != null && !toolCalls.isEmpty();
+        }
+
+        /** 供应商是否因输出长度上限截断了这次回答（OpenAI 兼容接口为 {@code length}）。 */
+        public boolean truncated() {
+            if (finishReason == null) {
+                return false;
+            }
+            String normalized = finishReason.trim().toLowerCase(java.util.Locale.ROOT);
+            return "length".equals(normalized) || "max_tokens".equals(normalized);
         }
     }
 }

@@ -99,29 +99,40 @@ public class TokenBudget {
         if (messages == null) return 0;
         int total = 0;
         for (LlmClient.Message msg : messages) {
-            if (msg.contentParts() != null) {
-                for (LlmClient.ContentPart part : msg.contentParts()) {
-                    if (part == null) {
-                        continue;
-                    }
-                    if (part.isText()) {
-                        total += MemoryEntry.estimateTokens(part.text());
-                    } else if (part.isImage()) {
-                        total += estimateImageTokens(part);
-                    }
+            total += estimateMessageTokens(msg);
+        }
+        return total;
+    }
+
+    /** 估算单条消息的 token 数（含每条消息固定约 4 tokens 的 role/分隔开销）。 */
+    public static int estimateMessageTokens(LlmClient.Message msg) {
+        if (msg == null) return 0;
+        int total = 0;
+        if (msg.contentParts() != null) {
+            for (LlmClient.ContentPart part : msg.contentParts()) {
+                if (part == null) {
+                    continue;
                 }
-            } else {
-                total += MemoryEntry.estimateTokens(msg.content());
+                if (part.isText()) {
+                    total += MemoryEntry.estimateTokens(part.text());
+                } else if (part.isImage()) {
+                    total += estimateImageTokens(part);
+                }
             }
-            // 工具调用的 arguments 也计算
-            if (msg.toolCalls() != null) {
-                for (LlmClient.ToolCall tc : msg.toolCalls()) {
-                    total += MemoryEntry.estimateTokens(tc.function().arguments());
-                }
+        } else {
+            total += MemoryEntry.estimateTokens(msg.content());
+        }
+        // 工具调用的 arguments 也计算
+        if (msg.toolCalls() != null) {
+            for (LlmClient.ToolCall tc : msg.toolCalls()) {
+                total += MemoryEntry.estimateTokens(tc.function().arguments());
             }
         }
+        // 思考模型下一轮请求会回传 reasoning_content，本地估算必须把它算进去，
+        // 否则在还没有真实 usage、或 usage 锚点失效后会低估上下文占用。
+        total += MemoryEntry.estimateTokens(msg.reasoningContent());
         // 每条消息额外开销约 4 tokens（role、separator 等）
-        total += messages.size() * 4;
+        total += 4;
         return total;
     }
 
