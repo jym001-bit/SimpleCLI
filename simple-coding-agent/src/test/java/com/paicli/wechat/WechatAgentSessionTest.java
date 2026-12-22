@@ -121,6 +121,28 @@ class WechatAgentSessionTest {
         }
     }
 
+    @Test void normalReplyWritesLedgerWithoutTreeOrWorkspaceRestoreEvents() throws Exception {
+        Path rawDir = workspace.resolve("home/.paicli/history/raw");
+        try (WechatAgentSession session = session(client(listener -> answer("微信回复")), text -> {})) {
+            assertEquals(ExecutionOutcome.Reason.COMPLETED,
+                    session.submit("你好").get(5, TimeUnit.SECONDS).reason());
+        }
+        assertTrue(Files.isDirectory(rawDir));
+        List<Path> logs;
+        try (var stream = Files.list(rawDir)) {
+            logs = stream.filter(path -> path.getFileName().toString().endsWith(".jsonl")).toList();
+        }
+        assertFalse(logs.isEmpty(), "微信会话应写入审计日志");
+        for (Path log : logs) {
+            String content = Files.readString(log);
+            assertFalse(content.contains("\"event\":\"turn_started\""), content);
+            assertFalse(content.contains("\"event\":\"turn_committed\""), content);
+            assertFalse(content.contains("workspace_restore_started"), content);
+            assertFalse(content.contains("workspace_baseline_invalidated"), content);
+            assertFalse(content.contains("\"source\":\"tree_switch\""), content);
+        }
+    }
+
     @Test void streamedReplyIsSplitAndNotSentTwice() throws Exception {
         String text = "甲".repeat(WechatRenderer.MAX_CHARS + 50);
         List<String> chunks = new ArrayList<>();

@@ -13,6 +13,9 @@ import com.paicli.context.ContextProfile;
 import com.paicli.context.ContextUsageTracker;
 import com.paicli.context.TokenUsageFormatter;
 import com.paicli.history.ConversationLedger;
+import com.paicli.history.SessionProjection;
+import com.paicli.history.SessionTreeIndex;
+import com.paicli.history.TreeSession;
 import com.paicli.lsp.LspDiagnosticReport;
 import com.paicli.memory.AutoCompactionManager;
 import com.paicli.memory.TokenUsageRecorder;
@@ -30,6 +33,7 @@ import com.paicli.ai.runtime.CancellationContext;
 import com.paicli.runtime.RootTaskScope;
 import com.paicli.skill.SkillIndexFormatter;
 import com.paicli.skill.SkillRegistry;
+import com.paicli.snapshot.SnapshotService;
 import com.paicli.tui.AnsiStyle;
 import com.paicli.tool.LoadedSkillMessages;
 import com.paicli.tool.ToolRegistry;
@@ -42,6 +46,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -69,6 +74,13 @@ public class Agent {
     private final AutoCompactionManager autoCompactionManager;
     private final ContextUsageTracker usageTracker = new ContextUsageTracker();
     private ConversationLedger conversationLedger = ConversationLedger.disabled();
+    private TreeSession treeSession = new TreeSession(ConversationLedger.disabled(), null);
+    private String treeSessionProject = "";
+    private TreeSession.TurnStart activeTreeTurn;
+    private boolean treeTurnMayHaveWrittenFiles;
+    private boolean legacyRestoreDuringTurn;
+    private final java.util.Map<String, TreeSession.ToolWrite> treeTurnToolWrites =
+            new java.util.LinkedHashMap<>();
     private Supplier<String> externalContextSupplier = () -> "";
     private SkillRegistry skillRegistry;
     private Renderer renderer;
@@ -76,6 +88,7 @@ public class Agent {
     private Supplier<String> sessionModeSupplier = () -> null;
     private boolean returnFinalResponseWhenStreamed;
     private final PromptAssembler promptAssembler = PromptAssembler.createDefault();
+    private SnapshotService attachedSnapshotListener;
 
     public Agent(LlmClient llmClient) {
         this(llmClient, new ToolRegistry());
@@ -94,6 +107,15 @@ public class Agent {
         this.toolRegistry.setMemoryWriter((fact, scope, replaceId, keepBoth) ->
                 memoryManager.storeFact(fact, scope, replaceId, keepBoth).describe());
         conversationHistory.add(LlmClient.Message.system(buildSystemPrompt("")));
+        attachSnapshotListener();
+    }
+
+    private void attachSnapshotListener() {
+        SnapshotService service = toolRegistry.getSnapshotService();
+        if (service != null && service != attachedSnapshotListener) {
+            service.setBaselineInvalidator(reason -> invalidateTreeBaseline(reason));
+            attachedSnapshotListener = service;
+        }
     }
 
     /**
@@ -109,10 +131,24 @@ public class Agent {
             return;
         }
         this.conversationLedger = next;
+        this.treeSession = new TreeSession(next, Path.of(toolRegistry.getProjectPath()));
+        this.treeSessionProject = toolRegistry.getProjectPath();
         if (!conversationHistory.isEmpty()) {
             this.conversationLedger.appendMessage(
                     "react", "agent", "session_attach", conversationHistory.get(0));
         }
+    }
+
+    /** 当前项目的树形会话入口；项目路径变化时重建轻量包装，不保留第二份历史。 */
+    public TreeSession getTreeSession() {
+        attachSnapshotListener();
+        String project = toolRegistry.getProjectPath();
+        if (treeSession == null || treeSession.ledger() != conversationLedger
+                || !java.util.Objects.equals(treeSessionProject, project)) {
+            treeSession = new TreeSession(conversationLedger, Path.of(project));
+            treeSessionProject = project;
+        }
+        return treeSession;
     }
 
     public void setLlmClient(LlmClient llmClient) {
@@ -575,6 +611,15 @@ public class Agent {
             acceptance.observe(executedResults);
             for (ToolExecutionResult toolResult : executedResults) {
                 partialToolResults.append(toolResult.result()).append('\n');
+                if (treeTurnMayHaveWrittenFilesFor(toolResult.name())) {
+                    treeTurnMayHaveWrittenFiles = true;
+                }
+                if (activeTreeTurn != null && toolResult.successful()) {
+                    if ("revert_turn".equals(toolResult.name())) {
+                        legacyRestoreDuringTurn = true;
+                    }
+                    recordTreeToolWrite(toolResult);
+                }
                 appendConversationMessage(ToolResultMessages.toolText(toolResult), "tool_execution");
             }
             for (LlmClient.Message image : ToolResultMessages.imageMessages(executedResults)) {
@@ -685,16 +730,28 @@ public class Agent {
         autoCompactionManager.clear(conversationHistory);
         usageTracker.invalidate();
         memoryManager.getExternalContextTracker().reset();
-        conversationLedger.appendEvent(
-                ConversationLedger.HISTORY_CLEAR_EVENT,
-                "react",
-                "agent",
-                "slash_clear",
-                java.util.Map.of("discardedViewMessages", conversationHistory.size()));
+        boolean clearedLogged = false;
+        if (conversationLedger.isEnabled()) {
+            try {
+                conversationLedger.appendEventStrict(
+                        ConversationLedger.HISTORY_CLEAR_EVENT,
+                        "react",
+                        "agent",
+                        "slash_clear",
+                        java.util.Map.of("discardedViewMessages", conversationHistory.size()));
+                clearedLogged = true;
+            } catch (IOException failure) {
+                getTreeSession().block("清空记录写入失败，已暂停树形操作: " + failure.getMessage());
+                log.warn("Failed to append history_clear", failure);
+            }
+        }
         conversationHistory.clear();
         appendConversationMessage(
                 LlmClient.Message.system(buildResetSystemPrompt()),
                 "history_reset");
+        if (clearedLogged) {
+            getTreeSession().markClean();
+        }
     }
 
     /**
@@ -714,6 +771,308 @@ public class Agent {
         }
         recordRestoredExternalContext(conversationHistory);
         recordViewCheckpoint("resume", Map.of("resumedFrom", fromSessionId == null ? "" : fromSessionId));
+        getTreeSession().markDirty("旧 /resume 入口替换了内存对话");
+    }
+
+    // === 树形会话：准备、发布和严格提交入口 ===
+
+    public record TreeTurnStart(boolean started, String reason, String turnId, String nodeId,
+                                TreeSession.TurnStart sessionStart) {
+    }
+
+    public record TreeTurnCompletion(boolean committed, String reason,
+                                     SessionTreeIndex.NodeRef node,
+                                     SessionTreeIndex.SnapshotRef snapshot,
+                                     String snapshotMissingReason) {
+    }
+
+    /** 把当前实际发给模型的对话（不含 system）规范化为树检查点消息。 */
+    private List<LlmClient.Message> currentViewForCheckpoint() {
+        return TreeSession.viewForCheckpoint(conversationHistory);
+    }
+
+    private boolean treeTurnMayHaveWrittenFilesFor(String toolName) {
+        if (toolName == null || toolName.isBlank()) {
+            return true;
+        }
+        String name = toolName.trim().toLowerCase(java.util.Locale.ROOT);
+        return !(java.util.Set.of("read_file", "list_dir", "glob_files", "grep_code",
+                "search_code", "web_search", "web_fetch", "load_skill", "save_memory")
+                .contains(name));
+    }
+
+    public TreeTurnStart startTreeTurn(String turnId, String nodeId) {
+        if (activeTreeTurn != null) {
+            return new TreeTurnStart(false, "上一轮树形任务尚未结束", turnId, nodeId, null);
+        }
+        TreeSession session = getTreeSession();
+        if (!session.available()) {
+            return new TreeTurnStart(false, session.unavailableReason(), turnId, nodeId, null);
+        }
+        if (session.dirty()) {
+            trimDanglingToolTail();
+        }
+        TreeSession.TurnStart start = session.beginTurn(turnId, nodeId,
+                currentViewForCheckpoint(),
+                memoryManager.getExternalContextTracker().hasExternalContext());
+        if (!start.started()) {
+            return new TreeTurnStart(false, start.reason(), turnId, nodeId, start);
+        }
+        if (activeTreeTurn != null) {
+            treeTurnToolWrites.clear();
+        }
+        activeTreeTurn = start;
+        treeTurnMayHaveWrittenFiles = false;
+        legacyRestoreDuringTurn = false;
+        treeTurnToolWrites.clear();
+        return new TreeTurnStart(true, "", turnId, nodeId, start);
+    }
+
+    /**
+     * 记录受控内置写入工具实际写出的普通文件与内容指纹，供之后分支切换时确认
+     * PRE→POST 变化确实来自受控工具，而不是仅凭它出现在快照里就推断可删除。
+     */
+    private void recordTreeToolWrite(ToolExecutionResult toolResult) {
+        String name = toolResult.name();
+        if (!"write_file".equals(name) && !"edit_file".equals(name)) {
+            return;
+        }
+        try {
+            String arguments = toolResult.argumentsJson();
+            if (arguments == null || arguments.isBlank()) {
+                return;
+            }
+            com.fasterxml.jackson.databind.JsonNode node = new ObjectMapper().readTree(arguments);
+            String rawPath = node.path("path").asText("");
+            if (rawPath.isBlank()) {
+                return;
+            }
+            Path root = Path.of(toolRegistry.getProjectPath()).toAbsolutePath().normalize();
+            Path target = root.resolve(rawPath).normalize();
+            if (!target.startsWith(root) || target.equals(root)) {
+                return;
+            }
+            String relative = root.relativize(target).toString().replace('\\', '/');
+            if (com.paicli.snapshot.SnapshotPathPolicy.isProtected(relative)
+                    || !com.paicli.snapshot.SnapshotPathPolicy.validateRelativePath(relative).isEmpty()) {
+                return;
+            }
+            // 逐段拒绝符号链接或目录联接，避免把链接目标误记为项目文件。
+            Path current = root;
+            for (Path segment : root.relativize(target)) {
+                current = current.resolve(segment);
+                if (com.paicli.snapshot.SnapshotPathPolicy.isSymlinkOrReparse(current)) {
+                    return;
+                }
+            }
+            if (!Files.isRegularFile(target)) {
+                return;
+            }
+            byte[] bytes = Files.readAllBytes(target);
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hashed = digest.digest(bytes);
+            StringBuilder hex = new StringBuilder();
+            for (byte b : hashed) {
+                hex.append(String.format("%02x", b));
+            }
+            treeTurnToolWrites.put(relative, new TreeSession.ToolWrite(relative, hex.toString(), bytes.length));
+        } catch (Exception ignored) {
+            // 指纹记录失败只会让该路径无法被自动恢复信任，不影响正常对话和工具结果。
+        }
+    }
+
+    /**
+     * 本轮结束后提交节点。只有 COMPLETED 且消息仍配对完整才发布；快照缺失只标记原因，
+     * 不影响对话继续和仅对话切换。
+     */
+    /**
+     * 失败轮次可能留下没有结果的工具调用；在新一轮写基准检查点前裁掉未配对尾部，
+     * 保留此前仍可验证的前缀，避免把无效工具链带进可恢复视图。
+     */
+    private void trimDanglingToolTail() {
+        java.util.Set<String> pending = new java.util.LinkedHashSet<>();
+        int cutAt = conversationHistory.size();
+        for (int i = 0; i < conversationHistory.size(); i++) {
+            LlmClient.Message message = conversationHistory.get(i);
+            if (message == null || "system".equals(message.role())) {
+                continue;
+            }
+            if ("assistant".equals(message.role())) {
+                List<LlmClient.ToolCall> calls = message.toolCalls();
+                if (calls != null && !calls.isEmpty()) {
+                    if (!pending.isEmpty()) {
+                        cutAt = Math.min(cutAt, i);
+                        break;
+                    }
+                    for (LlmClient.ToolCall call : calls) {
+                        if (call == null || call.id() == null || call.id().isBlank()
+                                || pending.contains(call.id())) {
+                            cutAt = Math.min(cutAt, i);
+                            break;
+                        }
+                        pending.add(call.id());
+                    }
+                    if (cutAt < conversationHistory.size()) break;
+                } else if (!pending.isEmpty()) {
+                    cutAt = Math.min(cutAt, i);
+                    break;
+                }
+            } else if ("tool".equals(message.role())) {
+                String id = message.toolCallId();
+                if (id == null || id.isBlank() || !pending.remove(id)) {
+                    cutAt = Math.min(cutAt, i);
+                    break;
+                }
+            } else if ("user".equals(message.role()) && !pending.isEmpty()) {
+                cutAt = Math.min(cutAt, i);
+                break;
+            }
+        }
+        if (!pending.isEmpty()) {
+            // 从打开最后一组悬空调用之前的最后一条安全消息处截断。
+            int lastAssistantWithCalls = -1;
+            for (int i = 0; i < cutAt && i < conversationHistory.size(); i++) {
+                LlmClient.Message message = conversationHistory.get(i);
+                if (message != null && "assistant".equals(message.role())
+                        && message.toolCalls() != null && !message.toolCalls().isEmpty()) {
+                    lastAssistantWithCalls = i;
+                }
+            }
+            if (lastAssistantWithCalls >= 0) {
+                cutAt = Math.min(cutAt, lastAssistantWithCalls);
+            }
+        }
+        if (cutAt < conversationHistory.size()) {
+            while (conversationHistory.size() > Math.max(1, cutAt)) {
+                conversationHistory.remove(conversationHistory.size() - 1);
+            }
+            usageTracker.invalidate();
+            log.warn("Trimmed dangling/unpaired tool tail before starting a new tree turn");
+        }
+    }
+
+    public TreeTurnCompletion completeTreeTurn(TreeSession.TurnStart start,
+                                               ExecutionOutcome outcome,
+                                               SessionTreeIndex.SnapshotRef snapshot) {
+        if (start == null || !start.started()) {
+            return new TreeTurnCompletion(false, "树形轮次未开始", null, snapshot, "树形轮次未开始");
+        }
+        if (activeTreeTurn == start) {
+            activeTreeTurn = null;
+        }
+        boolean completed = outcome != null
+                && outcome.reason() == ExecutionOutcome.Reason.COMPLETED;
+        boolean external = memoryManager.getExternalContextTracker().hasExternalContext()
+                || SessionProjection.detectExternal(currentViewForCheckpoint());
+        TreeSession.CompleteResult result = getTreeSession().completeTurn(start,
+                currentViewForCheckpoint(), completed, external, snapshot,
+                legacyRestoreDuringTurn,
+                new java.util.ArrayList<>(treeTurnToolWrites.values()));
+        if (!completed) {
+            if (treeTurnMayHaveWrittenFiles) {
+                getTreeSession().invalidateBaseline("未完成轮次改过文件，原工作区基准失效");
+            }
+            getTreeSession().markDirty("未完成轮次保留了内存上下文");
+        } else if (!result.committed()) {
+            getTreeSession().invalidateBaseline("轮次完成但节点提交失败: " + result.reason());
+            getTreeSession().markDirty("轮次节点提交失败: " + result.reason());
+        }
+        treeTurnMayHaveWrittenFiles = false;
+        legacyRestoreDuringTurn = false;
+        treeTurnToolWrites.clear();
+        SessionTreeIndex.SnapshotRef effective = result.snapshot() == null
+                ? snapshot : result.snapshot();
+        String missing = effective == null || !effective.hasPost()
+                ? (effective == null || effective.missingReason().isBlank()
+                ? "本轮未捕获快照" : effective.missingReason())
+                : "";
+        return new TreeTurnCompletion(result.committed(), result.reason(), result.node(),
+                effective, missing);
+    }
+
+    /** 严格写入仅对话切换检查点，写入成功后才替换内存视图。 */
+    public TreeSession.SwitchCheckpoint switchConversation(SessionTreeIndex.NodeRef targetRef) {
+        TreeSession session = getTreeSession();
+        if (!session.available()) {
+            return new TreeSession.SwitchCheckpoint(false, session.unavailableReason(), "",
+                    targetRef, null);
+        }
+        try {
+            SessionTreeIndex index = session.loadIndex();
+            SessionProjection.Projection projection = index.project(targetRef);
+            if (!projection.ok()) {
+                return new TreeSession.SwitchCheckpoint(false, "目标节点不可用: " + projection.error(),
+                        "", targetRef, projection);
+            }
+            TreeSession.SwitchCheckpoint result = session.appendSwitchCheckpoint(
+                    targetRef, projection, false, java.util.UUID.randomUUID().toString());
+            if (result.success()) {
+                applyTreeView(projection.messages(), projection.externalContext());
+            }
+            return result;
+        } catch (IOException | RuntimeException failure) {
+            return new TreeSession.SwitchCheckpoint(false, "切换失败: " + failure.getMessage(),
+                    "", targetRef, null);
+        }
+    }
+
+    /** 文件恢复服务确认文件已应用后调用：写严格 tree_switch 检查点并替换内存视图。 */
+    public TreeSession.SwitchCheckpoint commitWorkspaceSwitch(SessionTreeIndex.NodeRef targetRef,
+                                                             SessionProjection.Projection projection,
+                                                             String operationId) {
+        TreeSession result = getTreeSession();
+        if (!result.available()) {
+            return new TreeSession.SwitchCheckpoint(false, result.unavailableReason(), operationId,
+                    targetRef, projection);
+        }
+        TreeSession.SwitchCheckpoint checkpoint = result.appendSwitchCheckpoint(
+                targetRef, projection, true, operationId);
+        if (checkpoint.success()) {
+            applyTreeView(projection.messages(), projection.externalContext());
+        }
+        return checkpoint;
+    }
+
+    public TreeSession.ResumePlan prepareTreeResume(String selector) {
+        TreeSession session = getTreeSession();
+        return session.prepareResume(session.historyDirectory(), selector);
+    }
+
+    public TreeSession.SwitchCheckpoint applyTreeResume(TreeSession.ResumePlan plan) {
+        TreeSession session = getTreeSession();
+        if (!session.available()) {
+            return new TreeSession.SwitchCheckpoint(false, session.unavailableReason(), "",
+                    plan == null ? null : plan.targetRef(), plan == null ? null : plan.projection());
+        }
+        TreeSession.SwitchCheckpoint result = session.appendResumeCheckpoint(
+                plan, java.util.UUID.randomUUID().toString());
+        if (result.success() && plan != null && plan.projection() != null) {
+            applyTreeView(plan.projection().messages(), plan.projection().externalContext());
+        }
+        return result;
+    }
+
+    public void invalidateTreeBaseline(String reason) {
+        getTreeSession().invalidateBaseline(reason);
+    }
+
+    /** 严格检查点写入成功后才替换内存视图，避免先清旧授权再假装切换。 */
+    private void applyTreeView(List<LlmClient.Message> messages, boolean externalContext) {
+        autoCompactionManager.clear(conversationHistory);
+        usageTracker.invalidate();
+        memoryManager.getExternalContextTracker().reset();
+        conversationHistory.clear();
+        appendConversationMessage(
+                LlmClient.Message.system(buildResetSystemPrompt()),
+                "history_reset");
+        if (messages != null) {
+            conversationHistory.addAll(messages);
+        }
+        recordRestoredExternalContext(conversationHistory);
+        if (externalContext) {
+            memoryManager.getExternalContextTracker().record("tree_restored_external");
+        }
+        getTreeSession().markClean();
     }
 
     /** 恢复的对话里读过网页、浏览器、MCP 或 curl 结果时，照样暂停自动写记忆。 */
@@ -760,10 +1119,16 @@ public class Agent {
      * 严格写入视图检查点：写失败抛出 IOException，供压缩提交在失败时恢复内存中的原始历史。
      */
     private void recordViewCheckpointStrict(String source, Map<String, Object> extra) throws IOException {
+        recordViewCheckpointStrictReturningSequence(source, extra);
+    }
+
+    private long recordViewCheckpointStrictReturningSequence(String source,
+                                                             Map<String, Object> extra)
+            throws IOException {
         if (!conversationLedger.isEnabled()) {
-            return;
+            return -1L;
         }
-        conversationLedger.appendEventStrict(
+        return conversationLedger.appendEventStrictReturningSequence(
                 ConversationLedger.VIEW_CHECKPOINT_EVENT, "react", "agent", source,
                 viewCheckpointMetadata(extra));
     }
@@ -778,6 +1143,7 @@ public class Agent {
             metadata.putAll(extra);
         }
         metadata.put("messages", messages);
+        metadata.put("externalContext", memoryManager.getExternalContextTracker().hasExternalContext());
         return metadata;
     }
 
@@ -798,13 +1164,23 @@ public class Agent {
                         report, "full_summary", beforeTokens, afterTokens, 0,
                         beforeMessages, conversationHistory.size());
                 Map<String, Object> viewExtra = compactionViewExtra(CompactionReason.MANUAL, null, report);
+                long checkpointSequence;
                 try {
-                    recordViewCheckpointStrict("manual_compaction", viewExtra);
+                    checkpointSequence = recordViewCheckpointStrictReturningSequence(
+                            "manual_compaction", viewExtra);
                 } catch (IOException persistenceFailure) {
                     restoreHistory(snapshot);
                     log.warn("manual compaction checkpoint failed; restored original history", persistenceFailure);
                     return new CompactionResult(false, beforeTokens, estimateCurrentContextTokens(),
                             "保存会话检查点失败: " + persistenceFailure.getMessage());
+                }
+                if (checkpointSequence >= 0 && getTreeSession().available()) {
+                    TreeSession.CompleteResult compactionNode = getTreeSession().commitIdleCompaction(
+                            checkpointSequence, currentViewForCheckpoint(),
+                            memoryManager.getExternalContextTracker().hasExternalContext());
+                    if (!compactionNode.committed() && !compactionNode.reason().contains("没有可附加")) {
+                        getTreeSession().markDirty("手动压缩节点提交失败: " + compactionNode.reason());
+                    }
                 }
                 appendCompactionEventBestEffort("manual", metadata);
                 LangfuseTelemetry.recordCompaction(CompactionReason.MANUAL,

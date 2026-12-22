@@ -194,7 +194,10 @@ public final class TuiSessionController implements AutoCloseable {
             return true;
         }
         if ("/snapshot clean".equals(lower)) {
-            appendSystem(reactAgent.getToolRegistry().getSnapshotService().clean());
+            String preview = reactAgent.getToolRegistry().getSnapshotService().clean();
+            appendSystem(preview.contains("⚠️")
+                    ? preview + "\n当前全屏界面不会执行清理；请在默认本地 CLI 中执行 /snapshot clean 并输入 yes 确认。"
+                    : preview);
             return true;
         }
         if (lower.startsWith("/restore ")) {

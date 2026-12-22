@@ -392,6 +392,109 @@ public final class WriteCoordinator {
     }
 
     /**
+     * 严格工作区独占锁：用于文件恢复等不能降级的整工作区操作。
+     * 与旧入口顺序一致：写锁 → osLockGate → 跨进程 .paicli/write.lock。
+     * 锁文件打不开、之前已判定不可用、其他进程/线程长期持锁或等待超时都直接失败，
+     * 不会降级为进程内互斥，也不运行写入体。
+     */
+    public <T> T withWorkspaceExclusiveLock(long timeoutMillis, LockedWork<T> work) throws IOException {
+        if (work == null) {
+            throw new IllegalArgumentException("缺少锁内执行体");
+        }
+        if (ACTIVE_BATCH.get() != null || IN_WRITE_CALLBACK.get()) {
+            throw new IllegalStateException("写入批次或写后回调中不能申请工作区独占锁");
+        }
+        long timeout = Math.max(1L, timeoutMillis);
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout);
+        boolean workspaceHeld = false;
+        boolean gateHeld = false;
+        FileChannel channel = null;
+        FileLock lock = null;
+        try {
+            long remaining = deadline - System.nanoTime();
+            boolean locked;
+            try {
+                locked = remaining > 0
+                        && workspaceGate.writeLock().tryLock(remaining, TimeUnit.NANOSECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("等待工作区独占锁时被中断", interrupted);
+            }
+            if (!locked) {
+                throw new IOException("等待工作区独占锁超时，未修改任何文件");
+            }
+            workspaceHeld = true;
+            remaining = deadline - System.nanoTime();
+            try {
+                locked = remaining > 0 && osLockGate.tryLock(remaining, TimeUnit.NANOSECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("等待跨进程工作区锁时被中断", interrupted);
+            }
+            if (!locked) {
+                throw new IOException("等待跨进程工作区锁超时，未修改任何文件");
+            }
+            gateHeld = true;
+            if (osLockGate.getHoldCount() > 1) {
+                throw new IOException("不能嵌套申请严格工作区独占锁");
+            }
+            if (osLockBroken.get()) {
+                throw new IOException("跨进程协作锁此前不可用，拒绝在缺少跨进程互斥时恢复工作区");
+            }
+            Path lockFile = root.resolve(".paicli").resolve("write.lock");
+            try {
+                Files.createDirectories(lockFile.getParent());
+                channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+            } catch (IOException unavailable) {
+                throw new IOException("无法打开跨进程工作区锁，拒绝恢复工作区: "
+                        + unavailable.getMessage(), unavailable);
+            }
+            while (true) {
+                remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    throw new IOException("等待跨进程工作区锁超时，未修改任何文件");
+                }
+                try {
+                    lock = channel.tryLock();
+                } catch (java.nio.channels.OverlappingFileLockException overlap) {
+                    lock = null;
+                } catch (IOException unavailable) {
+                    throw new IOException("申请跨进程工作区锁失败，拒绝恢复工作区: "
+                            + unavailable.getMessage(), unavailable);
+                }
+                if (lock != null) {
+                    break;
+                }
+                try {
+                    TimeUnit.NANOSECONDS.sleep(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(20)));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("等待跨进程工作区锁时被中断", interrupted);
+                }
+            }
+            return work.run();
+        } finally {
+            if (lock != null) {
+                try {
+                    lock.release();
+                } catch (IOException ignored) {
+                }
+            }
+            if (channel != null) {
+                closeQuietly(channel);
+            }
+            if (gateHeld) {
+                osLockGate.unlock();
+            }
+            if (workspaceHeld) {
+                versions.clear();
+                lastWrites.clear();
+                workspaceGate.writeLock().unlock();
+            }
+        }
+    }
+
+    /**
      * 临时文件 + 原子替换写回；成功后递增该文件的版本计数并记录替换区段。
      * 失败时临时文件在 finally 中清理，不残留。
      */

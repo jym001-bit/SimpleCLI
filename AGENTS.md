@@ -10,7 +10,7 @@ AI 编码助手进入 PaiCLI 仓库时先读这个文件：Codex 直接读取，
 
 ## 项目概况
 
-- 面向商业使用的 Java Agent 命令行工具，对标 Claude Code。已交付 23 期：ReAct → Plan+DAG → Memory → RAG → Multi-Agent → HITL → 并行工具 → 多模型 → 联网 → MCP → 长上下文 → Chrome DevTools → CDP 复用 → Skill → TUI → LSP 诊断 → Side-Git 快照 → Prompt 分层 → Runtime API → 图片输入 → 微信 iLink 文本消息（最小可用版）
+- 面向商业使用的 Java Agent 命令行工具，对标 Claude Code。已交付 23 期及会话树与工作区联动恢复：ReAct → Plan+DAG → Memory → RAG → Multi-Agent → HITL → 并行工具 → 多模型 → 联网 → MCP → 长上下文 → Chrome DevTools → CDP 复用 → Skill → TUI → LSP 诊断 → Side-Git 快照 → Prompt 分层 → Runtime API → 图片输入 → 微信 iLink 文本消息（最小可用版）
 - 启动画面显示的版本是 `v16.1.0`，Maven 打出的 jar 是 `paicli-1.0-SNAPSHOT.jar`，两者不一致是正常的
 - `PAI.md` 是项目级记忆，启动时放进 system prompt，写团队共享、长期不变的规则；个人的、会变化的事实用 `/save` 存成长期记忆
 - 下一步：MCP 的 OAuth 登录、sampling。
@@ -38,7 +38,7 @@ mvn test -Dtest=XxxTest -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=fals
 mvn test -DskipTests=false                  # 全量
 ```
 
-交互命令：`/plan`、`/team`、`/mode auto|plan|ask`（Shift+Tab 轮流切换）、`/hitl on|default`、`/save`、`/memory`、`/compact`、`/context`、`/init`、`/export`、`/resume`、`/better-harness`、`/wechat`。不认识的 `/xxx` 由命令行直接报“未知命令”，不交给模型处理。
+交互命令：`/plan`、`/team`、`/mode auto|plan|ask`（Shift+Tab 轮流切换）、`/hitl on|default`、`/save`、`/memory`、`/compact`、`/context`、`/init`、`/export`、`/resume`、`/tree`、`/switch`、`/better-harness`、`/wechat`。不认识的 `/xxx` 由命令行直接报“未知命令”，不交给模型处理。
 
 `mvn test -Pquick` 目前有一批原本就失败的测试：评测包（`eval.benchmark.*`）和 `TerminalMarkdownRendererTest`；`ToolRegistryTest.macSandboxAllowsDevelopmentRuntimesAndDevNull` 在较新的 macOS 上，JVM 在 Seatbelt 沙箱里会以 139 退出。判断有没有引入新问题，要对比改动前后失败的测试名单，不要只看失败总数。
 
@@ -115,6 +115,7 @@ simple-eval/src/main/java/com/paicli/eval/：runner（黑盒 runner）+ headless
 - 默认的人工确认只由 `SwitchableHitlHandler` 打开；评测这类无人值守的处理器保持关闭，不能让没人看着的流程卡在等待确认上
 - PathGuard 强制所有路径都在项目根目录内；CommandGuard 只是辅助的命令黑名单，不是主要的安全措施。命令沙箱由 `PAICLI_COMMAND_SANDBOX=off|auto|required` 控制，默认 off
 - 微信通道没有人工确认界面，默认拒绝：只读工具允许；`execute_command`、`mcp__*` 必须在白名单里；`revert_turn` 和切换浏览器会话一律拒绝
+- 会话树只由默认本地 inline CLI 的 ReAct 轮次写入 `turn_started`/`turn_committed`（Plan、Team、全屏、微信、后台不建树也不开放恢复）；`/tree` 查看，`/switch <节点>` 默认只切对话，`/switch <节点> --workspace` 预览后必须本地输入 `yes` 才恢复，取消/无终端/模型 auto/旧批准都不算确认。工作区恢复必须走 `WorkspaceRestoreService` 的独占锁、`PRE_RESTORE` 备份、待恢复记录、整批冲突拒绝及补偿或提交检查点；不改用户 `.git`，旧 `/restore`、`revert_turn`、`/snapshot clean` 保持原义，模型不能调用树恢复
 
 ### Web 与浏览器
 

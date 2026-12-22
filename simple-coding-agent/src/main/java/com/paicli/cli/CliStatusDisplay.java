@@ -246,6 +246,10 @@ final class CliStatusDisplay {
                 new SlashCommandHint("/export", "/export", "导出当前会话对话记录为 Markdown"),
                 new SlashCommandHint("/resume", "/resume", "列出当前项目可以恢复的历史会话"),
                 new SlashCommandHint("/resume ", "/resume <序号>", "恢复一次历史会话，接着之前的对话继续"),
+                new SlashCommandHint("/tree", "/tree", "显示当前会话树、当前节点和快照可用性"),
+                new SlashCommandHint("/tree ", "/tree <节点ID>", "按完整或唯一短 ID 查看节点详情"),
+                new SlashCommandHint("/switch ", "/switch <节点ID>", "只切换对话，不修改项目文件"),
+                new SlashCommandHint("/switch ", "/switch <节点ID> --workspace", "预览并确认后切换对话和文件"),
                 new SlashCommandHint("/exit", "/exit", "退出 PaiCLI"),
                 new SlashCommandHint("/quit", "/quit", "退出 PaiCLI")
         );
@@ -570,6 +574,9 @@ final class CliStatusDisplay {
         try {
             RestoreResult result = snapshotService.restorePreTurn(offset);
             out.println(result.formatForCli());
+            if (result.success()) {
+                out.println("⚠️ 这是旧快照恢复入口：不自动重写聊天记录；会话树原文件基准已失效，如需联动请重新建立基准。");
+            }
             out.println();
         } catch (Exception e) {
             out.println("❌ 恢复快照失败: " + e.getMessage() + "\n");

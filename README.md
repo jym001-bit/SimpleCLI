@@ -12,7 +12,7 @@ Langfuse 可以把一轮任务里的模型调用和工具调用显示为一条�
 
 一个对标 Claude Code 的 Java Agent CLI 产品，作者是姜奕名。从第一期的 `ReAct` 单代理循环逐步演进到第十六期的 `TUI 产品化`。
 
-当前进度：已完成第 16.1 期 inline 流式 TUI 形态修正、第 17 期 `LSP 诊断注入` MVP、第 18 期 `Git Side-History 快照与回滚` MVP、第 19 期 `Prompt 分层架构` MVP、第 20 期 `异步后台任务 + Runtime API` MVP、第 21 期 `图片复制粘贴输入` MVP、第 23 期 `微信 iLink 通道` 文本 MVP。
+当前进度：已完成第 16.1 期 inline 流式 TUI 形态修正、第 17 期 `LSP 诊断注入` MVP、第 18 期 `Git Side-History 快照与回滚` MVP、第 19 期 `Prompt 分层架构` MVP、第 20 期 `异步后台任务 + Runtime API` MVP、第 21 期 `图片复制粘贴输入` MVP、第 23 期 `微信 iLink 通道` 文本 MVP、第 24 期 `会话树与工作区联动恢复`。
 
 ## 测试策略
 
@@ -298,9 +298,9 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 
 - 三种形态共享同一套 `Agent` / `ToolRegistry` / `MemoryManager` / MCP server / SkillRegistry / HITL handler，不创建孤立空会话
 - 普通输入走 ReAct；`/plan <任务>` 直接按计划执行，不弹出行内审阅；`/team <任务>` 走多 Agent 协作；`/cancel` 请求取消，当前执行退出后才接纳下一轮。
-- 通用命令：`/mode`（或 Shift+Tab）、`/clear`、`/context`、`/memory`、`/memory clear`、`/save <事实>`、`/export`、`/resume`、`/better-harness`、`/hitl`、`/hitl on`、`/hitl default`、`/config`、`/exit`
+- 通用命令：`/mode`（或 Shift+Tab）、`/clear`、`/context`、`/memory`、`/memory clear`、`/save <事实>`、`/export`、`/resume`、`/tree`、`/switch`、`/better-harness`、`/hitl`、`/hitl on`、`/hitl default`、`/config`、`/exit`
 - Lanterna 的展示快照保存到 `~/.paicli/history/session_*.jsonl`
-- 完整会话记录保存到 `~/.paicli/history/raw/session-*.jsonl`，每个会话一个文件：默认 CLI 的 ReAct / Plan / Team 写进同一个文件，只追加不改写，system、user、assistant、工具调用和工具结果都原样保留（含思考内容、工具参数/结果和图片数据）。`/clear` 和上下文压缩只改下一轮发给模型的内容，不改写已保存的记录；压缩后会把模型当前看到的完整对话补记一份，供 `/resume` 还原。POSIX 下目录为 0700、文件为 0600。记录可能包含敏感内容，请勿提交或随意分享
+- 完整会话记录保存到 `~/.paicli/history/raw/session-*.jsonl`，每个会话一个文件：默认 CLI 的 ReAct / Plan / Team 写进同一个文件，只追加不改写，system、user、assistant、工具调用和工具结果都原样保留（含思考内容、工具参数/结果和图片数据）。`/clear` 和上下文压缩只改下一轮发给模型的内容，不改写已保存的记录；压缩后会把模型当前看到的完整对话补记一份，供 `/resume` 还原。会话树节点只在默认 inline CLI 的 ReAct 轮次追加树事件，Plan、Team、全屏、微信和后台不建树。POSIX 下目录为 0700、文件为 0600。记录可能包含敏感内容，请勿提交或随意分享
 - 兼容旧设置：`PAICLI_TUI=true` 自动映射为 `PAICLI_RENDERER=lanterna`（已 deprecated）
 - `PAICLI_NO_STATUSBAR=true` 在 inline 模式下禁用 JLine 底部状态栏（不适合 ANSI 光标控制的终端）
 - `NO_COLOR=1` 禁用所有 ANSI 颜色，保留布局
@@ -377,6 +377,16 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 - 微信侧用户消息会回显到 PaiCLI 终端的对话记录里；PaiCLI 终端继续显示 thinking / 工具调用过程，微信侧只接收 assistant 正文。iLink 协议层仍是 `text_item.text` 文本消息，没有显式的 Markdown 解析模式；PaiCLI 会保留 ClawBot 稳定支持的 Markdown 子集（列表、引用、粗体、行内代码、真实代码块），把标题转成粗体标题、把表格转成移动端更稳的键值/列表，并过滤图片 Markdown / H5-H6 / 中文斜体等兼容性差的标记；非代码类的围栏代码块（流程说明、长中文箭头链）会去掉围栏并换行，避免微信侧出现横向滚动代码块。iLink 不提供真正的 SSE，也不能修改已发出的单条消息。
 - 微信通道使用非交互式默认拒绝策略：只读工具默认允许，`write_file` / `edit_file` / `create_project` 继续受 workspace PathGuard 限制，`execute_command` 必须精确命中命令白名单，`mcp__*` 必须命中 MCP 白名单，`revert_turn` 和浏览器会话切换默认拒绝
 - 当前文本 MVP 会保留图片 / 文件消息的媒体元数据提示，但 CDN 下载解密、图片块输入和 `/send` 文件推送，还要等后续补齐媒体处理流程
+
+### 第二十四期：会话树与工作区联动恢复
+
+- 仅默认本地 inline CLI 的 ReAct 轮次写入会话树：每轮追加 `turn_started` / `turn_committed`，节点保存父子关系、精确快照引用和受控工具写入指纹；Plan、Team、全屏界面、微信和后台任务保持原行为，不写树事件也不开放恢复
+- `/tree` 查看当前项目的会话树和节点详情；`/switch <节点ID>`（完整或唯一短 ID）默认只切换对话，不碰工作区文件；切换后会清空旧的“全部批准”状态
+- `/switch <节点ID> --workspace` 先只读预览受影响文件、冲突和排除项，确认与当前计划指纹绑定；只有在本地终端明确输入 `yes` 才进入恢复。手改目标、用户删除、未跟踪文件占名、目录冲突或预览后磁盘变化都会整批拒绝；没有终端、取消或后台/模型流程不能确认
+- 文件恢复使用独立 `PRE_RESTORE` 备份和待恢复记录，通过同目录临时文件原子替换，失败或中断时逆序补偿或按操作 ID 幂等收尾；只处理可核验的普通文件，不改用户 Git 的 HEAD、分支、索引、暂存区、配置或项目 `.git`
+- 精确快照绑定按 turn ID + 完整提交 ID 只读查询，不受 `/snapshot` 列表上限或清理影响；快照缺失、被关闭或已清理时仍可切换对话，但不能联动恢复文件
+- 旧 `/restore`、`revert_turn`、`/snapshot clean` 保留原定位和权限；使用旧恢复回滚后会让文件基准失效，需要下一轮重新建立可信基准。`/clear` 写明清空，不会复活旧分支
+- 详见 [功能说明](docs/phase-24-session-tree-workspace-restore.md) 与 [改造报告](docs/architecture/session-tree-workspace-report.md)
 
 ### 第六期 HITL 增强（路径围栏 / 命令快速拒绝 / 操作审计）
 
@@ -872,6 +882,8 @@ I
 - `/snapshot status` - 查看 Side-Git 快照状态
 - `/snapshot clean` - 清理当前项目 Side-Git 快照目录
 - `/restore <N>` - 恢复到最近第 N 个 pre-turn 快照
+- `/tree` - 查看当前项目的会话树、选中节点和快照可用性；`/tree <节点ID>` 查看单个节点详情
+- `/switch <节点ID>` - 只切换对话到该节点，不修改项目文件；`/switch <节点ID> --workspace` 先预览再在本地终端确认恢复对话和文件
 - `/memory` / `/mem` - 查看记忆系统状态
 - `/memory list` - 查看长期记忆列表
 - `/memory search <关键词>` - 搜索当前项目可见长期记忆
@@ -883,7 +895,7 @@ I
 - `save_memory` - Agent 内置工具，仅在用户明确要求保存长期偏好或稳定事实时调用；默认 `scope=project`，跨项目通用偏好才用 `scope=global`
 - `/init` - 生成精简项目级记忆 `PAI.md`；已存在时不覆盖，`/init --force` 可重写
 - `/export` - 导出当前 ReAct 会话对话记录为 Markdown（包含完整 system prompt），写入 `~/.paicli/exports/session-*.md`
-- `/resume` - 列出当前项目可以恢复的历史会话（最近 10 个，按最后使用时间排序）；`/resume <序号>` 恢复其中一个，接着那次对话继续提问。恢复的是普通对话（ReAct）的内容，会替换当前对话；最后一轮没跑完的部分不恢复，system prompt 按当前项目重新生成。只支持默认的 inline 命令行界面，只能恢复支持该命令的版本之后开始的会话
+- `/resume` - 列出当前项目可以恢复的历史会话（最近 10 个，按最后使用时间排序）；`/resume <序号>` 恢复其中一个，接着那次对话继续提问。恢复的是普通对话（ReAct）的内容，会替换当前对话并保留恢复前的会话树节点；最后一轮没跑完的部分不恢复，system prompt 按当前项目重新生成。旧日志按原有规则导入，新的树形日志会恢复到来源会话的选中节点；只支持默认的 inline 命令行界面，只能恢复支持该命令的版本之后开始的会话
 - `/better-harness [quick|normal] [--inline]` - 审查当前项目的 AI 编码工作流；默认在 `.paicli/better-harness/` 生成 Markdown、HTML 和 findings JSON
 - `/index [路径]` - 索引代码库（默认当前目录）；增量进行，只重新处理内容变了的文件，删掉的文件自动清出索引。只记录独立的索引目标，不改动工作区：文件写入、命令、记忆与回滚仍限定原项目；路径不存在视为失败，保留先前选择
 - `/search <查询>` - 语义检索代码（RAG 辅助路径），读 `/index` 记录的索引目标

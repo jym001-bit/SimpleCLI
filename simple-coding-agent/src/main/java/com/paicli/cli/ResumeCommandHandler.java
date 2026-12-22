@@ -3,6 +3,7 @@ package com.paicli.cli;
 import com.paicli.agent.Agent;
 import com.paicli.history.ConversationLedger;
 import com.paicli.history.SessionResume;
+import com.paicli.history.SessionTreeIndex;
 import com.paicli.llm.LlmClient;
 import com.paicli.tui.TerminalTable;
 
@@ -42,10 +43,17 @@ final class ResumeCommandHandler {
                 return Result.message(list(SessionResume.listSessions(
                         directory, projectPath, ledger.sessionId(), SessionResume.LIST_LIMIT)));
             }
+            String trimmed = selector.trim();
+            if (trimmed.startsWith("-") || trimmed.chars().anyMatch(Character::isWhitespace)) {
+                return Result.message("❌ 用法: /resume [序号或会话ID]\n");
+            }
+            if (ledger.isEnabled()) {
+                return handleTreeAware(agent, trimmed);
+            }
             Optional<SessionResume.RestoredConversation> restored =
-                    SessionResume.load(directory, projectPath, ledger.sessionId(), selector);
+                    SessionResume.load(directory, projectPath, ledger.sessionId(), trimmed);
             if (restored.isEmpty()) {
-                return Result.message("❌ 找不到序号或 ID 为 " + selector.trim() + " 的会话\n"
+                return Result.message("❌ 找不到序号或 ID 为 " + trimmed + " 的会话\n"
                         + "   先输入 /resume 查看可以恢复的会话\n");
             }
             boolean replacedCurrent = agent.getConversationHistory().size() > 1;
@@ -54,6 +62,66 @@ final class ResumeCommandHandler {
         } catch (IOException | RuntimeException e) {
             return Result.message("❌ 读取会话记录失败: " + e.getMessage() + "\n");
         }
+    }
+
+    private static Result handleTreeAware(Agent agent, String selector) {
+        boolean replacedCurrent = agent.getConversationHistory().size() > 1;
+        com.paicli.history.TreeSession.ResumePlan plan = agent.prepareTreeResume(selector);
+        if (plan == null || plan.projection() == null || !plan.projection().ok()
+                || !plan.message().isBlank()) {
+            String reason = plan == null ? "无法读取来源会话"
+                    : !plan.message().isBlank() ? plan.message()
+                    : plan.projection() == null ? "来源会话没有可恢复的对话"
+                    : plan.projection().error();
+            return Result.message("❌ 无法恢复会话: " + reason + "\n"
+                    + "   当前对话保持不变；可输入 /resume 查看可恢复会话\n");
+        }
+        com.paicli.history.TreeSession.SwitchCheckpoint applied = agent.applyTreeResume(plan);
+        if (!applied.success()) {
+            return Result.message("❌ 恢复会话失败: " + applied.reason()
+                    + "\n   当前对话保持不变\n");
+        }
+        List<LlmClient.Message> messages = plan.projection().messages();
+        StringBuilder out = new StringBuilder();
+        out.append("✅ 已恢复历史会话 ").append(SessionTreeIndex.shortId(plan.sourceSessionId()))
+                .append(" 的节点 ")
+                .append(plan.targetRef() == null ? "（未知）"
+                        : SessionTreeIndex.shortId(plan.targetRef().nodeId()))
+                .append("（").append(messages.size()).append(" 条消息），可以接着提问\n");
+        out.append("   最后一个问题：")
+                .append(preview(lastUserMessage(messages), ANSWER_PREVIEW)).append('\n');
+        out.append("   回答：")
+                .append(preview(lastAssistantMessage(messages), ANSWER_PREVIEW)).append('\n');
+        if (plan.projection().historyIncomplete()) {
+            out.append("   ⚠ 部分历史来源不可访问，已恢复当前可验证的对话视图\n");
+        }
+        if (replacedCurrent) {
+            out.append("   恢复前的对话节点仍保留在 /tree 中，可随时切回\n");
+        }
+        out.append("   提示：本次 /resume 不修改项目文件；磁盘内容可能已变化，处理文件前请重新读取\n");
+        return new Result(out.toString(), true);
+    }
+
+    private static String lastUserMessage(List<LlmClient.Message> messages) {
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            LlmClient.Message message = messages.get(i);
+            if (message != null && "user".equals(message.role())
+                    && message.content() != null && !message.content().isBlank()) {
+                return message.content();
+            }
+        }
+        return "";
+    }
+
+    private static String lastAssistantMessage(List<LlmClient.Message> messages) {
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            LlmClient.Message message = messages.get(i);
+            if (message != null && "assistant".equals(message.role())
+                    && message.content() != null && !message.content().isBlank()) {
+                return message.content();
+            }
+        }
+        return "";
     }
 
     static String list(List<SessionResume.SessionSummary> sessions) {

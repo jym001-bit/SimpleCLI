@@ -63,6 +63,8 @@ Team 取消汇总保留已完成步骤及已返回的部分内容，根观察状
 | RAG 索引 | `~/.paicli/rag/codebase.db` | `-Dpaicli.rag.dir` |
 | 审计日志 | `~/.paicli/audit/audit-YYYY-MM-DD.jsonl` | `PAICLI_AUDIT_DIR` / `-Dpaicli.audit.dir` |
 | Side-Git 快照 | `~/.paicli/snapshots/<project_hash>/<worktree_hash>/.git` | `PAICLI_SNAPSHOT_DIR` / `-Dpaicli.snapshot.dir` |
+| 树形恢复待处理记录 | `<project>/.paicli/session-tree/pending/<operationId>.json` | 仅受控恢复流程创建 |
+| 树形恢复私有备份 | `~/.paicli/session-tree/backups/<operationId>/` | `-Dpaicli.sessionTree.dir` |
 | 后台任务 | `~/.paicli/tasks/tasks.db` | — |
 | Better Harness 报告 | `<project>/.paicli/better-harness/<run-id>/` | 加 `/better-harness --inline` 时不写文件 |
 
@@ -354,6 +356,16 @@ stdio 的 stdout 按行处理：不是 JSON 的行（server 往 stdout 打的日
 - side-git 在 ~/.paicli/snapshots/ 下维护独立的仓库（用 JGit，不依赖系统 git）
 - 每轮开始前同步打快照，每轮结束后异步打快照
 - revert_turn 纳入 HITL 和 AuditLog，恢复前先建一个 pre-restore 快照
+
+### 会话树与工作区联动恢复（第 24 期）
+
+- 仅默认本地 inline CLI 的 ReAct 轮次建立树形节点：`Agent.startTreeTurn` / `completeTreeTurn` 只发布 COMPLETED 且工具调用/结果配对完整的轮次；Plan、Team、全屏、微信和后台任务走原有路径，不写 `turn_started` / `turn_committed` / `workspace_restore_*` 事件，也没有模型可调用的恢复工具
+- `history/SessionTreeIndex` 逐行加载已验证的本项目 CLI 日志，维护节点和父子引用；重复节点、环、断链、损坏行、越界序号、未知版本、跨项目来源和非 CLI 渠道来源都显式拒绝。`history/SessionProjection` 按目标节点的父链重建视图，保留已有压缩检查点、外部来源标记和工具配对；正常轮次不写整份历史检查点，只有失败残留或写入异常后由下一轮补 `turn_checkpoint`。`SessionResume` 对旧日志沿用原回放规则，导入单个只读旧根节点；跨重启恢复按固定来源序号上界读取，不修改来源日志
+- 树事件包括 `turn_started`、`turn_committed`、`view_checkpoint`（`tree_switch` / `resume`）、`workspace_restore_started`、`workspace_restore_aborted`、`workspace_baseline_invalidated`；原有 `history_clear` 保留。`/clear` 之后不会复活旧分支；外部来源标记沿路径聚合，压缩后仍保留；切换或恢复后 `MemoryManager.getExternalContextTracker()` 按恢复视图重建
+- `/tree`、`/tree <节点ID>`、`/switch <节点ID>` 和 `/switch <节点ID> --workspace` 由 `TreeCommandHandler` 解析展示；默认只切对话，不碰文件，也不取文件锁。切换成功后 `InteractiveCliSession` 会清空 `clearApprovedAll()`，不继承旧批准。联动切换只在本地终端输入 `yes` 时继续，取消、无终端或回调异常都不改文件
+- 精确快照绑定由 `SnapshotService.runTreeTurn` 按项目串行捕获本轮 PRE/POST 快照，`SideGitManager.findSnapshotExact` 按完整提交 ID + 阶段 + turn ID 只读查询；列表上限和 `/snapshot clean` 只影响呈现/清理，不会导致错绑。快照缺失或清理后仍可仅对话切换，文件恢复会明确拒绝
+- `WorkspaceRestorePlanner` 只读计算候选路径、逐项校验和整批冲突，预览不带文件正文；手改目标、删除、未跟踪文件占名、目录冲突、预览后变化、受保护或排除路径、符号链接/目录联接、Windows 别名、子模块、无法无损往返的换行/二进制等都会拒绝。`WorkspaceRestoreService` 在空闲后获取独占锁，顺序为进程内 `workspaceGate.writeLock` → `osLockGate` → `.paicli/write.lock`；写前生成 `PRE_RESTORE` 快照和私有备份，落项目级待恢复记录并严格追加 `workspace_restore_started`，逐项用同目录临时文件原子替换并同步 `WriteCoordinator` 冲突状态，最后严格追加带 `operationId` 的 `tree_switch` 检查点作为提交判据
+- 失败或中断时只逆序补偿本次实际写入且当前内容仍等于本次结果的路径，外部再次修改不会被覆盖；新进程扫描项目待恢复记录，按 operationId 确认是已提交收尾、可回滚补偿还是需要人工处理，二次处理幂等。旧 `/restore`、`revert_turn` 保留原定位和权限，但会让树形文件基准失效；`/snapshot clean` 在存在未完成恢复或全屏界面时拒绝执行。功能设计见 `docs/phase-24-session-tree-workspace-restore.md`，共享模块改动见 `docs/architecture/session-tree-workspace-report.md`
 
 ### Prompt 分层（第 19 期）
 

@@ -45,6 +45,11 @@ import com.paicli.observability.LangfuseTelemetry;
 import com.paicli.runtime.task.DurableTaskManager;
 import com.paicli.runtime.task.TaskCommandFormatter;
 import com.paicli.snapshot.SnapshotService;
+import com.paicli.snapshot.WorkspaceRestorePlanner;
+import com.paicli.snapshot.WorkspaceRestoreService;
+import com.paicli.snapshot.SnapshotService.TreeTurnCapture;
+import com.paicli.history.SessionTreeIndex;
+import com.paicli.history.TreeSession;
 import com.paicli.skill.SkillRegistry;
 import com.paicli.tui.TerminalInputLock;
 import com.paicli.tool.ToolRegistry;
@@ -219,12 +224,21 @@ final class InteractiveCliSession {
             Runtime.getRuntime().addShutdownHook(new Thread(taskManager::close, "paicli-task-shutdown"));
             WechatRuntimeController wechatRuntime = new WechatRuntimeController(renderer);
             Runtime.getRuntime().addShutdownHook(new Thread(wechatRuntime::stop, "paicli-wechat-shutdown"));
+            WorkspaceRestoreService workspaceRestoreService = WorkspaceRestoreService.forAgent(reactAgent);
+            WorkspaceRestoreService.ScanResult startupPendingScan =
+                    workspaceRestoreService.scanPendingOnStartup(reactAgent);
+            if (!startupPendingScan.output().isBlank()) {
+                startupNote = appendStartupNote(startupNote, "发现未完成的文件恢复记录，请查看下方提示");
+            }
             renderer.updateStatus(statusInfo(reactAgent, mcpServerManager, skillRegistry, "idle"));
             StartupScreenInfo startupScreenInfo = startupScreenInfo(llmClient, mcpServerManager, skillRegistry, startupNote);
             if (renderer instanceof InlineRenderer inline) {
                 inline.installStartupScreen(startupScreenLines(startupScreenInfo), 3);
             } else {
                 printStartupScreen(ui, startupScreenInfo);
+            }
+            if (!startupPendingScan.output().isBlank()) {
+                ui.println(startupPendingScan.output());
             }
             boolean nextTaskUsePlanMode = false;
             // 独立索引目标：/index 记录它，/search、/graph 读取它；与工作区互不影响
@@ -604,7 +618,34 @@ final class InteractiveCliSession {
                         continue;
                     }
                     case SNAPSHOT -> {
-                        printSnapshotCommand(ui, reactAgent.getToolRegistry().getSnapshotService(), command.payload());
+                        String payload = command.payload();
+                        if (payload != null && "clean".equalsIgnoreCase(payload.trim())) {
+                            SnapshotService snapshotService =
+                                    reactAgent.getToolRegistry().getSnapshotService();
+                            String preview = snapshotService.clean();
+                            if (!preview.startsWith("⚠️")) {
+                                ui.println(preview);
+                                ui.println();
+                                continue;
+                            }
+                            ui.println(preview);
+                            boolean confirmed = false;
+                            try {
+                                String answer = lineReader.readLine(
+                                        "在本地终端输入 yes 确认清理 Side-Git 快照；其他任意输入取消（默认取消）> ");
+                                confirmed = answer != null && "yes".equalsIgnoreCase(answer.trim());
+                            } catch (RuntimeException ignored) {
+                                confirmed = false;
+                            }
+                            if (confirmed) {
+                                ui.println(snapshotService.cleanConfirmed());
+                            } else {
+                                ui.println("已取消清理快照，未删除任何内容。");
+                            }
+                            ui.println();
+                            continue;
+                        }
+                        printSnapshotCommand(ui, reactAgent.getToolRegistry().getSnapshotService(), payload);
                         continue;
                     }
                     case RESTORE_SNAPSHOT -> {
@@ -785,6 +826,32 @@ final class InteractiveCliSession {
                         renderer.updateStatus(statusInfo(reactAgent, mcpServerManager, skillRegistry, "idle"));
                         continue;
                     }
+                    case TREE -> {
+                        TreeCommandHandler.Result result =
+                                TreeCommandHandler.handleTree(reactAgent, command.payload());
+                        ui.println(result.output());
+                        if (result.selectionChanged()) {
+                            hitlHandler.clearApprovedAll();
+                            renderer.updateStatus(statusInfo(reactAgent, mcpServerManager, skillRegistry, "idle"));
+                        }
+                        continue;
+                    }
+                    case SWITCH -> {
+                        TreeCommandHandler.Result result = TreeCommandHandler.handleSwitch(
+                                reactAgent,
+                                command.payload(),
+                                workspaceRestoreService,
+                                prompt -> {
+                                    String answer = lineReader.readLine(prompt);
+                                    return answer != null && "yes".equalsIgnoreCase(answer.trim());
+                                });
+                        ui.println(result.output());
+                        if (result.selectionChanged()) {
+                            hitlHandler.clearApprovedAll();
+                            renderer.updateStatus(statusInfo(reactAgent, mcpServerManager, skillRegistry, "idle"));
+                        }
+                        continue;
+                    }
                     case INDEX_CODE -> {
                         String indexPath = command.payload() != null ? command.payload() : ".";
                         CodeIndex indexer = new CodeIndex(ui::println);
@@ -941,10 +1008,80 @@ final class InteractiveCliSession {
                 }
                 SnapshotService snapshotService = reactAgent.getToolRegistry().getSnapshotService();
                 renderer.updateStatus(statusInfo(reactAgent, mcpServerManager, skillRegistry, snapshotMode));
-                ExecutionOutcome outcome = runOutcomeWithCancelSupport(terminal,
-                        ui,
-                        root,
-                        () -> snapshotService.runTurn(snapshotMode, taskInput, runTask::call));
+                ExecutionOutcome outcome;
+                String treeTurnNotice = "";
+                if ("react".equals(snapshotMode)) {
+                    String turnId = "react-" + java.util.UUID.randomUUID();
+                    String nodeId = java.util.UUID.randomUUID().toString();
+                    Agent.TreeTurnStart startResult = reactAgent.startTreeTurn(turnId, nodeId);
+                    if (startResult.started()) {
+                        final String finalTurnId = turnId;
+                        final Agent.TreeTurnStart started = startResult;
+                        final ExecutionOutcome[] holder = new ExecutionOutcome[1];
+                        final String[] notice = new String[1];
+                        final String treeSummary = treeTurnSummary(taskInput);
+                        outcome = runOutcomeWithCancelSupport(terminal, ui, root, () -> {
+                            TreeTurnCapture<ExecutionOutcome> capture = null;
+                            boolean finalized = false;
+                            try {
+                                capture = snapshotService.runTreeTurn(finalTurnId, treeSummary, () -> {
+                                    ExecutionOutcome value = reactAgent.runWithOutcome(taskInput, confirmedContract);
+                                    holder[0] = value;
+                                    return value;
+                                });
+                                SessionTreeIndex.SnapshotRef snapshotRef =
+                                        snapshotRefForCapture(finalTurnId, capture);
+                                Agent.TreeTurnCompletion completion =
+                                        reactAgent.completeTreeTurn(started.sessionStart(), holder[0], snapshotRef);
+                                finalized = true;
+                                notice[0] = treeTurnNotice(completion);
+                                if (capture.failure() != null) {
+                                    Throwable failure = capture.failure();
+                                    if (failure instanceof Exception exception) {
+                                        throw exception;
+                                    }
+                                    if (failure instanceof Error error) {
+                                        throw error;
+                                    }
+                                    throw new RuntimeException(failure);
+                                }
+                                if (holder[0] == null) {
+                                    throw new IllegalStateException("本轮未返回执行结果");
+                                }
+                                return holder[0];
+                            } finally {
+                                if (!finalized) {
+                                    try {
+                                        SessionTreeIndex.SnapshotRef snapshotRef = capture == null
+                                                ? SessionTreeIndex.SnapshotRef.empty("轮次包装异常，未完成同步快照")
+                                                : snapshotRefForCapture(finalTurnId, capture);
+                                        Agent.TreeTurnCompletion completion = reactAgent.completeTreeTurn(
+                                                started.sessionStart(), holder[0], snapshotRef);
+                                        notice[0] = treeTurnNotice(completion);
+                                    } catch (RuntimeException ignored) {
+                                        // 内存提交失败已由 TreeSession 标记 dirty/基准失效。
+                                    }
+                                }
+                            }
+                        });
+                        if (notice[0] != null) {
+                            treeTurnNotice = notice[0];
+                        }
+                    } else {
+                        if (reactAgent.getConversationLedger().isEnabled()) {
+                            treeTurnNotice = "⚠️ 本轮未进入会话树: " + startResult.reason() + "\n";
+                        }
+                        outcome = runOutcomeWithCancelSupport(terminal,
+                                ui,
+                                root,
+                                () -> snapshotService.runTurn(snapshotMode, taskInput, runTask::call));
+                    }
+                } else {
+                    outcome = runOutcomeWithCancelSupport(terminal,
+                            ui,
+                            root,
+                            () -> snapshotService.runTurn(snapshotMode, taskInput, runTask::call));
+                }
                 if (outcome.reason() != ExecutionOutcome.Reason.COMPLETED)
                     LangfuseTelemetry.recordFailure(outcome.reason().name());
                 String response = outcome.displayContent();
@@ -961,12 +1098,52 @@ final class InteractiveCliSession {
                     ui.println(outcome.acceptance().terminalSummary());
                     ui.println();
                 }
+                if (!treeTurnNotice.isBlank()) {
+                    ui.println(treeTurnNotice.trim());
+                    ui.println();
+                }
                 }
             }
             ui.println("\n👋 再见!");
             wechatRuntime.stop();
             renderer.close();
         }
+    }
+
+    private static SessionTreeIndex.SnapshotRef snapshotRefForCapture(
+            String turnId, TreeTurnCapture<?> capture) {
+        if (capture == null) {
+            return SessionTreeIndex.SnapshotRef.empty("轮次未返回快照捕获结果");
+        }
+        boolean complete = capture.complete();
+        String pre = capture.pre() != null && capture.pre().captured()
+                ? capture.preCommitId() : "";
+        String post = complete ? capture.postCommitId() : "";
+        return new SessionTreeIndex.SnapshotRef(turnId, pre, post, complete,
+                complete ? "" : capture.missingReason(), false);
+    }
+
+    private static String treeTurnNotice(Agent.TreeTurnCompletion completion) {
+        if (completion == null) {
+            return "";
+        }
+        if (completion.committed()) {
+            if (completion.snapshotMissingReason() != null
+                    && !completion.snapshotMissingReason().isBlank()) {
+                return "⚠️ 本轮对话已发布为节点，但文件快照不可用: "
+                        + completion.snapshotMissingReason() + "（仅对话切换可用）";
+            }
+            return "";
+        }
+        return "⚠️ 本轮未发布为可切换节点: " + completion.reason();
+    }
+
+    private static String treeTurnSummary(String input) {
+        String normalized = input == null ? "" : input.replaceAll("\\s+", " ").trim();
+        if (normalized.length() > 120) {
+            normalized = normalized.substring(0, 120) + "...";
+        }
+        return "mode=react\ninput=" + normalized;
     }
 
     /**

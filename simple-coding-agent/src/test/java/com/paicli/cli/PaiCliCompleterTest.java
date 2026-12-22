@@ -192,6 +192,23 @@ class PaiCliCompleterTest {
     }
 
     @Test
+    void completesSwitchWorkspaceOptionAndTreeCommand() {
+        PaiCliCompleter completer = new PaiCliCompleter(List::of);
+        List<Candidate> exact = new ArrayList<>();
+        completer.complete(null, parsed("/switch", "/switch"), exact);
+        assertEquals(1, exact.stream().filter(c -> c.value().equals("/switch ")).count());
+        List<Candidate> option = new ArrayList<>();
+        completer.complete(null, parsed("/switch abc ", ""), option);
+        assertTrue(option.stream().anyMatch(c -> c.value().equals("--workspace")));
+        List<Candidate> partial = new ArrayList<>();
+        completer.complete(null, parsed("/switch abc --w", "--w"), partial);
+        assertTrue(partial.stream().anyMatch(c -> c.value().equals("--workspace")));
+        List<Candidate> tree = new ArrayList<>();
+        completer.complete(null, parsed("/tr", "/tr"), tree);
+        assertTrue(tree.stream().anyMatch(c -> c.displ().equals("/tree")));
+    }
+
+    @Test
     void completesLocalPathMentions() {
         PaiCliCompleter completer = new PaiCliCompleter(List::of);
         List<Candidate> candidates = new ArrayList<>();

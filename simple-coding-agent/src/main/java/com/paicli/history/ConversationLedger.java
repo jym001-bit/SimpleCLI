@@ -9,6 +9,7 @@ import com.paicli.llm.LlmClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -49,6 +50,16 @@ public final class ConversationLedger {
     /** 压缩、清理或恢复改写了发给模型的对话后写入，metadata.messages 是改写后的完整对话（不含 system）。 */
     public static final String VIEW_CHECKPOINT_EVENT = "view_checkpoint";
     public static final String HISTORY_CLEAR_EVENT = "history_clear";
+    /** 树形会话：一轮开始（只上范围，不移动当前节点）。 */
+    public static final String TURN_STARTED_EVENT = "turn_started";
+    /** 树形会话：一轮完成，成功后发布节点并移动当前节点。 */
+    public static final String TURN_COMMITTED_EVENT = "turn_committed";
+    /** 树形联动恢复写入前的操作登记。 */
+    public static final String WORKSPACE_RESTORE_STARTED_EVENT = "workspace_restore_started";
+    /** 树形联动恢复失败并完成补偿后的记录。 */
+    public static final String WORKSPACE_RESTORE_ABORTED_EVENT = "workspace_restore_aborted";
+    /** 旧恢复入口或其他操作使原工作区基准失效。 */
+    public static final String WORKSPACE_BASELINE_INVALIDATED_EVENT = "workspace_baseline_invalidated";
     private static final Set<PosixFilePermission> DIRECTORY_PERMISSIONS =
             PosixFilePermissions.fromString("rwx------");
     private static final Set<PosixFilePermission> FILE_PERMISSIONS =
@@ -77,6 +88,14 @@ public final class ConversationLedger {
     private final Clock clock;
     private final boolean enabled;
     private final AtomicLong nextSequence;
+    private final AtomicLong writeFailures = new AtomicLong();
+    /** 仅用于故障注入测试：记录已落盘并推进序号后按事件名抛错，模拟“已落盘但返回异常”。 */
+    private static volatile java.util.function.Function<String, IOException> testWriteFailureAfterSuccess;
+
+    public static void setTestWriteFailureAfterSuccess(
+            java.util.function.Function<String, IOException> hook) {
+        testWriteFailureAfterSuccess = hook;
+    }
 
     private ConversationLedger(Path file, String sessionId, Clock clock, boolean enabled,
                                long initialSequence) {
@@ -150,6 +169,23 @@ public final class ConversationLedger {
                 metadata == null ? Map.of() : Map.copyOf(metadata));
     }
 
+    /**
+     * 严格追加并返回实际使用的序号；序号获取与落盘在同一同步区内，
+     * 供树形节点记录准确的区间边界。
+     */
+    public synchronized long appendEventStrictReturningSequence(String event, String mode,
+                                                                String actor, String source,
+                                                                Map<String, Object> metadata)
+            throws IOException {
+        if (!enabled) {
+            throw new IOException("会话记录已关闭，无法持久化");
+        }
+        long sequence = nextSequence.get();
+        appendOrThrow(normalize(event, "event"), mode, actor, source, null,
+                metadata == null ? Map.of() : Map.copyOf(metadata));
+        return sequence;
+    }
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -160,6 +196,57 @@ public final class ConversationLedger {
 
     public String sessionId() {
         return sessionId;
+    }
+
+    /** 下一次严格追加将使用的序号；与追加共用同一把同步锁，不能用文件行数推算。 */
+    public synchronized long nextSequence() {
+        return nextSequence.get();
+    }
+
+    /** 当前进程内普通/严格追加失败次数；调用方据此判断是否需要补写严格检查点。 */
+    public long writeFailures() {
+        return writeFailures.get();
+    }
+
+    /**
+     * 读取树形会话日志。允许最后一行是进程退出留下的半行（标记 tailTruncated），
+     * 但中间坏行必须直接失败，禁止跳过后拼出看似完整的工具链。
+     */
+    public static TreeRead readEntriesForTree(Path file) throws IOException {
+        if (file == null || !Files.exists(file)) {
+            return new TreeRead(List.of(), false);
+        }
+        List<Entry> entries = new java.util.ArrayList<>();
+        boolean tailTruncated = false;
+        try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                try {
+                    entries.add(MAPPER.readValue(line, Entry.class));
+                } catch (IOException corrupt) {
+                    String remainder;
+                    boolean moreContent = false;
+                    while ((remainder = reader.readLine()) != null) {
+                        if (!remainder.isBlank()) {
+                            moreContent = true;
+                            break;
+                        }
+                    }
+                    if (moreContent) {
+                        throw new IOException("会话记录中间存在损坏行: " + file);
+                    }
+                    tailTruncated = true;
+                    break;
+                }
+            }
+        }
+        return new TreeRead(List.copyOf(entries), tailTruncated);
+    }
+
+    public record TreeRead(List<Entry> entries, boolean tailTruncated) {
     }
 
     public List<Entry> readAll() throws IOException {
@@ -253,20 +340,32 @@ public final class ConversationLedger {
                 message,
                 metadata
         );
-        byte[] json = MAPPER.writeValueAsBytes(entry);
-        ByteBuffer buffer = ByteBuffer.allocate(json.length + 1);
-        buffer.put(json).put((byte) '\n').flip();
-        try (FileChannel channel = FileChannel.open(
-                file,
-                StandardOpenOption.WRITE,
-                StandardOpenOption.APPEND)) {
-            while (buffer.hasRemaining()) {
-                channel.write(buffer);
+        try {
+            byte[] json = MAPPER.writeValueAsBytes(entry);
+            ByteBuffer buffer = ByteBuffer.allocate(json.length + 1);
+            buffer.put(json).put((byte) '\n').flip();
+            try (FileChannel channel = FileChannel.open(
+                    file,
+                    StandardOpenOption.WRITE,
+                    StandardOpenOption.APPEND)) {
+                while (buffer.hasRemaining()) {
+                    channel.write(buffer);
+                }
+                channel.force(false);
             }
-            channel.force(false);
+            // 只有真正落盘成功才推进序号，避免写入失败后留下无法解释的序号空洞。
+            nextSequence.incrementAndGet();
+            java.util.function.Function<String, IOException> hook = testWriteFailureAfterSuccess;
+            if (hook != null) {
+                IOException injected = hook.apply(event);
+                if (injected != null) {
+                    throw injected;
+                }
+            }
+        } catch (IOException failure) {
+            writeFailures.incrementAndGet();
+            throw failure;
         }
-        // 只有真正落盘成功才推进序号，避免写入失败后留下无法解释的序号空洞。
-        nextSequence.incrementAndGet();
     }
 
     private static String classify(LlmClient.Message message) {

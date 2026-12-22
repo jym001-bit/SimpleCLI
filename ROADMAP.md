@@ -619,6 +619,20 @@
 
 ---
 
+## 会话树与工作区联动恢复 ✅（2026-12-22）
+
+**范围**：仅默认本地 inline CLI 的 ReAct 轮次建立会话树；Plan、Team、全屏界面、微信和后台任务保持原行为，不写树事件，也不开放树形恢复。模型没有可调用的恢复工具。
+
+**已实现**：
+- 追加式会话树记录：`turn_started`、`turn_committed`、`view_checkpoint`（`tree_switch` / `resume`）、`workspace_restore_started`、`workspace_restore_aborted`、`workspace_baseline_invalidated`；`SessionTreeIndex` / `SessionProjection` 按路径重建分支视图，保留压缩检查点、外部来源标记和工具配对，严格拒绝坏目标
+- `/tree` 查看树和节点；`/switch <节点ID>` 默认只切对话；`/switch <节点ID> --workspace` 先只读预览，确认后执行整批文件恢复并切换节点；无终端、取消或旧批准都不能确认
+- 精确快照绑定：每轮保存独立 Side-Git 的 PRE/POST 完整提交 ID 和 turn ID，按完整 ID 只读查询，不受列表上限和清理影响；快照缺失只影响文件恢复
+- 工作区恢复：`WorkspaceRestorePlanner` 只读校验与冲突检测，`WorkspaceRestoreService` 使用严格独占锁、`PRE_RESTORE` 备份、待恢复记录、同目录原子替换、逆序补偿和按操作 ID 的崩溃收尾；手改、删除、未跟踪占名、目录冲突整批拒绝，不改用户 `.git`
+- 旧 `/restore`、`revert_turn`、`/snapshot clean` 保持原位置和权限，旧恢复会使文件基准失效；`/clear` 清空后不会复活旧分支
+- 设计与用户行为见 `docs/phase-24-session-tree-workspace-restore.md`，验证与限制见 `docs/architecture/session-tree-workspace-report.md`（Windows 本地验证，未在 Linux/macOS 实机复跑）
+
+---
+
 ## 横向工程：Native AgentBench 开发试点（dev-pilot）✅
 
 E2 的原生观察接口已经接入：包括 13 类事件（角色、输入、工具、审批、预算、压缩、终态等）和一个独立的编解码器，默认都关闭。它不改变产品原有行为：审阅出错时任务仍可能被标成 COMPLETED。E2 还缺宿主侧的归属记录、整题预算、文件和冲突证据以及独立验题，所以不算进已生成题目的配方（recipe），24/28 不变；详见正式运行手册第 47 节。
@@ -691,8 +705,8 @@ E2 的原生观察接口已经接入：包括 13 类事件（角色、输入、�
 
 ### 第二批：体验与能力
 
-- 🟡 会话恢复：`/resume` 已完成（2026-10-09，按项目列出历史会话并恢复 ReAct 对话）；还缺启动参数 `--continue` / `--session <id>`、`/sessions` 管理面板、`/fork`、`/rewind`、`/retry`，以及 Lanterna TUI 入口。参考 `packages/tui/src/features/session/manager.ts`
-- ⬜ 按轮次回滚：可选“只回退对话 / 对话连同文件”，还原前比对哈希，文件已被别处改过则跳过并说明。参考 `packages/local-runtime/src/turns/file-changes.ts`
+- 🟡 会话恢复：`/resume` 已完成（2026-10-09，按项目列出历史会话并恢复 ReAct 对话）；2026-12-22 已新增 inline CLI ReAct 会话树 `/tree`、`/switch`（仅对话 / 本地确认后联动文件恢复）和精确快照绑定；还缺启动参数 `--continue` / `--session <id>`、`/sessions` 管理面板、`/fork`、`/rewind`、`/retry`，以及 Lanterna TUI 入口。参考 `packages/tui/src/features/session/manager.ts`
+- ✅ 按轮次回滚（2026-12-22，仅默认本地 inline CLI 的 ReAct）：会话树节点可按轮次切换对话，确认后恢复普通文件并整批拒绝冲突；旧 `/restore`、`revert_turn` 保持原义并让文件基准失效；Plan、Team、全屏、微信、后台仍未接入。参考 `packages/local-runtime/src/turns/file-changes.ts`
 - ✅ `edit_file` 容错：精确匹配失败后做 Unicode、行尾空白、引号归一化再匹配；剥掉从 read 输出带来的行号前缀；支持 `replace_all`（2026-09-25）
 - ⬜ 运行中插话：Enter 插话改变当前方向，Alt+Enter 排到下一轮，`/btw` 开一个只读的旁支会话；同时修掉 ESC 取消时的线程竞争问题。参考 `packages/tui/src/tui/shell/keybindings.ts`
 - ⬜ 无头执行 `exec`：固定 JSON 结果结构、明确退出码、`--max-steps` / `--timeout`，可接 CI 与评测。参考 `packages/tui/src/headless/`

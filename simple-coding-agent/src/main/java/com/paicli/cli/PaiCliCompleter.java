@@ -62,6 +62,7 @@ final class PaiCliCompleter implements Completer {
                 || completeSkill(input, candidates)
                 || completeTask(input, candidates)
                 || completeBrowser(input, candidates)
+                || completeSwitch(input, candidates)
                 || completeSnapshot(input, candidates)) {
             return;
         }
@@ -246,6 +247,31 @@ final class PaiCliCompleter implements Completer {
                 option("connect", "复用登录态 Chrome"),
                 option("tabs", "查看 shared 模式真实 Chrome tab"),
                 option("disconnect", "切回 isolated 模式"));
+        return true;
+    }
+
+    private boolean completeSwitch(String input, List<Candidate> candidates) {
+        if (!input.equalsIgnoreCase("/switch") && !input.regionMatches(true, 0, "/switch ", 0, 8)) {
+            return false;
+        }
+        if (input.equalsIgnoreCase("/switch")) {
+            candidates.add(new Candidate("/switch ", "/switch <节点ID>", "PaiCLI 命令",
+                    "切换对话节点（默认不改文件；加 --workspace 预览并确认联动恢复）",
+                    null, null, true));
+            return true;
+        }
+        String payload = input.length() <= 8 ? "" : input.substring(8);
+        String[] parts = payload.trim().isEmpty() ? new String[0] : payload.trim().split("\\s+");
+        if (parts.length == 0
+                || (parts.length == 1 && payload.endsWith(" "))) {
+            addMatching(candidates, "切换选项", "", option("--workspace", "预览并确认后切换对话和项目文件"));
+        } else if (parts.length == 1 && "--workspace".startsWith(parts[0])) {
+            addMatching(candidates, "切换选项", parts[0],
+                    option("--workspace", "预览并确认后切换对话和项目文件"));
+        } else if (parts.length == 2 && parts[1].startsWith("--")) {
+            addMatching(candidates, "切换选项", parts[1],
+                    option("--workspace", "预览并确认后切换对话和项目文件"));
+        }
         return true;
     }
 
