@@ -97,7 +97,7 @@ Plan 的自动重规划现在先经过恢复策略：模型客户端已负责 HT
 
 ### 第七期：异步执行 + 并行工具调用
 
-- 同一轮 LLM 返回多个 `tool_calls` 时，只读工具（`read_file` / `list_dir` / `glob_files` / `grep_code` / `search_code` / `web_search` / `web_fetch` / `load_skill`）并行执行；写文件、执行命令、MCP、记忆写入、回滚和未知工具按原顺序串行。跨批次（如 Plan 并行子任务）的文件写入由 `WriteCoordinator` 兜底：锁内重新读取再原子替换，同一处并发修改只有先到的一方成功，后到的报“编辑冲突”要求重新读取
+- 同一轮 LLM 返回多个 `tool_calls` 时，连续只读工具（`read_file` / `list_dir` / `glob_files` / `grep_code` / `search_code` / `web_search` / `web_fetch` / `load_skill`）并行；连续、无需审批且路径可确认的 `write_file` / `edit_file` 对独立文件并行（最多 4 个），同一文件按输入顺序执行。命令、创建项目、MCP、记忆写入、回滚、未知工具和需人工审批的写入仍串行；包含浏览器工具的整批串行。跨批次（如 Plan 并行子任务）的文件写入仍由 `WriteCoordinator` 协调：每个写段占有原工作区锁和跨进程锁至全部写入与回调结束，同文件在锁内重新读取再原子替换，冲突时要求重新读取
 - ReAct、Plan-and-Execute、Multi-Agent Worker 都复用统一的批量工具执行入口。`ToolRegistry` 负责登记、检查和调度，文件读写、命令、搜索等各自实现；给模型的 18 个内置工具不变。
 - 工具结果仍按原始 `tool_call` 顺序放回对话，保证消息历史符合协议要求
 - 批量工具调用有统一的超时和取消机制作为最后一道保护，单个 `execute_command` 仍保留 60 秒命令级超时
@@ -457,7 +457,7 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 
 ### 第七期
 
-- ⚡ 同一轮多个只读工具调用会并行执行，适合同时读取多个文件、同时列目录、同时搜索；有副作用的调用按原顺序串行
+- ⚡ 同一轮连续只读工具并行；连续且无需审批的 `write_file` / `edit_file` 可并行修改独立文件（最多 4 个），同一文件依次完成；命令、MCP、回滚、需审批的写入等仍串行
 - 🧵 ReAct、Plan-and-Execute、Multi-Agent Worker 共用同一套并行工具执行机制
 - ⏱️ 工具批次有统一超时，超时的工具会被取消，并把超时结果交给模型
 - 📋 Plan-and-Execute 与 Multi-Agent 会按 DAG 依赖批次并行推进独立任务
@@ -829,7 +829,7 @@ I
 - `mcp__{server}__{tool}` - MCP server 动态提供的外部工具
 - `mcp__{server}__list_resources` / `mcp__{server}__read_resource` - 支持 resources 的 MCP server 自动注册的虚拟工具
 
-同一轮模型返回多个工具调用时，PaiCLI 只并行执行只读工具；写文件、执行命令、MCP 等有副作用的调用按模型给出的顺序逐个执行。如果工具之间有数据依赖（例如需要先读结果再决定怎么改），模型仍应分多轮调用。`edit_file` 匹配 `old_text` 时先按字面量查找，找不到且文件使用 CRLF 换行时，会把 `old_text` / `new_text` 中的 `\n` 转成 `\r\n` 再匹配，替换后保留文件原有换行风格。
+同一轮模型返回多个工具调用时，PaiCLI 对连续只读工具并行执行；连续、无需审批且目标明确的 `write_file` / `edit_file` 可同时修改不同文件，同一文件严格按输入顺序完成。命令、MCP、回滚和需要确认的写操作仍作为串行屏障；只要包含浏览器工具，整批串行。结果始终按原调用顺序返回。如果工具之间有数据依赖（例如需要先读结果再决定怎么改），模型仍应分多轮调用。`edit_file` 匹配 `old_text` 时先按字面量查找，找不到且文件使用 CRLF 换行时，会把 `old_text` / `new_text` 中的 `\n` 转成 `\r\n` 再匹配，替换后保留文件原有换行风格。
 
 文件类与代码检索工具（`read_file` / `write_file` / `edit_file` / `list_dir` / `glob_files` / `grep_code` / `create_project`）路径强制限定在项目根之内，越界请求会被策略层拒绝。`edit_file` 使用 `path`、`old_text`、`new_text` 参数，原文必须在已有文件中恰好出现一次；多处匹配时请补充上下文。编辑后的文件上限为 5MB，编辑操作与整文件写入一样触发 HITL、审计、diff 展示和编辑后诊断。`execute_command` 通过命令黑名单拦截 `sudo` / `rm -rf 全盘` / `mkfs` / `dd of=/dev` / fork bomb / `curl|sh` 等。`revert_turn` 会批量回写工作区，默认触发 HITL 和审计。所有 `mcp__` 前缀工具默认触发 HITL 和审计。详见 `/policy`。
 

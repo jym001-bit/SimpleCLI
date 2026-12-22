@@ -59,12 +59,19 @@ final class FileTools {
                 } catch (Exception ignored) {
                     // 二进制 / 大文件 / 编码错读不出来时，前文当 null 处理（diff 退化为长度提示）
                 }
+                coordinator.checkBeforeBatchMutation();
+                coordinator.recheckBatchPath(guard, path, safe);
                 Path parent = safe.getParent();
                 if (parent != null) {
                     Files.createDirectories(parent);
                 }
-                coordinator.writeAtomically(safe, content, StandardCharsets.UTF_8);
-                afterWrite.accept(path, safe, before, content);
+                coordinator.checkBeforeBatchMutation();
+                coordinator.recheckBatchPath(guard, path, safe);
+                coordinator.writeAtomically(safe, content, StandardCharsets.UTF_8,
+                        new int[][]{{0, content.length()}},
+                        () -> coordinator.recheckBatchPath(guard, path, safe));
+                String capturedBefore = before;
+                coordinator.publishAfterWrite(() -> afterWrite.accept(path, safe, capturedBefore, content));
                 return "文件已写入: " + path;
             });
         } catch (Exception e) {
@@ -117,8 +124,11 @@ final class FileTools {
                     throw new PolicyException("编辑后文件 " + contentBytes + " 字节超过 "
                             + (MAX_WRITE_FILE_BYTES / 1024 / 1024) + "MB 上限");
                 }
-                coordinator.writeAtomically(safe, after, StandardCharsets.UTF_8, edit.replacementSpans());
-                afterWrite.accept(path, safe, before, after);
+                coordinator.checkBeforeBatchMutation();
+                coordinator.recheckBatchPath(guard, path, safe);
+                coordinator.writeAtomically(safe, after, StandardCharsets.UTF_8, edit.replacementSpans(),
+                        () -> coordinator.recheckBatchPath(guard, path, safe));
+                coordinator.publishAfterWrite(() -> afterWrite.accept(path, safe, before, after));
                 return replaceAll ? "文件已编辑: " + path + "（替换 " + edit.replacements() + " 处）" : "文件已编辑: " + path;
             });
         } catch (IOException e) {
