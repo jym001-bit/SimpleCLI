@@ -1,8 +1,21 @@
+<div align="center">
+
 # SimpleCLI
 
-用 Java 写的终端编程助手。在项目目录里提问，让它查找代码、修改文件、运行测试。复杂任务可以先审阅计划，再交给多个 Agent 分工执行。
+**一个用 Java 实现的终端编程 Agent，在代码库里读源码、改文件、跑测试。**
 
-[快速开始](#快速开始)　/　[常用命令](#常用命令)　/　[架构](#架构)　/　[开发指南](#开发指南)
+[![Java 17+](https://img.shields.io/badge/Java-17%2B-97ca00)](pom.xml)
+[![Build Maven](https://img.shields.io/badge/build-Maven-d4a10a)](simple-coding-agent/pom.xml)
+[![Modes ReAct Plan Team](https://img.shields.io/badge/modes-ReAct%20%C2%B7%20Plan%20%C2%B7%20Team-97ca00)](#常用命令)
+[![MCP stdio HTTP](https://img.shields.io/badge/MCP-stdio%20%2B%20HTTP-4c1)](docs/phase-11-mcp-advanced.md)
+
+自研 [ReAct 执行循环](simple-agent-core/src/main/java/com/paicli/core/AgentExecutionKernel.java) · 多 Agent 协作 · 代码库检索 · 上下文压缩 · JGit 快照
+
+[快速开始](#快速开始) · [常用命令](#常用命令) · [架构](#架构) · [配置](docs/reference-archive.md#快速开始) · [文档](docs/reference-archive.md) · [测试](#开发指南)
+
+</div>
+
+---
 
 ![并行执行示意：三个只读工具按 2、3、1 的顺序完成，按 1、2、3 的调用顺序返回结果](img/tool-order.svg)
 
