@@ -20,8 +20,8 @@
 <p align="center"><a href="#快速开始"><strong>编译运行 →</strong></a></p>
 
 <p align="center">
-  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI 实录 · 切换审批与规划模式，查看 Skills 和上下文用量" /><br/>
-  <sub>SimpleCLI 实录 · 切换审批与规划模式，查看 Skills 和上下文用量</sub>
+  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI 接入 GLM-5.1 修复满 99 元免运费的边界错误，测试从 2/3 到 3/3 通过" /><br/>
+  <sub>SimpleCLI 接入 GLM-5.1 修复满 99 元免运费的边界错误，测试从 2/3 到 3/3 通过<br/>开发版终端记录剪辑 · 读取 Java 源码 → 复现失败 → 审批修改 → 复测通过。已缩短等待时间，按步骤整理输出。</sub>
 </p>
 
 ## 模型支持

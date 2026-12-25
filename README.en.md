@@ -20,8 +20,8 @@
 <p align="center"><a href="#install"><strong>Build and run →</strong></a></p>
 
 <p align="center">
-  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI in action (Chinese UI) · Switch approval and planning modes, list skills and inspect context usage" /><br/>
-  <sub>SimpleCLI in action (Chinese UI) · Switch approval and planning modes, list skills and inspect context usage</sub>
+  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI with GLM-5.1 fixes a shipping fee bug at exactly 99 yuan. Tests go from 2/3 to 3/3 passing." /><br/>
+  <sub>SimpleCLI with GLM-5.1 fixes a shipping fee bug at exactly 99 yuan. Tests go from 2/3 to 3/3 passing.<br/>Edited terminal replay from the development build (Chinese UI). Reads Java files, reproduces the failure, applies an approved fix and reruns tests. Output grouped by step.</sub>
 </p>
 
 ## Model providers
