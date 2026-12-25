@@ -85,18 +85,40 @@ final class HeadlessTaskEntry {
 
     // 包内可见：预算回归测试直接调用无界面执行入口，验证请求计数与终止原因
     static ExecutionOutcome runHeadlessTask(String prompt, LlmClient llmClient) {
-        // 统一请求预算：HTTP Runtime API、后台任务共用这个无界面入口，请求一律经根任务计数；
-        // 根任务的复用与创建、停止条件到终止原因的映射由 ExecutionService 统一持有
-        LlmClient counted = RootTaskLlmClient.wrap(llmClient);
-        return ExecutionService.runHeadless(() -> runHeadlessAgent(prompt, counted));
+        return runHeadlessTask(prompt, llmClient, currentWorkingDirectory());
     }
 
-    private static ExecutionOutcome runHeadlessAgent(String prompt, LlmClient llmClient) {
+    /**
+     * 按明确的项目根运行无界面任务：检查的目录与实际写入的目录必须是同一个根，
+     * 不能把当前 CLI 的检查结果套到另一个根（HTTP 入口使用实际工作目录）。
+     */
+    static ExecutionOutcome runHeadlessTask(String prompt, LlmClient llmClient, Path projectRoot) {
+        // 统一请求预算：HTTP Runtime API、后台任务共用这个无界面入口，请求一律经根任务计数；
+        // 根任务的复用与创建、停止条件到终止原因的映射由 ExecutionService 统一持有
+        // 独立进程不经过 InteractiveCliSession：先按实际工作目录独立识别磁盘未决状态，
+        // 恢复入口存在待处理记录时拒绝运行并给出可诊断结果，不发任何模型请求。
+        Path root = projectRoot == null ? currentWorkingDirectory() : projectRoot.toAbsolutePath().normalize();
+        LlmClient counted = RootTaskLlmClient.wrap(llmClient);
+        return ExecutionService.runHeadless(() -> {
+            String denial = WorkspaceRecoveryGate.checkProjectRoot(root);
+            if (denial != null) {
+                return new ExecutionOutcome(ExecutionOutcome.Reason.EXECUTION_ERROR,
+                        denial, denial, TaskAcceptance.notEvaluated());
+            }
+            return runHeadlessAgent(prompt, counted, root);
+        });
+    }
+
+    private static Path currentWorkingDirectory() {
+        return Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
+    }
+
+    private static ExecutionOutcome runHeadlessAgent(String prompt, LlmClient llmClient, Path projectRoot) {
         ToolRegistry registry = new ToolRegistry();
-        registry.setProjectPath(Path.of(".").toAbsolutePath().normalize().toString());
+        registry.setProjectPath(projectRoot.toString());
         CommandSandboxStatus sandboxStatus = registry.configureCommandSandbox(
                 CommandSandboxMode.fromConfiguration(),
-                Path.of(registry.getProjectPath()));
+                projectRoot);
         if (!sandboxStatus.message().isBlank()) {
             System.err.println(sandboxStatus.message());
         }
@@ -117,9 +139,13 @@ final class HeadlessTaskEntry {
         return agent.runWithOutcome(prompt, contract);
     }
 
-    static DurableTaskManager openTaskManager(AtomicReference<LlmClient> llmClientRef) {
+    static DurableTaskManager openTaskManager(AtomicReference<LlmClient> llmClientRef, Path projectRoot) {
         try {
-            return DurableTaskManager.openDefault(prompt -> runHeadlessTask(prompt, llmClientRef.get()));
+            Path root = projectRoot.toAbsolutePath().normalize();
+            DurableTaskManager manager = DurableTaskManager.openDefault(
+                    prompt -> runHeadlessTask(prompt, llmClientRef.get(), root));
+            manager.setWorkspaceRoot(root);
+            return manager;
         } catch (Exception e) {
             throw new IllegalStateException("后台任务管理器初始化失败: " + e.getMessage(), e);
         }

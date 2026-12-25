@@ -64,6 +64,14 @@ public final class TreeSession {
         }
     }
 
+    /**
+     * 分支切换时可选生成的摘要。nodeId 是挂在原目标节点下的独立摘要子节点 ID，
+     * 摘要文本随同一条 tree_switch 检查点一起持久化，检查点失败时不会留下孤立摘要。
+     */
+    public record BranchSummary(String nodeId, SessionTreeIndex.NodeRef sourceRef,
+                                String summary, boolean truncated) {
+    }
+
     public record ResumePlan(String sourceSessionId, long sourceLastSequence,
                              SessionTreeIndex.NodeRef targetRef,
                              SessionProjection.Projection projection, String message) {
@@ -545,6 +553,17 @@ public final class TreeSession {
     public SwitchCheckpoint appendSwitchCheckpoint(SessionTreeIndex.NodeRef targetRef,
                                                   SessionProjection.Projection projection,
                                                   boolean workspaceMode, String operationId) {
+        return appendSwitchCheckpoint(targetRef, projection, workspaceMode, operationId, null);
+    }
+
+    /**
+     * 带可选分支摘要的切换检查点：摘要节点以原目标为父，原目标不变；
+     * 检查点同时记录最终视图（目标视图 + 摘要消息）和选中摘要节点。
+     */
+    public SwitchCheckpoint appendSwitchCheckpoint(SessionTreeIndex.NodeRef targetRef,
+                                                  SessionProjection.Projection projection,
+                                                  boolean workspaceMode, String operationId,
+                                                  BranchSummary branchSummary) {
         if (!available()) {
             return new SwitchCheckpoint(false, unavailableReason(), operationId, targetRef, projection);
         }
@@ -555,15 +574,28 @@ public final class TreeSession {
         if (operationId == null || operationId.isBlank()) {
             operationId = UUID.randomUUID().toString();
         }
+        if (branchSummary != null && (branchSummary.nodeId() == null
+                || branchSummary.nodeId().isBlank()
+                || branchSummary.summary() == null || branchSummary.summary().isBlank()
+                || branchSummary.sourceRef() == null)) {
+            return new SwitchCheckpoint(false, "分支摘要内容或来源无效", operationId, targetRef, projection);
+        }
         try {
             SessionTreeIndex index = loadIndex();
             if (!index.available()) {
                 return new SwitchCheckpoint(false, index.unavailableReason(), operationId,
                         targetRef, projection);
             }
+            SessionTreeIndex.NodeRef selectedRef = branchSummary == null
+                    ? targetRef
+                    : new SessionTreeIndex.NodeRef(ledger.sessionId(), branchSummary.nodeId());
+            if (branchSummary != null && index.nodes().containsKey(selectedRef)) {
+                return new SwitchCheckpoint(false, "摘要节点 ID 已存在，不能覆盖已有节点", operationId,
+                        targetRef, projection);
+            }
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put("treeVersion", SessionTreeIndex.TREE_VERSION);
-            metadata.put("selectedRef", targetRef.toMap());
+            metadata.put("selectedRef", selectedRef.toMap());
             SessionTreeIndex.NodeRef previous = index.selectedRef();
             if (previous != null) {
                 metadata.put("previousRef", previous.toMap());
@@ -572,6 +604,16 @@ public final class TreeSession {
             metadata.put("mode", workspaceMode ? "workspace" : "conversation");
             metadata.put("externalContext", projection.externalContext());
             metadata.put("messages", viewForCheckpointFromView(projection.messages()));
+            if (branchSummary != null) {
+                Map<String, Object> summaryMeta = new LinkedHashMap<>();
+                summaryMeta.put("nodeId", branchSummary.nodeId());
+                summaryMeta.put("kind", "branch_summary");
+                summaryMeta.put("targetRef", targetRef.toMap());
+                summaryMeta.put("sourceRef", branchSummary.sourceRef().toMap());
+                summaryMeta.put("summary", branchSummary.summary());
+                summaryMeta.put("truncated", branchSummary.truncated());
+                metadata.put("branchSummary", summaryMeta);
+            }
             if (workspaceMode) {
                 SessionTreeIndex.SnapshotRef snapshot = index.effectiveSnapshot(targetRef);
                 if (!snapshot.hasPost() || !snapshot.captured()) {

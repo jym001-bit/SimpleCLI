@@ -221,6 +221,11 @@ public class SnapshotService implements AutoCloseable {
         if (!pending.isEmpty()) {
             throw new IOException(pending);
         }
+        String diskPending = WorkspaceActivityAccess.diskAdmissionDeniedReason(manager.projectRoot());
+        if (diskPending != null) {
+            activity.markPendingBlocked(diskPending);
+            throw new IOException(diskPending);
+        }
         if (!activity.beginLegacyRestore()) {
             throw new IOException("当前有任务、新恢复或旧快照恢复正在进行，未执行旧快照恢复");
         }
@@ -229,6 +234,12 @@ public class SnapshotService implements AutoCloseable {
             // 不能绕过新的联动恢复互斥；on success 让树形工作区基准失效。
             RestoreResult result = WriteCoordinator.forRoot(manager.projectRoot()).withWorkspaceLock(() -> {
                 try {
+                    String lockDiskPending = WorkspaceActivityAccess.diskAdmissionDeniedReason(
+                            manager.projectRoot());
+                    if (lockDiskPending != null) {
+                        activity.markPendingBlocked(lockDiskPending);
+                        throw new IOException(lockDiskPending);
+                    }
                     return manager.restorePreTurn(offset);
                 } catch (Exception failure) {
                     throw new IOException("旧快照恢复失败: " + failure.getMessage(), failure);
@@ -257,6 +268,13 @@ public class SnapshotService implements AutoCloseable {
         if (!pending.isEmpty()) {
             return "❌ " + pending;
         }
+        String diskPending = WorkspaceActivityAccess.diskAdmissionDeniedReason(manager.projectRoot());
+        if (diskPending != null) {
+            return "❌ 存在未完成的文件恢复记录，不能清理快照: " + diskPending;
+        }
+        if (activity.startupScanRunning()) {
+            return "❌ 启动工作区检查尚未完成，暂不能清理快照";
+        }
         if (activity.restoreActive() || activity.legacyRestoreActive() || activity.hasActiveTurns()) {
             return "❌ 当前有任务或恢复操作正在进行，不能清理快照";
         }
@@ -273,11 +291,22 @@ public class SnapshotService implements AutoCloseable {
         if (!pending.isEmpty()) {
             return "❌ " + pending;
         }
+        String diskPending = WorkspaceActivityAccess.diskAdmissionDeniedReason(manager.projectRoot());
+        if (diskPending != null) {
+            return "❌ 存在未完成的文件恢复记录，不能清理快照: " + diskPending;
+        }
+        if (activity.startupScanRunning()) {
+            return "❌ 启动工作区检查尚未完成，暂不能清理快照";
+        }
         if (!activity.tryEnterRestore(0L)) {
             return "❌ 当前有任务或恢复操作正在进行，不能清理快照";
         }
         try {
             awaitIdle();
+            String lockDiskPending = WorkspaceActivityAccess.diskAdmissionDeniedReason(manager.projectRoot());
+            if (lockDiskPending != null) {
+                return "❌ 存在未完成的文件恢复记录，不能清理快照: " + lockDiskPending;
+            }
             String cleaned = manager.cleanSnapshots();
             return cleaned + "\n   （仅清理原有 Side-Git 快照；会话对话记录、待恢复记录和私有备份未删除）";
         } catch (Exception failure) {

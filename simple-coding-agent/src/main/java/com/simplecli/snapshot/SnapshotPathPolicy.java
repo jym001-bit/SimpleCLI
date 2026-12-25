@@ -234,6 +234,20 @@ public final class SnapshotPathPolicy {
             if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
                 return false;
             }
+            // Windows 目录联接（Junction）在 NIO 中不是 symbolic link，而是 reparse point：
+            // BasicFileAttributes.isOther() 为 true（同时 isDirectory() 也为 true）。
+            // JDK 的 dos:reparsePoint 属性在部分版本不受支持，必须用标准属性识别，否则会漏判联接。
+            try {
+                java.nio.file.attribute.BasicFileAttributes basic =
+                        Files.readAttributes(path,
+                                java.nio.file.attribute.BasicFileAttributes.class,
+                                LinkOption.NOFOLLOW_LINKS);
+                if (basic.isSymbolicLink() || basic.isOther()) {
+                    return true;
+                }
+            } catch (IOException | RuntimeException unreadable) {
+                return true; // 无法确认属性时按不安全处理
+            }
             try {
                 Object reparse = Files.getAttribute(path, "dos:reparsePoint", LinkOption.NOFOLLOW_LINKS);
                 if (Boolean.TRUE.equals(reparse)) {

@@ -55,7 +55,8 @@ final class CliCommandParser {
         EXPORT,
         RESUME,
         TREE,
-        SWITCH
+        SWITCH,
+        RECOVERY
     }
 
     record ParsedCommand(CommandType type, String payload) {
@@ -343,6 +344,15 @@ final class CliCommandParser {
         if (trimmed.length() > 7 && trimmed.regionMatches(true, 0, "/switch", 0, 7)
                 && Character.isWhitespace(trimmed.charAt(7))) {
             return new ParsedCommand(CommandType.SWITCH, trimmed.substring(7).trim());
+        }
+
+        if (trimmed.equalsIgnoreCase("/recovery")) {
+            return new ParsedCommand(CommandType.RECOVERY, null);
+        }
+
+        if (trimmed.length() > 10 && trimmed.regionMatches(true, 0, "/recovery", 0, 9)
+                && Character.isWhitespace(trimmed.charAt(9))) {
+            return new ParsedCommand(CommandType.RECOVERY, trimmed.substring(9).trim());
         }
 
         if (trimmed.equalsIgnoreCase("/better-harness")) {
