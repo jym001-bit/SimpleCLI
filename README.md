@@ -1,25 +1,42 @@
-<div align="center">
+<h1 align="center">
+  <img src="img/simplecli-mark.svg" width="54" valign="middle" alt="" /> SimpleCLI
+</h1>
 
-# SimpleCLI
+<p align="center">
+  <a href="pom.xml"><img src="https://img.shields.io/badge/Java-17%2B-3572a5?style=for-the-badge" alt="Java 17+" /></a>
+  <a href="simple-coding-agent/pom.xml"><img src="https://img.shields.io/badge/Build-Maven-b34936?style=for-the-badge" alt="Maven" /></a>
+  <a href="docs/phase-11-mcp-advanced.md"><img src="https://img.shields.io/badge/MCP-stdio%20%7C%20HTTP-257653?style=for-the-badge" alt="MCP stdio and HTTP" /></a>
+</p>
 
-**一个用 Java 实现的终端编程 Agent，在代码库里读源码、改文件、跑测试。**
+<p align="center">
+  <strong>简体中文</strong> · <a href="README.en.md">English</a>
+</p>
 
-[![Java 17+](https://img.shields.io/badge/Java-17%2B-97ca00)](pom.xml)
-[![Build Maven](https://img.shields.io/badge/build-Maven-d4a10a)](simple-coding-agent/pom.xml)
-[![Modes ReAct Plan Team](https://img.shields.io/badge/modes-ReAct%20%C2%B7%20Plan%20%C2%B7%20Team-97ca00)](#常用命令)
-[![MCP stdio HTTP](https://img.shields.io/badge/MCP-stdio%20%2B%20HTTP-4c1)](docs/phase-11-mcp-advanced.md)
+<p align="center">
+  <strong>用 Java 构建的终端编程助手。</strong><br/>
+  在项目目录里读代码、改文件、跑测试。复杂任务可以先审阅计划，再让多个 Agent 分工执行。
+</p>
 
-自研 [ReAct 执行循环](simple-agent-core/src/main/java/com/paicli/core/AgentExecutionKernel.java) · 多 Agent 协作 · 代码库检索 · 上下文压缩 · JGit 快照
+<p align="center"><a href="#快速开始"><strong>编译运行 →</strong></a></p>
 
-[快速开始](#快速开始) · [常用命令](#常用命令) · [架构](#架构) · [配置](docs/reference-archive.md#快速开始) · [文档](docs/reference-archive.md) · [测试](#开发指南)
+<p align="center">
+  <img src="img/tool-order.svg" width="800" alt="工具并行执行，结果按调用顺序返回。" /><br/>
+  <sub>并行调用示意，线段长度不代表实测耗时。 <a href="simple-coding-agent/src/main/java/com/paicli/tool/ToolRegistry.java">查看源码</a></sub>
+</p>
 
-</div>
+## 模型支持
 
----
+<kbd>DeepSeek</kbd> &nbsp; <kbd>GLM</kbd> &nbsp; <kbd>Kimi</kbd> &nbsp; <kbd>Hunyuan</kbd> &nbsp; <kbd>StepFun</kbd>
 
-![并行执行示意：三个只读工具按 2、3、1 的顺序完成，按 1、2、3 的调用顺序返回结果](img/tool-order.svg)
+在 [`.env`](.env.example) 中配置任一供应商，运行时用 `/model` 切换模型。
 
-<sub>并行调用示意 · 线段长度仅供说明，非实测耗时。 <a href="simple-coding-agent/src/main/java/com/paicli/tool/ToolRegistry.java">查看调度代码</a> · <a href="#开发指南">验证返回顺序</a></sub>
+## 功能特性
+
+- **探索代码库**　按文件名、文本或语义查找代码，在终端查看工具执行结果。
+- **规划与协作**　用 `/plan` 审阅步骤，或用 `/team` 分配规划、执行和审查工作。
+- **控制执行**　用 `/mode ask` 开启逐次审批，运行中可用 `/cancel` 请求取消。
+- **继续工作**　用 `/resume` 恢复对话，用 `/snapshot` 查看文件快照。
+- **扩展工具**　接入 MCP 服务，按需加载项目 Skills。
 
 ## 快速开始
 
@@ -90,4 +107,4 @@ mvn test -Pquick
 
 构建产物及部分配置沿用 `paicli` 名称。更多说明见[版本记录与配置参考](docs/reference-archive.md)。
 
-作者 [姜奕名](https://github.com/jym001-bit) · 文档编排参考 [LiziCode](https://github.com/li-kun-star/LiziCode)
+作者 [姜奕名](https://github.com/jym001-bit)

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="286" viewBox="0 0 960 286" role="img" aria-labelledby="title desc">
+  <title id="title">SimpleCLI / Parallel tool calls</title>
+  <desc id="desc">Three concurrent reads return in call order.</desc>
+  <rect width="960" height="286" rx="8" fill="#151719"/>
+  <g font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', 'Microsoft YaHei', monospace" font-size="18" fill="#e1e4e8">
+    <text x="30" y="41"><tspan fill="#a4dc96">❯</tspan>  Do parallel tools return results in completion order?</text>
+    <path d="M30 62H930 M30 216H930" stroke="#35393d"/>
+    <g fill="#aab0b6" font-size="15">
+      <text x="32" y="91">CALL</text><text x="95" y="91">TOOL</text>
+      <text x="386" y="91">EXECUTION</text><text x="808" y="91">FINISHED</text>
+    </g>
+    <g fill="#aab0b6"><text x="32" y="124">01</text><text x="32" y="159">02</text><text x="32" y="194">03</text></g>
+    <text x="95" y="124">read_file  pom.xml</text>
+    <text x="95" y="159">list_dir   docs/</text>
+    <text x="95" y="194">grep_code  executeTools</text>
+    <path d="M387 118h365M387 153h365M387 188h365" stroke="#383d41" stroke-width="4"/>
+    <path d="M387 118h365M387 153h109M387 188h235" stroke="#a4dc96" stroke-width="4"/>
+    <g fill="#a4dc96"><circle cx="752" cy="118" r="5"/><circle cx="496" cy="153" r="5"/><circle cx="622" cy="188" r="5"/></g>
+    <text x="812" y="124">3rd</text><text x="812" y="159">1st</text><text x="812" y="194">2nd</text>
+    <text x="32" y="257" fill="#a4dc96">01 → 02 → 03</text>
+    <text x="234" y="257">Results follow the original call order.</text>
+    <text x="928" y="257" text-anchor="end" fill="#aab0b6" font-size="15">ToolRegistry.java</text>
+  </g>
+</svg>
