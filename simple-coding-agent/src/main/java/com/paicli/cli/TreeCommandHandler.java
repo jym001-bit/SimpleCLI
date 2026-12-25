@@ -1,6 +1,8 @@
 package com.paicli.cli;
 
 import com.paicli.agent.Agent;
+import com.paicli.history.BranchSummaries;
+import com.paicli.history.BranchSummarizer;
 import com.paicli.history.SessionProjection;
 import com.paicli.history.SessionTreeIndex;
 import com.paicli.history.TreeSession;
@@ -42,6 +44,15 @@ final class TreeCommandHandler {
         boolean confirm(String previewAndPrompt);
     }
 
+    /**
+     * 独立的三态选择回调：只在用户明确选 1 时才生成摘要；没有交互回调的旧调用默认不摘要。
+     * 交互实现负责展示文案、在非法输入时重新询问，输入中断时返回 CANCELLED。
+     */
+    @FunctionalInterface
+    interface SummaryChoice {
+        BranchSummaries.Choice choose(String prompt);
+    }
+
     private TreeCommandHandler() {
     }
 
@@ -77,6 +88,15 @@ final class TreeCommandHandler {
 
     static Result handleSwitch(Agent agent, String payload, WorkspaceRestoreService restoreService,
                                Confirmation confirmation) {
+        return handleSwitch(agent, payload, restoreService, confirmation, null);
+    }
+
+    /**
+     * 带可选分支摘要的 /switch 入口：summaryChoice 为 null（旧调用方）时不询问、不调用摘要模型，
+     * 行为与原 /switch 完全一致。
+     */
+    static Result handleSwitch(Agent agent, String payload, WorkspaceRestoreService restoreService,
+                               Confirmation confirmation, SummaryChoice summaryChoice) {
         SwitchArguments arguments = parseSwitchArguments(payload);
         if (arguments.error() != null) {
             return Result.message("❌ " + arguments.error() + "\n");
@@ -96,8 +116,9 @@ final class TreeCommandHandler {
         } catch (SessionTreeIndex.TreeResolutionException resolution) {
             return Result.message("❌ " + resolution.getMessage() + "\n");
         }
+        BranchSummaries.Material material = BranchSummaries.collect(index, target);
         if (!arguments.workspace()) {
-            return switchConversationOnly(agent, target);
+            return switchConversationOnly(agent, index, target, material, summaryChoice);
         }
         if (restoreService == null) {
             return Result.message("❌ 当前会话没有可用的联动恢复服务，未修改任何文件\n");
@@ -111,12 +132,23 @@ final class TreeCommandHandler {
         }
         String preview = plan.previewText();
         if (!plan.executable()) {
+            // 冲突在询问摘要之前整批拒绝，不花摘要 Token。
             return Result.message(preview + "\n❌ 联动恢复被拒绝，未修改任何文件。\n"
                     + "   可先执行 /switch " + index.shortId(target) + " 仅切换对话。\n");
         }
         if (confirmation == null) {
             return Result.message(preview
                     + "\n❌ 需要本地交互终端明确确认，当前未确认，未修改任何文件。\n");
+        }
+        // 先选摘要意向，再确认文件；两个选择完成后才请求摘要模型。
+        boolean wantsSummary = false;
+        if (material.applicable() && summaryChoice != null) {
+            BranchSummaries.Choice intent = askChoice(summaryChoice,
+                    BranchSummaries.switchPrompt(index, material.sourceRef(), target, material, true));
+            if (intent == BranchSummaries.Choice.CANCELLED) {
+                return Result.message("已取消联动恢复：对话、项目文件和当前节点指针均保持不变。\n");
+            }
+            wantsSummary = intent == BranchSummaries.Choice.GENERATE;
         }
         boolean confirmed;
         try {
@@ -128,9 +160,18 @@ final class TreeCommandHandler {
         if (!confirmed) {
             return Result.message("已取消联动恢复：对话、项目文件和当前节点指针均保持不变。\n");
         }
+        BranchSummaries.SummaryAttachment attachment = null;
+        if (wantsSummary) {
+            SummaryGeneration generated = generateSummary(agent, material, summaryChoice);
+            if (generated.cancelled()) {
+                return Result.message("已取消联动恢复：" + safeText(generated.cancelReason())
+                        + "\n   对话、项目文件和当前节点指针均保持不变。\n");
+            }
+            attachment = generated.attachment();
+        }
         WorkspaceRestoreService.ApplyResult applied;
         try {
-            applied = restoreService.apply(agent, plan);
+            applied = restoreService.apply(agent, plan, attachment);
         } catch (IOException | RuntimeException failure) {
             return Result.message("❌ 联动恢复失败: " + safeText(failure.getMessage())
                     + "\n   对话保持原样；请查看待恢复记录或重新预览。\n");
@@ -147,14 +188,50 @@ final class TreeCommandHandler {
             }
             return Result.message(out.toString());
         }
-        return new Result("✅ 已联动恢复并切换到节点 "
-                + index.shortId(target) + "（" + titleOf(index, target) + "）\n"
-                + "   项目文件与对话视图已核验，后续继续提问会从该节点自然分叉。\n"
-                + "   处理文件前仍建议读取最新内容确认。\n", true);
+        StringBuilder success = new StringBuilder();
+        success.append("✅ 已联动恢复并切换到节点 ")
+                .append(index.shortId(target)).append("（").append(titleOf(index, target)).append("）\n")
+                .append("   项目文件与对话视图已核验，后续继续提问会从该节点自然分叉。\n");
+        if (attachment != null) {
+            success.append("   离开分支的探索摘要已挂到该节点下的独立摘要子节点，仅供参考，不代表当前分支已包含相同修改。\n");
+        }
+        success.append("   处理文件前仍建议读取最新内容确认。\n");
+        return new Result(success.toString(), true);
     }
 
-    private static Result switchConversationOnly(Agent agent, SessionTreeIndex.NodeRef target) {
-        TreeSession.SwitchCheckpoint result = agent.switchConversation(target);
+    private static Result switchConversationOnly(Agent agent, SessionTreeIndex index,
+                                                 SessionTreeIndex.NodeRef target,
+                                                 BranchSummaries.Material material,
+                                                 SummaryChoice summaryChoice) {
+        BranchSummaries.SummaryAttachment attachment = null;
+        if (material.applicable() && summaryChoice != null) {
+            BranchSummaries.Choice choice = askChoice(summaryChoice,
+                    BranchSummaries.switchPrompt(index, material.sourceRef(), target, material, false));
+            if (choice == BranchSummaries.Choice.CANCELLED) {
+                return Result.message("已取消切换：当前对话节点、视图和工作区均未改动。\n");
+            }
+            if (choice == BranchSummaries.Choice.GENERATE) {
+                SummaryGeneration generated = generateSummary(agent, material, summaryChoice);
+                if (generated.cancelled()) {
+                    return Result.message("已取消切换：" + safeText(generated.cancelReason()) + "\n");
+                }
+                attachment = generated.attachment();
+            }
+        }
+        TreeSession.SwitchCheckpoint result = attachment == null
+                ? agent.switchConversation(target)
+                : agent.switchConversationWithSummary(target, attachment);
+        if (!result.success() && attachment != null) {
+            // 摘要已生成但提交被拒（例如目标视图加摘要超过上下文容量）：允许另选直接切换或取消，默认取消。
+            BranchSummaries.Choice retry = askChoice(summaryChoice,
+                    BranchSummaries.failurePrompt(result.reason()));
+            if (retry == BranchSummaries.Choice.DIRECT) {
+                attachment = null;
+                result = agent.switchConversation(target);
+            } else {
+                return Result.message("已取消切换：" + safeText(result.reason()) + "\n");
+            }
+        }
         if (!result.success()) {
             return Result.message("❌ 切换对话失败: " + safeText(result.reason()) + "\n");
         }
@@ -167,6 +244,12 @@ final class TreeCommandHandler {
                 out.append("（").append(title(node, refreshed)).append("）");
             }
             out.append('\n');
+            if (attachment != null) {
+                out.append("   离开分支的探索摘要已挂到该节点下的独立摘要子节点，仅供参考，不代表当前分支已包含相同修改。\n");
+            } else if (!material.applicable() && material.explainSkip()
+                    && material.skipReason() != null && !material.skipReason().isBlank()) {
+                out.append("   未生成分支摘要：").append(safeText(material.skipReason())).append('\n');
+            }
             SessionTreeIndex.TreeState state = refreshed.state();
             if (state.baselineValid() && state.baselineSnapshot().hasPost()
                     && state.baselineNodeRef() != null) {
@@ -185,6 +268,55 @@ final class TreeCommandHandler {
             out.append("   仅对话切换不会修改文件；处理文件前请重新读取。\n");
         }
         return new Result(out.toString(), true);
+    }
+
+    private record SummaryGeneration(boolean cancelled, BranchSummaries.SummaryAttachment attachment,
+                                     String cancelReason) {
+    }
+
+    private static BranchSummaries.Choice askChoice(SummaryChoice summaryChoice, String prompt) {
+        try {
+            BranchSummaries.Choice choice = summaryChoice.choose(prompt);
+            return choice == null ? BranchSummaries.Choice.CANCELLED : choice;
+        } catch (RuntimeException interrupted) {
+            return BranchSummaries.Choice.CANCELLED;
+        }
+    }
+
+    /**
+     * 只有用户明确选择“生成摘要”才会走到这里。独立只读请求，不持工作区锁；
+     * 失败/超时/空结果/预算不足时说明原因并允许另选直接切换或取消（默认取消）。
+     */
+    private static SummaryGeneration generateSummary(Agent agent, BranchSummaries.Material material,
+                                                     SummaryChoice summaryChoice) {
+        BranchSummarizer summarizer = new BranchSummarizer(agent.getLlmClient());
+        int attempts = 0;
+        while (true) {
+            attempts++;
+            BranchSummarizer.Result result = summarizer.generate(material, agent::recordAuxModelUsage);
+            if (result.ok()) {
+                return new SummaryGeneration(false, new BranchSummaries.SummaryAttachment(
+                        material.sourceRef(), material.externalContext(),
+                        result.summary(), result.truncated()), "");
+            }
+            if (result.cancelled()) {
+                return new SummaryGeneration(true, null, "摘要生成被中断，已取消。");
+            }
+            String failure = safeText(result.error());
+            if (attempts >= 2) {
+                return new SummaryGeneration(true, null,
+                        "摘要生成失败: " + failure + "；已取消。");
+            }
+            BranchSummaries.Choice retry = askChoice(summaryChoice,
+                    BranchSummaries.failurePrompt(result.error()));
+            if (retry == BranchSummaries.Choice.DIRECT) {
+                return new SummaryGeneration(false, null, "");
+            }
+            if (retry == BranchSummaries.Choice.CANCELLED) {
+                return new SummaryGeneration(true, null,
+                        "摘要生成失败: " + failure + "；已取消。");
+            }
+        }
     }
 
     private record SwitchArguments(String target, boolean workspace, String error) {
@@ -377,11 +509,16 @@ final class TreeCommandHandler {
         out.append("   时间: ").append(formatTime(node.createdAtMillis())).append('\n');
         out.append("   简短问题/标题: ").append(title(node, index)).append('\n');
         out.append("   类型: ").append(node.legacyRoot() ? "旧会话根节点"
-                : "compaction".equals(node.kind()) ? "空闲压缩节点" : "完整 ReAct 任务节点").append('\n');
+                : node.compaction() ? "空闲压缩节点"
+                : "branch_summary".equals(node.kind()) ? "分支摘要节点（离开分支的探索摘要，不改文件）"
+                : "完整 ReAct 任务节点").append('\n');
         out.append("   快照: ").append(snapshotDetail(node)).append('\n');
         out.append("   状态: ").append(node.usable() ? "可用" : "不可用 - " + safeText(node.unavailableReason())).append('\n');
         if (node.compaction()) {
             out.append("   说明: 压缩节点继承父节点快照，未重新捕获文件变更\n");
+        }
+        if ("branch_summary".equals(node.kind())) {
+            out.append("   说明: 切换时生成的离开分支摘要子节点，继承原目标节点快照；只作为参考上下文，不代表当前分支已有相同修改\n");
         }
         List<SessionTreeIndex.Node> children = index.children(ref);
         out.append("   子节点: ").append(children.size()).append(" 个\n");
@@ -416,6 +553,9 @@ final class TreeCommandHandler {
         if (node.compaction()) {
             tags.add("空闲压缩");
         }
+        if ("branch_summary".equals(node.kind())) {
+            tags.add("分支摘要");
+        }
         if (!node.usable()) {
             tags.add("不可用: " + safeText(node.unavailableReason()));
         }
@@ -423,6 +563,9 @@ final class TreeCommandHandler {
     }
 
     private static String snapshotShort(SessionTreeIndex.Node node) {
+        if ("branch_summary".equals(node.kind())) {
+            return "不改文件（继承目标节点快照）";
+        }
         if (!node.usable()) {
             return "仅对话";
         }

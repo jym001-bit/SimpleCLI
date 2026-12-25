@@ -342,6 +342,11 @@ public final class SessionTreeIndex {
             List<ConversationLedger.Entry> entries = session.getValue();
             buildNodes(sid, sessionId, entries, nodes, duplicateRefs, buildErrors, warnings);
         }
+        // 成功的 tree_switch 检查点可能同时表达一个以原目标为父的摘要子节点：
+        // 摘要消息和选择写在同一条严格追加记录里，检查点没写成功就不会有孤立摘要节点。
+        for (Map.Entry<String, List<ConversationLedger.Entry>> session : entriesBySession.entrySet()) {
+            buildBranchSummaryNodes(session.getKey(), sessionId, session.getValue(), nodes, warnings);
+        }
 
         // 旧日志（没有任何树提交事件）导入成一个只读的旧会话根节点，不伪造 Git 关联。
         for (Map.Entry<String, List<ConversationLedger.Entry>> session : entriesBySession.entrySet()) {
@@ -547,6 +552,43 @@ public final class SessionTreeIndex {
                     entry.timestamp(), startSequence, commitSequence, baseCheckpointSequence,
                     title, snapshot, inherited, rangeError, !sessionId.equals(primarySessionId),
                     false);
+            nodes.put(ref, node);
+        }
+    }
+
+    private static void buildBranchSummaryNodes(String sessionId, String primarySessionId,
+                                                List<ConversationLedger.Entry> entries,
+                                                Map<NodeRef, Node> nodes, List<String> warnings) {
+        for (ConversationLedger.Entry entry : entries) {
+            if (!ConversationLedger.VIEW_CHECKPOINT_EVENT.equals(entry.event())
+                    || !"tree_switch".equals(entry.source()) || entry.metadata() == null) {
+                continue;
+            }
+            Object raw = entry.metadata().get("branchSummary");
+            if (!(raw instanceof Map<?, ?> summaryMeta)) {
+                continue;
+            }
+            String nodeId = stringValue(summaryMeta.get("nodeId"));
+            NodeRef targetRef = NodeRef.fromMap(summaryMeta.get("targetRef"));
+            if (nodeId.isEmpty() || targetRef == null) {
+                warnings.add("忽略缺少摘要节点或原目标引用的 tree_switch 记录: session=" + sessionId
+                        + ", sequence=" + entry.sequence());
+                continue;
+            }
+            NodeRef ref = new NodeRef(sessionId, nodeId);
+            if (nodes.containsKey(ref)) {
+                warnings.add("忽略重复的分支摘要节点: " + shortId(nodeId));
+                continue;
+            }
+            NodeRef sourceRef = NodeRef.fromMap(summaryMeta.get("sourceRef"));
+            String title = sourceRef == null ? "离开分支摘要"
+                    : "离开分支摘要（来自 " + shortId(sourceRef.nodeId()) + "）";
+            Node node = new Node(ref, targetRef, "branch_summary",
+                    "summary-" + nodeId, entry.timestamp(),
+                    entry.sequence(), entry.sequence(), null,
+                    sanitizeTitle(title),
+                    SnapshotRef.empty("摘要节点不改文件，继承原目标节点快照"), true, null,
+                    !sessionId.equals(primarySessionId), false);
             nodes.put(ref, node);
         }
     }

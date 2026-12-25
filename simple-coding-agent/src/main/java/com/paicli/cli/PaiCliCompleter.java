@@ -63,7 +63,8 @@ final class PaiCliCompleter implements Completer {
                 || completeTask(input, candidates)
                 || completeBrowser(input, candidates)
                 || completeSwitch(input, candidates)
-                || completeSnapshot(input, candidates)) {
+                || completeSnapshot(input, candidates)
+                || completeRecovery(input, candidates)) {
             return;
         }
 
@@ -256,7 +257,7 @@ final class PaiCliCompleter implements Completer {
         }
         if (input.equalsIgnoreCase("/switch")) {
             candidates.add(new Candidate("/switch ", "/switch <节点ID>", "PaiCLI 命令",
-                    "切换对话节点（默认不改文件；加 --workspace 预览并确认联动恢复）",
+                    "切换对话节点（默认不改文件；加 --workspace 预览并确认联动恢复；离开分支有内容时可选择生成摘要）",
                     null, null, true));
             return true;
         }
@@ -283,6 +284,18 @@ final class PaiCliCompleter implements Completer {
         addMatching(candidates, "快照", payload,
                 option("status", "查看 Side-Git 快照状态"),
                 option("clean", "清理当前项目快照"));
+        return true;
+    }
+
+    private boolean completeRecovery(String input, List<Candidate> candidates) {
+        if (!input.equalsIgnoreCase("/recovery") && !input.regionMatches(true, 0, "/recovery ", 0, 10)) {
+            return false;
+        }
+        String payload = input.length() <= 10 ? "" : input.substring(10);
+        addMatching(candidates, "恢复", payload,
+                option("inspect ", "只读查看单条待恢复记录详情"),
+                option("undo ", "预览并本地输入 yes 后受限撤销"),
+                option("rescan", "修复后重新检查"));
         return true;
     }
 

@@ -1047,7 +1047,8 @@ public class ConversationHistoryCompactor {
         return summary.trim();
     }
 
-    static List<String> renderSummaryChunks(List<LlmClient.Message> messages) {
+    /** 把消息序列化成摘要模型可读的文本；工具结果限长、图片只留说明。分支摘要也复用这套序列化。 */
+    public static List<String> renderSummaryChunks(List<LlmClient.Message> messages) {
         if (messages == null || messages.isEmpty()) return List.of();
         List<String> chunks = new ArrayList<>();
         StringBuilder current = new StringBuilder(MAX_SUMMARY_INPUT_CHARS);

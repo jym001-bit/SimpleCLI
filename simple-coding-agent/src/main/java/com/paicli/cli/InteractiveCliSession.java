@@ -15,6 +15,7 @@ import com.paicli.hitl.HitlToolRegistry;
 import com.paicli.hitl.SwitchableHitlHandler;
 import com.paicli.hitl.RendererHitlHandler;
 import com.paicli.hitl.TerminalHitlHandler;
+import com.paicli.history.BranchSummaries;
 import com.paicli.history.ConversationLedger;
 import com.paicli.harness.BetterHarnessOptions;
 import com.paicli.harness.BetterHarnessRunner;
@@ -219,16 +220,26 @@ final class InteractiveCliSession {
                     conversationLedger, reactAgent.getToolRegistry().getProjectPath());
             reactAgent.setExternalContextSupplier(mcpServerManager::resourceIndexForPrompt);
             reactAgent.setSkillRegistry(skillRegistry);
-            DurableTaskManager taskManager = HeadlessTaskEntry.openTaskManager(llmClientRef);
-            taskManager.start();
-            Runtime.getRuntime().addShutdownHook(new Thread(taskManager::close, "paicli-task-shutdown"));
-            WechatRuntimeController wechatRuntime = new WechatRuntimeController(renderer);
-            Runtime.getRuntime().addShutdownHook(new Thread(wechatRuntime::stop, "paicli-wechat-shutdown"));
+            Path projectRoot = Path.of(reactAgent.getToolRegistry().getProjectPath());
+            DurableTaskManager taskManager = HeadlessTaskEntry.openTaskManager(llmClientRef, projectRoot);
+            // 先把工作区初始化为检查中并运行启动扫描，扫描结论为 CLEAN 才允许后台领取；
+            // SQLite 初始化（openTaskManager 内）和过期租约回收保持可用：查询、取消、终端恢复命令不受影响。
+            taskManager.blockAdmission("启动工作区检查进行中，后台任务暂停领取");
             WorkspaceRestoreService workspaceRestoreService = WorkspaceRestoreService.forAgent(reactAgent);
             WorkspaceRestoreService.ScanResult startupPendingScan =
                     workspaceRestoreService.scanPendingOnStartup(reactAgent);
+            // 检查结束：按结论一次性开闸或保持阻塞；不因 PENDING/FAILED 退出 CLI。
+            com.paicli.snapshot.WorkspaceActivityAccess.WorkspaceActivityView taskAdmission =
+                    com.paicli.snapshot.WorkspaceActivityAccess.forProject(projectRoot);
+            applyTaskAdmission(taskManager, taskAdmission);
+            Runtime.getRuntime().addShutdownHook(new Thread(taskManager::close, "paicli-task-shutdown"));
+            WechatRuntimeController wechatRuntime = new WechatRuntimeController(renderer);
+            Runtime.getRuntime().addShutdownHook(new Thread(wechatRuntime::stop, "paicli-wechat-shutdown"));
             if (!startupPendingScan.output().isBlank()) {
-                startupNote = appendStartupNote(startupNote, "发现未完成的文件恢复记录，请查看下方提示");
+                startupNote = appendStartupNote(startupNote,
+                        taskAdmission.scanState() == com.paicli.snapshot.WorkspaceActivityAccess.ScanState.FAILED
+                                ? "工作区恢复检查不完整，已暂停新任务；请按下方提示执行 /recovery rescan"
+                                : "发现未完成的文件恢复记录，请查看下方提示");
             }
             renderer.updateStatus(statusInfo(reactAgent, mcpServerManager, skillRegistry, "idle"));
             StartupScreenInfo startupScreenInfo = startupScreenInfo(llmClient, mcpServerManager, skillRegistry, startupNote);
@@ -244,6 +255,9 @@ final class InteractiveCliSession {
             // 独立索引目标：/index 记录它，/search、/graph 读取它；与工作区互不影响
             String indexTarget = ".";
             boolean nextTaskUseTeamMode = false;
+
+            // 扫描已完成（CLEAN 或保持阻塞）：现在才启动后台 Worker。检查通过前 worker 不领取。
+            taskManager.start();
 
             // === TUI / CLI 分支判断 ===
             // 旧 PAICLI_TUI=true 路径仍走 Lanterna 全屏 TUI（Day 5 后由 LanternaRenderer 接管）。
@@ -844,12 +858,38 @@ final class InteractiveCliSession {
                                 prompt -> {
                                     String answer = lineReader.readLine(prompt);
                                     return answer != null && "yes".equalsIgnoreCase(answer.trim());
-                                });
+                                },
+                                prompt -> BranchSummaries.chooseFromInput(lineReader::readLine, prompt));
                         ui.println(result.output());
                         if (result.selectionChanged()) {
                             hitlHandler.clearApprovedAll();
                             renderer.updateStatus(statusInfo(reactAgent, mcpServerManager, skillRegistry, "idle"));
                         }
+                        continue;
+                    }
+                    case RECOVERY -> {
+                        RecoveryCommandHandler.Result result = RecoveryCommandHandler.handle(
+                                reactAgent,
+                                command.payload(),
+                                workspaceRestoreService,
+                                prompt -> {
+                                    // 无可用终端、拒绝、空输入、取消、EOF 都不算确认；
+                                    // 只认本地输入 yes，不继承自动批准。
+                                    String answer;
+                                    try {
+                                        answer = lineReader.readLine(prompt);
+                                    } catch (RuntimeException unavailable) {
+                                        return false;
+                                    }
+                                    return answer != null && "yes".equalsIgnoreCase(answer.trim());
+                                });
+                        ui.println(result.output());
+                        if (result.taskAdmissionChanged()) {
+                            applyTaskAdmission(taskManager,
+                                    com.paicli.snapshot.WorkspaceActivityAccess.forProject(
+                                            Path.of(reactAgent.getToolRegistry().getProjectPath())));
+                        }
+                        renderer.updateStatus(statusInfo(reactAgent, mcpServerManager, skillRegistry, "idle"));
                         continue;
                     }
                     case INDEX_CODE -> {
@@ -1470,6 +1510,21 @@ final class InteractiveCliSession {
         lineReader.getBuffer().clear();
     }
 
+
+    /**
+     * 按工作区扫描结论开闸或阻塞后台任务领取。CLEAN 才开闸；重复调用不会重复建线程池。
+     */
+    static void applyTaskAdmission(DurableTaskManager taskManager,
+                                   com.paicli.snapshot.WorkspaceActivityAccess.WorkspaceActivityView activity) {
+        // 统一按进程内状态的准入结论开闸/阻塞（包含检查中、待恢复、扫描失败、恢复互斥）；
+        // 重复调用只更新状态，不创建新线程池。
+        String denied = activity.admissionDeniedReason();
+        if (denied == null || denied.isBlank()) {
+            taskManager.openAdmission();
+        } else {
+            taskManager.blockAdmission(denied);
+        }
+    }
 
     private static PlanExecuteAgent.PlanReviewDecision mapReviewDecision(PlanReviewInputParser.Decision decision) {
         return switch (decision.type()) {

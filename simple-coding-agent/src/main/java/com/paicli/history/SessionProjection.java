@@ -251,6 +251,9 @@ public final class SessionProjection {
 
     private static ApplyResult applyNode(SessionTreeIndex index, SessionTreeIndex.Node node,
                                          List<LlmClient.Message> base, boolean external) {
+        if ("branch_summary".equals(node.kind())) {
+            return applyBranchSummaryNode(index, node, base, external);
+        }
         List<ConversationLedger.Entry> entries = index.entriesForSession(node.ref().sessionId());
         int startIndex = -1;
         int commitIndex = -1;
@@ -320,6 +323,37 @@ public final class SessionProjection {
             hasExternal = hasExternal || detectExternal(List.of(message));
         }
         return new ApplyResult(view, hasExternal);
+    }
+
+    /**
+     * 分支摘要节点没有自己的消息区间，摘要文本保存在它对应的 tree_switch 检查点里。
+     * 投影时在父节点视图末尾追加一条清楚标注来源、只作参考的摘要消息。
+     */
+    private static ApplyResult applyBranchSummaryNode(SessionTreeIndex index,
+                                                      SessionTreeIndex.Node node,
+                                                      List<LlmClient.Message> base,
+                                                      boolean external) {
+        ConversationLedger.Entry checkpoint = index.entryAt(
+                node.ref().sessionId(), node.commitSequence()).orElse(null);
+        Object raw = checkpoint == null || checkpoint.metadata() == null
+                ? null : checkpoint.metadata().get("branchSummary");
+        if (!(raw instanceof Map<?, ?> summaryMeta)) {
+            throw new IllegalStateException("分支摘要节点 " + SessionTreeIndex.shortId(node.ref().nodeId())
+                    + " 缺少摘要内容");
+        }
+        Object summaryValue = summaryMeta.get("summary");
+        String summary = summaryValue == null ? "" : String.valueOf(summaryValue).trim();
+        if (summary.isEmpty()) {
+            throw new IllegalStateException("分支摘要节点 " + SessionTreeIndex.shortId(node.ref().nodeId())
+                    + " 的摘要内容为空");
+        }
+        SessionTreeIndex.NodeRef sourceRef = SessionTreeIndex.NodeRef.fromMap(summaryMeta.get("sourceRef"));
+        boolean truncated = SessionTreeIndex.booleanValue(summaryMeta.get("truncated"), false);
+        List<LlmClient.Message> view = new ArrayList<>(base);
+        view.addAll(BranchSummaries.attachSummary(List.of(), summary, sourceRef, truncated));
+        boolean checkpointExternal = checkpoint.metadata() != null
+                && SessionTreeIndex.booleanValue(checkpoint.metadata().get("externalContext"), false);
+        return new ApplyResult(view, external || checkpointExternal);
     }
 
     static List<LlmClient.Message> normalizeMessages(List<LlmClient.Message> messages) {

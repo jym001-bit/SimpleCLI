@@ -453,8 +453,8 @@ public final class WorkspaceRestorePlanner {
                         + SessionTreeIndex.shortId(parent.ref().nodeId()));
                 return;
             }
-            if (child.compaction()) {
-                // 空闲压缩不改文件；下一个节点仍以父状态为起点核对连续性。
+            if (child.compaction() || "branch_summary".equals(child.kind())) {
+                // 空闲压缩和分支摘要都不改文件；下一个节点仍以父状态为起点核对连续性。
                 parent = child;
                 continue;
             }

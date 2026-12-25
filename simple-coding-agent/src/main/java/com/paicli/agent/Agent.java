@@ -12,6 +12,7 @@ import com.paicli.context.CompactionSettings;
 import com.paicli.context.ContextProfile;
 import com.paicli.context.ContextUsageTracker;
 import com.paicli.context.TokenUsageFormatter;
+import com.paicli.history.BranchSummaries;
 import com.paicli.history.ConversationLedger;
 import com.paicli.history.SessionProjection;
 import com.paicli.history.SessionTreeIndex;
@@ -990,8 +991,36 @@ public class Agent {
                 effective, missing);
     }
 
+    /** 当前模型客户端：分支摘要等辅助只读请求沿用同一份模型配置和取消/预算包装。 */
+    public LlmClient getLlmClient() {
+        return llmClient;
+    }
+
+    /** 记录切换时辅助摘要请求的用量（只更新上下文估算，不改变对话历史）。 */
+    public void recordAuxModelUsage(LlmClient.ChatResponse response) {
+        if (response == null) {
+            return;
+        }
+        usageTracker.record(conversationHistory, response, modelKey());
+    }
+
     /** 严格写入仅对话切换检查点，写入成功后才替换内存视图。 */
     public TreeSession.SwitchCheckpoint switchConversation(SessionTreeIndex.NodeRef targetRef) {
+        return switchConversation(targetRef, null);
+    }
+
+    /** 带分支摘要的仅对话切换：摘要挂成目标节点下的独立摘要子节点，原目标视图不变。 */
+    public TreeSession.SwitchCheckpoint switchConversationWithSummary(
+            SessionTreeIndex.NodeRef targetRef,
+            BranchSummaries.SummaryAttachment summary) {
+        if (summary == null) {
+            return switchConversation(targetRef);
+        }
+        return switchConversation(targetRef, summary);
+    }
+
+    private TreeSession.SwitchCheckpoint switchConversation(SessionTreeIndex.NodeRef targetRef,
+                                                            BranchSummaries.SummaryAttachment summary) {
         TreeSession session = getTreeSession();
         if (!session.available()) {
             return new TreeSession.SwitchCheckpoint(false, session.unavailableReason(), "",
@@ -999,15 +1028,36 @@ public class Agent {
         }
         try {
             SessionTreeIndex index = session.loadIndex();
+            if (summary != null && !summary.sourceRef().equals(index.selectedRef())) {
+                return new TreeSession.SwitchCheckpoint(false,
+                        "生成摘要期间当前节点已变化，已拒绝切换，请重新执行 /switch",
+                        "", targetRef, null);
+            }
             SessionProjection.Projection projection = index.project(targetRef);
             if (!projection.ok()) {
                 return new TreeSession.SwitchCheckpoint(false, "目标节点不可用: " + projection.error(),
                         "", targetRef, projection);
             }
+            String operationId = java.util.UUID.randomUUID().toString();
+            SessionProjection.Projection effective = projection;
+            TreeSession.BranchSummary branchSummary = null;
+            if (summary != null) {
+                List<LlmClient.Message> combined = BranchSummaries.attachSummary(
+                        projection.messages(), summary.summary(), summary.sourceRef(), summary.truncated());
+                String capacity = checkSummaryCapacity(combined);
+                if (capacity != null) {
+                    return new TreeSession.SwitchCheckpoint(false, capacity, operationId, targetRef,
+                            projection);
+                }
+                effective = withSummaryMessages(projection, combined,
+                        projection.externalContext() || summary.externalContext());
+                branchSummary = new TreeSession.BranchSummary(java.util.UUID.randomUUID().toString(),
+                        summary.sourceRef(), summary.summary(), summary.truncated());
+            }
             TreeSession.SwitchCheckpoint result = session.appendSwitchCheckpoint(
-                    targetRef, projection, false, java.util.UUID.randomUUID().toString());
+                    targetRef, effective, false, operationId, branchSummary);
             if (result.success()) {
-                applyTreeView(projection.messages(), projection.externalContext());
+                applyTreeView(effective.messages(), effective.externalContext());
             }
             return result;
         } catch (IOException | RuntimeException failure) {
@@ -1020,17 +1070,71 @@ public class Agent {
     public TreeSession.SwitchCheckpoint commitWorkspaceSwitch(SessionTreeIndex.NodeRef targetRef,
                                                              SessionProjection.Projection projection,
                                                              String operationId) {
+        return commitWorkspaceSwitch(targetRef, projection, operationId, null);
+    }
+
+    /**
+     * 联动恢复提交：可选地合入切换前已生成好的同一份分支摘要。
+     * 摘要不重新生成，也不提前写检查点；只有最终 tree_switch 检查点写成功后才切换内存视图。
+     */
+    public TreeSession.SwitchCheckpoint commitWorkspaceSwitch(SessionTreeIndex.NodeRef targetRef,
+                                                             SessionProjection.Projection projection,
+                                                             String operationId,
+                                                             BranchSummaries.SummaryAttachment summary) {
         TreeSession result = getTreeSession();
         if (!result.available()) {
             return new TreeSession.SwitchCheckpoint(false, result.unavailableReason(), operationId,
                     targetRef, projection);
         }
+        SessionProjection.Projection effective = projection;
+        TreeSession.BranchSummary branchSummary = null;
+        if (summary != null) {
+            if (projection == null || !projection.ok()) {
+                return new TreeSession.SwitchCheckpoint(false,
+                        "目标节点视图不可用，无法合入分支摘要", operationId, targetRef, projection);
+            }
+            List<LlmClient.Message> combined = BranchSummaries.attachSummary(
+                    projection.messages(), summary.summary(), summary.sourceRef(), summary.truncated());
+            String capacity = checkSummaryCapacity(combined);
+            if (capacity != null) {
+                return new TreeSession.SwitchCheckpoint(false, capacity, operationId, targetRef,
+                        projection);
+            }
+            effective = withSummaryMessages(projection, combined,
+                    projection.externalContext() || summary.externalContext());
+            branchSummary = new TreeSession.BranchSummary(java.util.UUID.randomUUID().toString(),
+                    summary.sourceRef(), summary.summary(), summary.truncated());
+        }
         TreeSession.SwitchCheckpoint checkpoint = result.appendSwitchCheckpoint(
-                targetRef, projection, true, operationId);
+                targetRef, effective, true, operationId, branchSummary);
         if (checkpoint.success()) {
-            applyTreeView(projection.messages(), projection.externalContext());
+            applyTreeView(effective.messages(), effective.externalContext());
         }
         return checkpoint;
+    }
+
+    /** 为加入摘要后的视图复制一份投影；不改动原投影对象。 */
+    private static SessionProjection.Projection withSummaryMessages(
+            SessionProjection.Projection projection, List<LlmClient.Message> combined,
+            boolean externalContext) {
+        return new SessionProjection.Projection(true, "", List.copyOf(combined), externalContext,
+                projection.title(), projection.historyIncomplete(), projection.detached(),
+                projection.warnings());
+    }
+
+    /** 目标视图加摘要后不能超过模型上下文窗口；超了直接失败，不静默删除目标原文。 */
+    private String checkSummaryCapacity(List<LlmClient.Message> combined) {
+        int window = Math.max(8_000, llmClient == null ? 128_000 : llmClient.maxContextWindow());
+        int systemTokens = conversationHistory.isEmpty() ? 0
+                : com.paicli.memory.TokenBudget.estimateMessageTokens(conversationHistory.get(0));
+        int tokens = systemTokens
+                + com.paicli.memory.TokenBudget.estimateMessagesTokens(combined);
+        int limit = Math.max(4_000, window - 4_096);
+        if (tokens > limit) {
+            return "目标视图加入摘要后约 " + tokens + " tokens，超过模型上下文窗口 " + window
+                    + "；不能为放入摘要删除目标原文，请改用直接切换";
+        }
+        return null;
     }
 
     public TreeSession.ResumePlan prepareTreeResume(String selector) {

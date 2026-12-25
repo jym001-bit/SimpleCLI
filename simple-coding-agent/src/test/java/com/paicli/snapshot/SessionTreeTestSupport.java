@@ -22,14 +22,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 会话树与工作区恢复测试共用的临时目录、假模型和属性隔离夹具。 */
-final class SessionTreeTestSupport {
+public final class SessionTreeTestSupport {
     private SessionTreeTestSupport() {
     }
 
-    static final class PropertySandbox implements AutoCloseable {
+    public static final class PropertySandbox implements AutoCloseable {
         private final List<String[]> saved = new ArrayList<>();
 
-        PropertySandbox(Path tempDir) {
+        public PropertySandbox(Path tempDir) {
             set("paicli.snapshot.dir", tempDir.resolve("snapshots").toString());
             set("paicli.snapshot.enabled", "true");
             set("paicli.snapshot.max", "50");
@@ -40,7 +40,7 @@ final class SessionTreeTestSupport {
             set("paicli.restore.idle.timeout.ms", "800");
         }
 
-        void set(String key, String value) {
+        public void set(String key, String value) {
             String old = System.getProperty(key);
             saved.add(new String[]{key, old});
             if (value == null) {
@@ -65,7 +65,7 @@ final class SessionTreeTestSupport {
         }
     }
 
-    static String writeArgs(String path, String content) {
+    public static String writeArgs(String path, String content) {
         try {
             com.fasterxml.jackson.databind.ObjectMapper mapper =
                     new com.fasterxml.jackson.databind.ObjectMapper();
@@ -78,23 +78,23 @@ final class SessionTreeTestSupport {
         }
     }
 
-    static LlmClient.ToolCall tool(String id, String name, String args) {
+    public static LlmClient.ToolCall tool(String id, String name, String args) {
         return new LlmClient.ToolCall(id, new LlmClient.ToolCall.Function(name, args));
     }
 
-    static LlmClient.ChatResponse toolResponse(LlmClient.ToolCall... calls) {
+    public static LlmClient.ChatResponse toolResponse(LlmClient.ToolCall... calls) {
         return new LlmClient.ChatResponse("assistant", "", null, List.of(calls), 10, 2);
     }
 
-    static LlmClient.ChatResponse answer(String text) {
+    public static LlmClient.ChatResponse answer(String text) {
         return new LlmClient.ChatResponse("assistant", text, null, null, 10, 2);
     }
 
-    static final class FakeLlm implements LlmClient {
+    public static final class FakeLlm implements LlmClient {
         private final Queue<Object> responses = new ArrayDeque<>();
-        final List<List<Message>> requests = new ArrayList<>();
+        public final List<List<Message>> requests = new ArrayList<>();
 
-        void enqueue(List<ChatResponse> items) {
+        public void enqueue(List<ChatResponse> items) {
             responses.addAll(items);
         }
 
@@ -133,22 +133,22 @@ final class SessionTreeTestSupport {
         }
     }
 
-    static final class Harness implements AutoCloseable {
-        final Path project;
-        final Path historyDir;
-        final String sessionId;
-        final ConversationLedger ledger;
-        final FakeLlm llm = new FakeLlm();
-        final Agent agent;
-        final SnapshotService snapshotService;
-        SessionTreeIndex.NodeRef lastNode;
-        String lastTurnId;
+    public static final class Harness implements AutoCloseable {
+        public final Path project;
+        public final Path historyDir;
+        public final String sessionId;
+        public final ConversationLedger ledger;
+        public final FakeLlm llm = new FakeLlm();
+        public final Agent agent;
+        public final SnapshotService snapshotService;
+        public SessionTreeIndex.NodeRef lastNode;
+        public String lastTurnId;
 
-        Harness(Path project, Path historyDir, String sessionId) throws Exception {
+        public Harness(Path project, Path historyDir, String sessionId) throws Exception {
             this(project, historyDir, sessionId, null);
         }
 
-        Harness(Path project, Path historyDir, String sessionId, SnapshotService customSnapshot)
+        public Harness(Path project, Path historyDir, String sessionId, SnapshotService customSnapshot)
                 throws Exception {
             this.project = project;
             this.historyDir = historyDir;
@@ -168,11 +168,11 @@ final class SessionTreeTestSupport {
             this.snapshotService = registry.getSnapshotService();
         }
 
-        SessionTreeIndex index() throws IOException {
+        public SessionTreeIndex index() throws IOException {
             return SessionTreeIndex.load(ledger);
         }
 
-        SessionTreeIndex.NodeRef turn(String input, List<LlmClient.ChatResponse> responses)
+        public SessionTreeIndex.NodeRef turn(String input, List<LlmClient.ChatResponse> responses)
                 throws Exception {
             llm.enqueue(responses);
             String turnId = "react-" + UUID.randomUUID();
@@ -201,7 +201,7 @@ final class SessionTreeTestSupport {
             return lastNode;
         }
 
-        SessionTreeIndex.NodeRef writeTurn(String input, String path, String content) throws Exception {
+        public SessionTreeIndex.NodeRef writeTurn(String input, String path, String content) throws Exception {
             return turn(input, List.of(
                     toolResponse(tool("w-" + UUID.randomUUID(), "write_file", writeArgs(path, content))),
                     answer(input + " finished")));
@@ -225,15 +225,15 @@ final class SessionTreeTestSupport {
         }
     }
 
-    static String read(Path project, String relative) throws IOException {
+    public static String read(Path project, String relative) throws IOException {
         return Files.readString(project.resolve(relative), StandardCharsets.UTF_8);
     }
 
-    static byte[] readBytes(Path project, String relative) throws IOException {
+    public static byte[] readBytes(Path project, String relative) throws IOException {
         return Files.readAllBytes(project.resolve(relative));
     }
 
-    static String sha256(byte[] bytes) {
+    public static String sha256(byte[] bytes) {
         return WorkspaceRestorePlanner.sha256(bytes);
     }
 }

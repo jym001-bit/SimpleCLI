@@ -248,8 +248,12 @@ final class CliStatusDisplay {
                 new SlashCommandHint("/resume ", "/resume <序号>", "恢复一次历史会话，接着之前的对话继续"),
                 new SlashCommandHint("/tree", "/tree", "显示当前会话树、当前节点和快照可用性"),
                 new SlashCommandHint("/tree ", "/tree <节点ID>", "按完整或唯一短 ID 查看节点详情"),
-                new SlashCommandHint("/switch ", "/switch <节点ID>", "只切换对话，不修改项目文件"),
-                new SlashCommandHint("/switch ", "/switch <节点ID> --workspace", "预览并确认后切换对话和文件"),
+                new SlashCommandHint("/switch ", "/switch <节点ID>", "只切换对话，不修改项目文件（跨分支可选附带摘要）"),
+                new SlashCommandHint("/switch ", "/switch <节点ID> --workspace", "预览并确认后切换对话和文件（可选附带摘要）"),
+                new SlashCommandHint("/recovery", "/recovery", "查看当前项目未完成的文件恢复记录"),
+                new SlashCommandHint("/recovery inspect ", "/recovery inspect <operationId>", "只读查看单条待恢复记录详情"),
+                new SlashCommandHint("/recovery undo ", "/recovery undo <operationId>", "预览并本地输入 yes 后受限撤销"),
+                new SlashCommandHint("/recovery rescan", "/recovery rescan", "修复目录权限或人工处理后重新检查"),
                 new SlashCommandHint("/exit", "/exit", "退出 PaiCLI"),
                 new SlashCommandHint("/quit", "/quit", "退出 PaiCLI")
         );
