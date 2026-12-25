@@ -20,8 +20,8 @@
 <p align="center"><a href="#install"><strong>Build and run →</strong></a></p>
 
 <p align="center">
-  <img src="img/tool-order.en.svg" width="800" alt="Parallel tools finish out of order but return results in call order." /><br/>
-  <sub>Illustrative timeline, not measured latency. <a href="simple-coding-agent/src/main/java/com/paicli/tool/ToolRegistry.java">View source</a></sub>
+  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI in action (Chinese UI) · Switch approval and planning modes, list skills and inspect context usage" /><br/>
+  <sub>SimpleCLI in action (Chinese UI) · Switch approval and planning modes, list skills and inspect context usage</sub>
 </p>
 
 ## Model providers

@@ -20,8 +20,8 @@
 <p align="center"><a href="#快速开始"><strong>编译运行 →</strong></a></p>
 
 <p align="center">
-  <img src="img/tool-order.svg" width="800" alt="工具并行执行，结果按调用顺序返回。" /><br/>
-  <sub>并行调用示意，线段长度不代表实测耗时。 <a href="simple-coding-agent/src/main/java/com/paicli/tool/ToolRegistry.java">查看源码</a></sub>
+  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI 实录 · 切换审批与规划模式，查看 Skills 和上下文用量" /><br/>
+  <sub>SimpleCLI 实录 · 切换审批与规划模式，查看 Skills 和上下文用量</sub>
 </p>
 
 ## 模型支持
@@ -96,7 +96,7 @@ java -jar target/paicli-1.0-SNAPSHOT.jar
 
 ## 开发指南
 
-想验证页首的例子，可以先读 [ToolRegistryTest](simple-coding-agent/src/test/java/com/paicli/tool/ToolRegistryTest.java)，再从根目录单独运行并行顺序测试。测试使用模拟工具，无需模型密钥。
+想验证并行工具的结果回填顺序，可以先读 [ToolRegistryTest](simple-coding-agent/src/test/java/com/paicli/tool/ToolRegistryTest.java)，再从根目录单独运行并行顺序测试。测试使用模拟工具，无需模型密钥。
 
 ```bash
 mvn -pl simple-coding-agent -am test "-DskipTests=false" "-Dtest=ToolRegistryTest#shouldExecuteMultipleToolInvocationsInParallelAndKeepResultOrder" "-Dsurefire.failIfNoSpecifiedTests=false"
