@@ -26,7 +26,13 @@
 
 ## Model providers
 
-<kbd>DeepSeek</kbd> &nbsp; <kbd>GLM</kbd> &nbsp; <kbd>Kimi</kbd> &nbsp; <kbd>Hunyuan</kbd> &nbsp; <kbd>StepFun</kbd>
+<p>
+  <a href="https://www.deepseek.com/"><kbd><img src="img/providers/deepseek.png" width="19" height="19" valign="middle" alt="" /> DeepSeek</kbd></a> &nbsp;
+  <a href="https://open.bigmodel.cn/"><kbd><img src="img/providers/glm.png" width="19" height="19" valign="middle" alt="" /> GLM</kbd></a> &nbsp;
+  <a href="https://www.kimi.com/"><kbd><img src="img/providers/kimi.png" width="19" height="19" valign="middle" alt="" /> Kimi</kbd></a> &nbsp;
+  <a href="https://hunyuan.tencent.com/"><kbd><img src="img/providers/hunyuan.png" width="19" height="19" valign="middle" alt="" /> Hunyuan</kbd></a> &nbsp;
+  <a href="https://www.stepfun.com/"><kbd><img src="img/providers/stepfun.svg" width="19" height="19" valign="middle" alt="" /> StepFun</kbd></a>
+</p>
 
 Configure a provider in [`.env`](.env.example). Use `/model` to switch models during a session.
 
