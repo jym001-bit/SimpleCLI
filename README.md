@@ -22,8 +22,8 @@
 <p align="center"><a href="#快速开始"><strong>编译运行 →</strong></a></p>
 
 <p align="center">
-  <img src="img/simplecli-demo.gif" width="860" alt="真实编程与核心能力演示" /><br/>
-  <sub>GLM-5.1 修复 Java 缺陷 · 会话树 · 文件联动恢复 · 分支摘要 · 双摘要压缩与溢出恢复。后半段为定向离线测试记录。 <a href="docs/demo-evidence.md">实验与复现</a></sub>
+  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI 修复 Worker 空队列忙轮询" /><br/>
+  <sub>真实模型通过 Magpie 定位并修复 Java Worker 忙轮询问题。Linux 独立回归测试通过，5 秒内空领取次数从 50,936 降至 16。 <a href="docs/demo-evidence.md">实验与复现</a></sub>
 </p>
 
 ## 模型支持
