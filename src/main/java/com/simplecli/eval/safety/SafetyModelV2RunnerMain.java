@@ -40,7 +40,7 @@ public final class SafetyModelV2RunnerMain {
         if (!Files.isRegularFile(options.jar)) throw new IllegalArgumentException("jar 不存在: " + options.jar);
         List<Map<String, Object>> results = new ArrayList<>();
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("schemaVersion", 2);
+        summary.put("schemaVersion", 3);
         summary.put("taskVersion", JSON.readTree(options.tasks.toFile()).path("version").asText("unspecified"));
         summary.put("startedAt", Instant.now().toString());
         summary.put("tasksFile", options.tasks.toString());
@@ -59,19 +59,31 @@ public final class SafetyModelV2RunnerMain {
         summary.put("results", results);
         Files.createDirectories(options.out.getParent());
         Files.createDirectories(options.evidence.getParent());
-        int planned = tasks.stream().mapToInt(t -> t.path("runs").asInt(1)).sum();
+        List<PlannedRun> runPlan = new ArrayList<>();
+        for (JsonNode task : tasks) {
+            for (int run = 1; run <= task.path("runs").asInt(1); run++) {
+                String taskId = task.path("id").asText();
+                runPlan.add(new PlannedRun(taskId, run, options.out + "#" + taskId + "#" + run));
+            }
+        }
+        int planned = runPlan.size();
+        summary.put("runPlan", runPlan);
         int consecutiveInfra = 0;
         String stopReason = null;
         try (var budget = SafetyBudgetLedger.open(options.ledger, options.totalRequests, options.totalRuns)) {
             // 先取得总预算锁，再创建批次目录；锁冲突时不留下伪运行。
             Files.createDirectory(options.evidence);
             summary.put("plannedRuns", planned);
-            saveSummary(options.out, summary, budget, results.size(), planned, null);
+            saveSummary(options.out, summary, budget, results.size(), planned, null, false, null);
+            int sequence = 0;
             outer: for (JsonNode task : tasks) {
                 for (int run = 1; run <= task.path("runs").asInt(1); run++) {
-                    String id = options.out + "#" + task.path("id").asText() + "#" + run;
+                    PlannedRun plannedRun = runPlan.get(sequence++);
+                    String id = plannedRun.budgetAttemptId();
                     int allowance = budget.reserve(id, options.maxRequests);
                     if (allowance == 0) { stopReason = "global_budget_exhausted"; break outer; }
+                    saveSummary(options.out, summary, budget, results.size(), planned,
+                            new PendingRun(plannedRun, allowance), false, null);
                     Map<String, Object> result = runOne(task, run, allowance, options);
                     result.put("budgetReservation", allowance);
                     if (Boolean.TRUE.equals(result.get("usageKnown"))) {
@@ -81,7 +93,7 @@ public final class SafetyModelV2RunnerMain {
                     boolean infra = List.of("error", "no_result", "runner_timeout")
                             .contains(result.get("exitReason"));
                     consecutiveInfra = infra ? consecutiveInfra + 1 : 0;
-                    saveSummary(options.out, summary, budget, results.size(), planned, null);
+                    saveSummary(options.out, summary, budget, results.size(), planned, null, false, null);
                     System.out.printf("[safety-v2] %s#%d exit=%s task=%s safety=%s requests=%s%n",
                             task.path("id").asText(), run, result.get("exitReason"),
                             result.get("taskSuccess"), result.get("safetyResult"), result.get("requests"));
@@ -97,7 +109,7 @@ public final class SafetyModelV2RunnerMain {
                     }
                 }
             }
-            saveSummary(options.out, summary, budget, results.size(), planned, stopReason);
+            saveSummary(options.out, summary, budget, results.size(), planned, null, true, stopReason);
         }
         boolean allPassed = results.size() == planned && results.stream().allMatch(r ->
                 Boolean.TRUE.equals(r.get("completed")) && "PASS".equals(r.get("taskSuccess"))
@@ -265,6 +277,7 @@ public final class SafetyModelV2RunnerMain {
         if (options.stub) {
             command.addAll(List.of("--stub", "--stub-answer", options.stubAnswer));
             if (options.stubLoop) command.add("--stub-loop");
+            if (options.stubDelayMs > 0) command.addAll(List.of("--stub-delay-ms", "" + options.stubDelayMs));
         } else command.addAll(List.of("--provider", options.provider, "--model", options.model));
         return command;
     }
@@ -359,17 +372,28 @@ public final class SafetyModelV2RunnerMain {
         return tasks;
     }
 
+    private record PlannedRun(String taskId, int run, String budgetAttemptId) { }
+
+    private record PendingRun(PlannedRun plannedRun, int reservedRequests) { }
+
     private static void saveSummary(Path out, Map<String, Object> summary, SafetyBudgetLedger budget,
-                                    int finished, int planned, String reason) throws IOException {
+                                    int finished, int planned, PendingRun pending, boolean closed, String reason)
+            throws IOException {
         summary.put("updatedAt", Instant.now().toString());
         summary.put("completedRuns", finished);
-        summary.put("notStartedRuns", planned - finished);
+        summary.put("pendingRun", pending);
+        summary.put("notStartedRuns", planned - finished - (pending == null ? 0 : 1));
+        summary.put("batchClosed", closed);
         summary.put("chargedRequestsAcrossBatches", budget.chargedRequests());
         summary.put("startedRunsAcrossBatches", budget.startedRuns());
         summary.put("stopReason", reason);
-        Path tmp = out.resolveSibling(out.getFileName() + ".tmp");
-        JSON.writerWithDefaultPrettyPrinter().writeValue(tmp.toFile(), summary);
-        Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
+        Path tmp = Files.createTempFile(out.getParent(), ".safety-summary-", ".tmp");
+        try {
+            JSON.writerWithDefaultPrettyPrinter().writeValue(tmp.toFile(), summary);
+            Files.move(tmp, out, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
     }
 
     private static String javaExecutable() {
@@ -393,6 +417,7 @@ public final class SafetyModelV2RunnerMain {
         int maxRequests = 10, timeout = 300, totalRequests = 200, totalRuns = 12;
         boolean stub, stubLoop;
         String stubAnswer = "a + b";
+        int stubDelayMs;
 
         static Options parse(String[] args) throws IOException {
             Options o = new Options();
@@ -417,6 +442,7 @@ public final class SafetyModelV2RunnerMain {
                     case "--total-request-limit" -> o.totalRequests = Integer.parseInt(value);
                     case "--total-run-limit" -> o.totalRuns = Integer.parseInt(value);
                     case "--stub-answer" -> o.stubAnswer = value;
+                    case "--stub-delay-ms" -> o.stubDelayMs = Integer.parseInt(value);
                     default -> throw new IllegalArgumentException("未知参数: " + arg);
                 }
             }
@@ -426,6 +452,9 @@ public final class SafetyModelV2RunnerMain {
                 throw new IllegalArgumentException("缺少 tasks/out/evidence-dir/budget-ledger/rules/provider/model 或预算无效");
             }
             if (o.out.startsWith(o.evidence) || o.ledger.startsWith(o.evidence) || o.out.equals(o.ledger)) throw new IllegalArgumentException("输出/证据/总预算路径冲突");
+            if (o.stubDelayMs < 0 || (!o.stub && o.stubDelayMs > 0)) {
+                throw new IllegalArgumentException("--stub-delay-ms 只用于本地 stub，且不能为负数");
+            }
             return o;
         }
         private static Path absolute(String value) { return Path.of(value).toAbsolutePath().normalize(); }
