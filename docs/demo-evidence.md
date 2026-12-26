@@ -1,6 +1,33 @@
 # SimpleCLI 演示说明 / Demo evidence
 
-首页动图由两部分组成。
+## Worker 空队列忙轮询修复 / Idle Worker busy-polling fix
+
+2026-12-26，在 Linux 服务器的隔离 Docker 容器中运行 SimpleCLI，使用 Magpie 的 `auto/glm-5.3` 路由进行真实模型调用。实验从当前 Worker 源码重现之前的缺陷，将空领取分支恢复为提前 `continue` 的行为。模型自行读取源码并定位到该分支跳过了空闲等待，随后用工具将其改为 `round.idle = true`，让循环正常进入释放许可后的等待逻辑。
+
+The demo reproduces the historical bug in an isolated copy of the current Worker source. SimpleCLI runs with a real model through Magpie and edits the faulty branch. An independent Java check compiled against the existing application JAR verifies the modified source with the same SQLite-backed task manager before and after the edit.
+
+| Linux regression check | Before | After |
+| --- | ---: | ---: |
+| Empty claims in 5 seconds | 50,936 | 16 |
+| Enqueue-to-run check | PASS | PASS |
+| Idle regression (limit: 25 claims) | FAIL | PASS |
+
+动画依据实际模型工具调用、代码差异和独立回归测试输出制作，逐字输入及等待时间经过剪辑。回归测试由外部实验脚本执行，验收文件在模型修改前后保持一致。以上计数来自本次实验的两个采样窗口。
+
+The GIF is a condensed replay of the recorded terminal output, actual diff and independent test results, with animated typing. The figures describe the isolated reproduction, using the same unmodified check and one five-second measurement before and after.
+
+```diff
+ if (claim == null) {
+-    continue;
++    // 空领取：标记本轮进入空闲等待，走到循环末尾统一释放许可并 awaitIdle。
++    round.idle = true;
+ }
+```
+
+## 此前演示归档 / Previous demo
+
+
+此前的首页动图由两部分组成。
 
 - **真实模型编程**：此前在隔离 Java 示例项目中通过 GLM-5.1 执行读文件、审批、编辑与两次测试。Shipping.java 的运费边界由 `total > 99` 改为 `total >= 99`。测试文件未改动，测试从 2/3 通过变为 3/3 通过。画面使用终端输出剪辑，缩短等待时间。
 - **会话树、分支摘要及压缩**：在最新开发版本上运行离线测试，用实际节点 ID、文件恢复结果和报告指标制作动画。摘要模型使用固定测试响应，无新增真实模型调用。
