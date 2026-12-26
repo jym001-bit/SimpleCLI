@@ -27,4 +27,4 @@ The tree fixture prints the application tree and actual restoration results. The
 
 这些数字是离线构造场景的本地 Token 估算，不能据此推出真实 API 费用、真实任务成功率或完整端到端性能。
 
-The context numbers are deterministic estimates for the tested scenarios. The development source, commands and detailed mechanisms are available in [the session-tree guide](https://github.com/jym001-bit/SimpleCLI/blob/layered-refactor/docs/phase-24-session-tree-workspace-restore.md) and [context compaction](https://github.com/jym001-bit/SimpleCLI/blob/layered-refactor/docs/architecture/context-compaction-recovery.md).
+The context numbers are deterministic estimates for the tested scenarios. The development source, commands and detailed mechanisms are available in [the session-tree guide](phase-24-session-tree-workspace-restore.md) and [context compaction](architecture/context-compaction-recovery.md).

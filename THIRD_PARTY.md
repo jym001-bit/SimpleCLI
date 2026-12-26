@@ -6,4 +6,6 @@ The project uses Maven dependencies including JLine, JGit, SQLite JDBC, OkHttp, 
 
 Architecture references include [Pi](https://github.com/badlogic/pi-mono) and established agent orchestration patterns. The design and implementation references are documented in the relevant architecture documents.
 
+The bundled [frontend-design skill](simple-coding-agent/src/main/resources/skills/frontend-design/SKILL.md) references the upstream Anthropic skills repository and retains its [Apache 2.0 license](simple-coding-agent/src/main/resources/skills/frontend-design/LICENSE.txt).
+
 Provider icons are taken from their official websites and identify compatible model providers. They remain the property of their respective owners. SimpleCLI does not claim ownership of those marks.

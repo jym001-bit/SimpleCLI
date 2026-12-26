@@ -75,11 +75,21 @@ public final class ToolResultClearer {
 
     /** 达到清理阈值时原地替换旧工具结果；未启用或未达阈值时不做任何修改。 */
     public Result clearIfNeeded(List<LlmClient.Message> history, int compactionTriggerTokens) {
+        return clearIfNeeded(history, compactionTriggerTokens, -1);
+    }
+
+    /**
+     * 允许传入包含 system/tools 的完整上下文估算来触发清理；{@code estimatedContextTokens <= 0}
+     * 时沿用只按消息列表估算的旧行为。
+     */
+    public Result clearIfNeeded(List<LlmClient.Message> history, int compactionTriggerTokens,
+                                int estimatedContextTokens) {
         if (!config.enabled() || history == null || history.isEmpty()) return Result.none();
         int trigger = triggerTokens(compactionTriggerTokens);
         if (trigger <= 0) return Result.none();
         int before = TokenBudget.estimateMessagesTokens(history);
-        if (before < trigger) return Result.none();
+        int effective = estimatedContextTokens > 0 ? estimatedContextTokens : before;
+        if (effective < trigger) return Result.none();
         return clear(history, before);
     }
 
