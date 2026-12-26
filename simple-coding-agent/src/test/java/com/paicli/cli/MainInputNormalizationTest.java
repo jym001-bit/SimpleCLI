@@ -67,8 +67,8 @@ class MainInputNormalizationTest {
     void startupBannerRestoresSimpleCliOpening() {
         List<String> lines = CliStatusDisplay.startupBannerLines();
 
-        assertTrue(lines.get(0).contains("Simple CLI"));
-        assertTrue(lines.stream().anyMatch(line -> line.contains("v16.1.0")));
+        assertTrue(lines.get(0).contains("SimpleCLI"));
+        assertTrue(lines.stream().anyMatch(line -> line.contains("v16.2.0-rc.1")));
         assertTrue(lines.stream().anyMatch(line -> line.contains("READY")));
         assertTrue(lines.stream().anyMatch(line -> line.contains("@path")));
         assertTrue(lines.stream().noneMatch(line -> line.contains("PaiCLI")));

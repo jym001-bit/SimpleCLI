@@ -57,7 +57,7 @@ public final class LanternaWindow {
 
         // 创建根面板（三栏布局）
         this.rootPane = new RootPane(config, llmClient);
-        this.mainWindow = new BasicWindow("Simple CLI v16.1.0");
+        this.mainWindow = new BasicWindow("SimpleCLI v16.2.0-rc.1");
         mainWindow.setComponent(rootPane);
         gui.addWindow(mainWindow);
 

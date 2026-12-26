@@ -47,7 +47,7 @@ import java.util.regex.Pattern;
  */
 final class CliStatusDisplay {
 
-    private static final String VERSION = "16.1.0";
+    private static final String VERSION = "16.2.0-rc.1";
 
     private static final Pattern SENSITIVE_FLAG_VALUE = Pattern.compile(
             "(?i)(--?(?:api[_-]?key|authorization|password|passwd|secret|token)\\s+)(\\S+)");
@@ -254,8 +254,8 @@ final class CliStatusDisplay {
                 new SlashCommandHint("/recovery inspect ", "/recovery inspect <operationId>", "只读查看单条待恢复记录详情"),
                 new SlashCommandHint("/recovery undo ", "/recovery undo <operationId>", "预览并本地输入 yes 后受限撤销"),
                 new SlashCommandHint("/recovery rescan", "/recovery rescan", "修复目录权限或人工处理后重新检查"),
-                new SlashCommandHint("/exit", "/exit", "退出 PaiCLI"),
-                new SlashCommandHint("/quit", "/quit", "退出 PaiCLI")
+                new SlashCommandHint("/exit", "/exit", "退出 SimpleCLI"),
+                new SlashCommandHint("/quit", "/quit", "退出 SimpleCLI")
         );
     }
 
@@ -364,7 +364,7 @@ final class CliStatusDisplay {
 
     static String renderConversationExport(List<LlmClient.Message> history, LocalDateTime exportedAt) {
         StringBuilder md = new StringBuilder();
-        md.append("# PaiCLI 会话导出\n\n");
+        md.append("# SimpleCLI 会话导出\n\n");
         md.append("**导出时间**: ").append(exportedAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))).append("\n\n");
         md.append("---\n\n");
 
@@ -744,7 +744,7 @@ final class CliStatusDisplay {
                 : info.skillsEnabled() + "/" + info.skillsTotal() + " skills";
         int width = Math.max(20, columns);
         List<String> lines = new ArrayList<>();
-        lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.emphasis("Simple CLI")
+        lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.emphasis("SimpleCLI")
                 + "  " + AnsiStyle.subtle("v" + VERSION), width).split("\n")));
         lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.section("READY")
                 + "  Model " + model + " (" + provider + ")", width).split("\n")));
