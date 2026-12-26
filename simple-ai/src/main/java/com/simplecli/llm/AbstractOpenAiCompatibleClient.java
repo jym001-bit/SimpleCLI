@@ -24,6 +24,7 @@ public abstract class AbstractOpenAiCompatibleClient implements LlmClient {
     public boolean managesRequestRetries() { return true; }
 
     private static final Logger log = LoggerFactory.getLogger(AbstractOpenAiCompatibleClient.class);
+    static final String USER_AGENT = "SimpleCLI";
     protected static final ObjectMapper mapper = new ObjectMapper();
 
     // SSE 流式接口下，OkHttp 的 readTimeout 是"两次 read 之间的最大间隔"，不是请求总时长。
@@ -125,6 +126,7 @@ public abstract class AbstractOpenAiCompatibleClient implements LlmClient {
         Request.Builder request = new Request.Builder()
                 .url(getApiUrl())
                 .header("Authorization", "Bearer " + getApiKey())
+                .header("User-Agent", USER_AGENT)
                 .header("Content-Type", "application/json")
                 .post(body);
         customizeRequest(request);

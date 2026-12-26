@@ -20,6 +20,21 @@ class ProviderBenchmarkCompatibilityTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
+    void freeLlmApiRequestsIdentifySimpleCliToProxy() throws Exception {
+        try (MockWebServer server = new MockWebServer()) {
+            enqueueTextResponse(server);
+            var client = new FreeLlmApiClient("test-key", "auto/glm-5.3",
+                    server.url("/v1").toString());
+
+            client.chat(List.of(LlmClient.Message.user("hello")), List.of());
+
+            RecordedRequest request = server.takeRequest();
+            assertEquals("SimpleCLI", request.getHeader("User-Agent"));
+            assertEquals("/v1/chat/completions", request.getPath());
+        }
+    }
+
+    @Test
     void hunyuanDefaultsToHy4PreviewOnTokenHub() {
         HunyuanClient client = new HunyuanClient("test-key");
 

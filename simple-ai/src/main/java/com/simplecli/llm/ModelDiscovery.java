@@ -28,7 +28,10 @@ public final class ModelDiscovery {
     }
 
     List<String> fetch(HttpUrl url, String apiKey) throws IOException {
-        Request request = new Request.Builder().url(url).header("Authorization", "Bearer " + apiKey).get().build();
+        Request request = new Request.Builder().url(url)
+                .header("Authorization", "Bearer " + apiKey)
+                .header("User-Agent", AbstractOpenAiCompatibleClient.USER_AGENT)
+                .get().build();
         try (Response response = http.newCall(request).execute()) {
             if (response.code() == 404 || response.code() == 405)
                 throw new IOException("供应商未提供模型列表接口，请用 /model add 手动添加");

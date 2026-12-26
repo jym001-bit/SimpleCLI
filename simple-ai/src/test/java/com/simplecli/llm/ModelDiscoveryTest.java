@@ -18,6 +18,7 @@ class ModelDiscoveryTest {
             assertEquals("/v1/models", request.getPath());
             assertEquals("GET", request.getMethod());
             assertEquals("Bearer synthetic-key", request.getHeader("Authorization"));
+            assertEquals("SimpleCLI", request.getHeader("User-Agent"));
             assertEquals(0, request.getBodySize());
             assertEquals(1, server.getRequestCount());
         }
