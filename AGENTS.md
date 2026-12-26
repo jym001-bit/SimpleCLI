@@ -38,7 +38,7 @@ mvn test -Dtest=XxxTest -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=fals
 mvn test -DskipTests=false                  # 全量
 ```
 
-交互命令：`/plan`、`/team`、`/mode auto|plan|ask`（Shift+Tab 轮流切换）、`/hitl on|default`、`/save`、`/memory`、`/compact`、`/context`、`/init`、`/export`、`/resume`、`/tree`、`/switch`、`/better-harness`、`/wechat`。不认识的 `/xxx` 由命令行直接报“未知命令”，不交给模型处理。
+交互命令：`/plan`、`/team`、`/mode auto|plan|ask`（Shift+Tab 轮流切换）、`/hitl on|default`、`/save`、`/memory`、`/compact`、`/context`、`/init`、`/export`、`/resume`、`/tree`、`/switch`、`/recovery`、`/better-harness`、`/wechat`。不认识的 `/xxx` 由命令行直接报“未知命令”，不交给模型处理。
 
 `mvn test -Pquick` 目前有一批原本就失败的测试：评测包（`eval.benchmark.*`）和 `TerminalMarkdownRendererTest`；`ToolRegistryTest.macSandboxAllowsDevelopmentRuntimesAndDevNull` 在较新的 macOS 上，JVM 在 Seatbelt 沙箱里会以 139 退出。判断有没有引入新问题，要对比改动前后失败的测试名单，不要只看失败总数。
 
@@ -115,7 +115,8 @@ simple-eval/src/main/java/com/paicli/eval/：runner（黑盒 runner）+ headless
 - 默认的人工确认只由 `SwitchableHitlHandler` 打开；评测这类无人值守的处理器保持关闭，不能让没人看着的流程卡在等待确认上
 - PathGuard 强制所有路径都在项目根目录内；CommandGuard 只是辅助的命令黑名单，不是主要的安全措施。命令沙箱由 `PAICLI_COMMAND_SANDBOX=off|auto|required` 控制，默认 off
 - 微信通道没有人工确认界面，默认拒绝：只读工具允许；`execute_command`、`mcp__*` 必须在白名单里；`revert_turn` 和切换浏览器会话一律拒绝
-- 会话树只由默认本地 inline CLI 的 ReAct 轮次写入 `turn_started`/`turn_committed`（Plan、Team、全屏、微信、后台不建树也不开放恢复）；`/tree` 查看，`/switch <节点>` 默认只切对话，`/switch <节点> --workspace` 预览后必须本地输入 `yes` 才恢复，取消/无终端/模型 auto/旧批准都不算确认。工作区恢复必须走 `WorkspaceRestoreService` 的独占锁、`PRE_RESTORE` 备份、待恢复记录、整批冲突拒绝及补偿或提交检查点；不改用户 `.git`，旧 `/restore`、`revert_turn`、`/snapshot clean` 保持原义，模型不能调用树恢复
+- 会话树只由默认本地 inline CLI 的 ReAct 轮次写入 `turn_started`/`turn_committed`（Plan、Team、全屏、微信、后台不建树也不开放恢复）；`/tree` 查看，`/switch <节点>` 默认只切对话，`/switch <节点> --workspace` 预览后必须本地输入 `yes` 才恢复，取消/无终端/模型 auto/旧批准都不算确认。工作区恢复必须走 `WorkspaceRestoreService` 的独占锁、`PRE_RESTORE` 备份、待恢复记录、整批冲突拒绝及补偿或提交检查点；不改用户 `.git`，旧 `/restore`、`revert_turn`、`/snapshot clean` 保持原义，模型不能调用树恢复。启动扫描只有完整复扫为 CLEAN 才允许后台任务、写入和快照清理；PENDING/FAILED（含枚举失败、损坏/未知记录、来源日志不可读或提交不确定）保留证据并阻塞，清理已完成操作先删记录再删备份。后台/HTTP 入口按实际项目根复核磁盘；检查中、待恢复、恢复中不得领取任务或调用模型，SQLite 归属/租约/取消保持不变。`/recovery [inspect|undo|rescan] <operationId>` 只在默认本地 inline CLI 本地处理，使用完整操作 ID，不进入模型；只读列表/详情与取消路径零写入。`undo` 先用只读预览绑定记录和路径指纹，锁内复验后只撤销仍等于本次写入结果的未提交路径，外部修改不覆盖；确认只认本地输入 `yes`，不能由参数、管道、auto 或旧批准代替，微信/全屏/HTTP/后台不提供撤销。待恢复目录由 `PendingDirectoryInspector` 从项目根向下逐级用 `NOFOLLOW_LINKS` 只读检查并识别符号链接和 Windows 目录联接（`BasicFileAttributes.isOther()`），CLI、后台、HTTP 共用同一磁盘判断；后台 Worker 空队列先归还许可再有界等待约 300 ms，入队提交/开放/项目根变化/关闭才推进通知版本唤醒，归还许可不唤醒；领取连续失败按 Worker 独立计数，管理器累计数不随成功清零，领取与准入/结果持久化/清理/许可释放/循环兜底分阶段限频记录并按 100 ms→1 s 退避。任务正文只执行一次；结果写回按 owner+execution 核验并有限重试，清理未确认不得发 `confirmStopped`；票据释放失败后暂停后续领取
+- 分支摘要只在用户明确选择时才调用一次不带工具的只读摘要模型；材料只取当前选中节点到最近公共祖先之间的已提交轮次，跳过公共祖先、目标分支、压缩/摘要节点、已有分支摘要和内部消息。摘要挂成原目标下的独立 `branch_summary` 子节点（继承目标快照，不改文件、不移动文件基准），随同一个严格追加的 `tree_switch` 检查点保存；不得提前写检查点或留下孤立摘要节点，联动恢复在锁内复核后提交同一份摘要，重复切换不得递归总结旧摘要
 
 ### Web 与浏览器
 

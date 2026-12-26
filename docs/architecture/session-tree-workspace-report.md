@@ -109,5 +109,6 @@ T15 的最近一次详细复跑：`nodes=303`、`ledgerBytes=8190859`、50→100
 - `Plan`/`Team`/全屏/微信/后台沿用原消息记录和快照入口，不写树轮次或树恢复事件；全屏 `/snapshot clean` 不执行清理；旧 `/restore`、`revert_turn` 不切聊天分支。原工具并发、压缩/溢出恢复已有回归测试覆盖，未改它们的权限含义。
 - 当前仅在 Windows 11、JDK 23 上实测；Linux、macOS 和其他文件系统尚未执行这些恢复场景。此 Windows 环境不允许 `Files.createSymbolicLink`：`WriteBatchSafetyTest.symlinkAliasUsesTheSameResourceAndNeverEscapesWorkspace` 跳过，恢复用例里的符号链接父目录断言也因条件不成立而没有运行；Windows junction/子模块的真实构造、断电损坏时的持久化保障、跨机性能均尚未实测。路径校验与保守拒绝逻辑有单元覆盖，不把未执行的平台测试说成通过。
 - 不做真实 Git 分支、合并、远端同步、跨项目导入或自动生成分支摘要；不提供模型可调用的树恢复工具。外部程序的并发写入、系统不支持的原子替换/文件类型、无法解释的快照断点会阻止或限制联动恢复，而不是强行覆盖。快照清理后保留对话树，但相关节点不能恢复文件。长期保存的原始日志和受控备份可能含敏感内容，应按已有用户目录权限管理。
+- 后续扩展（可选分支摘要）：`/switch` 和 `/switch --workspace` 在离开分支有可总结内容时可询问一次三态选择，只有用户明确选 1 才调用一次不带工具的只读摘要模型；摘要挂成原目标下的独立 `branch_summary` 子节点并随同一个 `tree_switch` 检查点持久化，不改文件、不改原目标视图、不留下孤儿节点。实现、A/B/C 演示与测试证据见 `docs/architecture/branch-summary-report.md`。
 
 最后执行 `git diff --check` 无空白错误（本机 Git 有 LF→CRLF 提示）；未提交、未推送，保留了其他未跟踪文件。报告只记录本次实际测试与已知缺口，不将设计目标当成测试结果。
