@@ -42,6 +42,17 @@ class TokenBudgetTest {
     }
 
     @Test
+    void shouldCountReasoningContentInMessageEstimate() {
+        LlmClient.Message plain = LlmClient.Message.assistant("answer");
+        LlmClient.Message thinking = LlmClient.Message.assistant("r".repeat(4_000), "answer");
+
+        int plainTokens = TokenBudget.estimateMessageTokens(plain);
+        int thinkingTokens = TokenBudget.estimateMessageTokens(thinking);
+
+        assertEquals(plainTokens + 1_000, thinkingTokens);
+    }
+
+    @Test
     void shouldGenerateUsageReport() {
         TokenBudget budget = new TokenBudget(128000);
         budget.recordUsage(1000, 500);

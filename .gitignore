@@ -21,6 +21,9 @@ target/
 # 日志
 *.log
 
+# 评测与本地输出（体积大、含攻击 payload 和本机路径，本地保留）
+output/
+
 # 操作系统
 .DS_Store
 Thumbs.db

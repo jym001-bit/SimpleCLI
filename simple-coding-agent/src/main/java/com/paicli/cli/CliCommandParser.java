@@ -53,7 +53,10 @@ final class CliCommandParser {
         BETTER_HARNESS,
         CONFIG,
         EXPORT,
-        RESUME
+        RESUME,
+        TREE,
+        SWITCH,
+        RECOVERY
     }
 
     record ParsedCommand(CommandType type, String payload) {
@@ -323,6 +326,33 @@ final class CliCommandParser {
 
         if (trimmed.regionMatches(true, 0, "/resume ", 0, 8)) {
             return new ParsedCommand(CommandType.RESUME, trimmed.substring(8).trim());
+        }
+
+        if (trimmed.equalsIgnoreCase("/tree")) {
+            return new ParsedCommand(CommandType.TREE, null);
+        }
+
+        if (trimmed.length() > 5 && trimmed.regionMatches(true, 0, "/tree", 0, 5)
+                && Character.isWhitespace(trimmed.charAt(5))) {
+            return new ParsedCommand(CommandType.TREE, trimmed.substring(5).trim());
+        }
+
+        if (trimmed.equalsIgnoreCase("/switch")) {
+            return new ParsedCommand(CommandType.SWITCH, null);
+        }
+
+        if (trimmed.length() > 7 && trimmed.regionMatches(true, 0, "/switch", 0, 7)
+                && Character.isWhitespace(trimmed.charAt(7))) {
+            return new ParsedCommand(CommandType.SWITCH, trimmed.substring(7).trim());
+        }
+
+        if (trimmed.equalsIgnoreCase("/recovery")) {
+            return new ParsedCommand(CommandType.RECOVERY, null);
+        }
+
+        if (trimmed.length() > 10 && trimmed.regionMatches(true, 0, "/recovery", 0, 9)
+                && Character.isWhitespace(trimmed.charAt(9))) {
+            return new ParsedCommand(CommandType.RECOVERY, trimmed.substring(9).trim());
         }
 
         if (trimmed.equalsIgnoreCase("/better-harness")) {

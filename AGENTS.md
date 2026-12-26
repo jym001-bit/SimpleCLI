@@ -10,8 +10,8 @@ AI 编码助手进入 PaiCLI 仓库时先读这个文件：Codex 直接读取，
 
 ## 项目概况
 
-- 面向商业使用的 Java Agent 命令行工具，对标 Claude Code。已交付 23 期：ReAct → Plan+DAG → Memory → RAG → Multi-Agent → HITL → 并行工具 → 多模型 → 联网 → MCP → 长上下文 → Chrome DevTools → CDP 复用 → Skill → TUI → LSP 诊断 → Side-Git 快照 → Prompt 分层 → Runtime API → 图片输入 → 微信 iLink 文本消息（最小可用版）
-- 启动画面显示的版本是 `v16.1.0`，Maven 打出的 jar 是 `paicli-1.0-SNAPSHOT.jar`，两者不一致是正常的
+- 面向商业使用的 Java Agent 命令行工具，对标 Claude Code。已交付 23 期及会话树与工作区联动恢复：ReAct → Plan+DAG → Memory → RAG → Multi-Agent → HITL → 并行工具 → 多模型 → 联网 → MCP → 长上下文 → Chrome DevTools → CDP 复用 → Skill → TUI → LSP 诊断 → Side-Git 快照 → Prompt 分层 → Runtime API → 图片输入 → 微信 iLink 文本消息（最小可用版）
+- 启动画面显示的版本是 `v16.2.0-rc.1`，Maven 打出的 jar 是 `paicli-1.0-SNAPSHOT.jar`，两者不一致是正常的
 - `PAI.md` 是项目级记忆，启动时放进 system prompt，写团队共享、长期不变的规则；个人的、会变化的事实用 `/save` 存成长期记忆
 - 下一步：MCP 的 OAuth 登录、sampling。
 ### 评测（Native AgentBench）
@@ -38,7 +38,7 @@ mvn test -Dtest=XxxTest -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=fals
 mvn test -DskipTests=false                  # 全量
 ```
 
-交互命令：`/plan`、`/team`、`/mode auto|plan|ask`（Shift+Tab 轮流切换）、`/hitl on|default`、`/save`、`/memory`、`/compact`、`/context`、`/init`、`/export`、`/resume`、`/better-harness`、`/wechat`。不认识的 `/xxx` 由命令行直接报“未知命令”，不交给模型处理。
+交互命令：`/plan`、`/team`、`/mode auto|plan|ask`（Shift+Tab 轮流切换）、`/hitl on|default`、`/save`、`/memory`、`/compact`、`/context`、`/init`、`/export`、`/resume`、`/tree`、`/switch`、`/better-harness`、`/wechat`。不认识的 `/xxx` 由命令行直接报“未知命令”，不交给模型处理。
 
 `mvn test -Pquick` 目前有一批原本就失败的测试：评测包（`eval.benchmark.*`）和 `TerminalMarkdownRendererTest`；`ToolRegistryTest.macSandboxAllowsDevelopmentRuntimesAndDevNull` 在较新的 macOS 上，JVM 在 Seatbelt 沙箱里会以 139 退出。判断有没有引入新问题，要对比改动前后失败的测试名单，不要只看失败总数。
 
@@ -80,7 +80,7 @@ simple-eval/src/main/java/com/paicli/eval/：runner（黑盒 runner）+ headless
 
 - 短期上下文就是各个 Agent 实际发给模型的 `conversationHistory`，不要再额外维护一份消息副本
 - 会话记录（`~/.paicli/history/raw/`，由 `ConversationLedger` 写入）只追加、不改写；`/resume` 靠它还原 ReAct 对话。所以任何直接改动 `conversationHistory` 的操作（压缩、清理旧工具结果、恢复会话）之后，都要写一条 `view_checkpoint`，否则恢复出来的对话和模型当时看到的对不上
-- 上下文压缩按代价从小到大分三步：单个工具结果太大（默认超过 32000 字符）就写入文件，对话里只留说明 → 清理旧工具结果（触发线 `min(100k, 摘要阈值×0.6)`，只替换正文，保留 `tool_call_id`）→ 生成摘要（会话记忆摘要是实验功能，默认关；它失败时改用分四个栏目的完整摘要）。摘要阈值 = `window - min(20k, window/4) - min(13k, window/8)`；摘要栏目不全或压缩后 Token 没减少，就保留原来的历史
+- 上下文压缩按代价从小到大分三步：单个工具结果太大（默认超过 32000 字符）就写入文件，对话里只留说明 → 清理旧工具结果（触发线 `min(100k, 摘要阈值×0.6)`，只替换正文，保留 `tool_call_id`）→ 生成摘要（会话记忆摘要是实验功能，默认关；完整摘要按轮次边界切割，切在一轮任务中间时再生成“当前任务进度摘要”，即双摘要）。摘要阈值由 `CompactionSettings` 按窗口计算，默认预留 `reserveTokens=16384`（小窗口按比例收紧）并与旧保守预留取较大值，`keepRecentTokens=20000` 同样随窗口收紧；摘要失败、栏目不全或压缩后 Token 没减少都保留原历史。模型请求因上下文溢出失败（或可恢复的输出截断）时，每次独立恢复最多强制压缩并重试同一请求一次，不重新执行已完成的工具
 - 长期记忆默认只对当前项目生效（project），跨项目都适用的偏好才存成 global；只存长期不变的事实。用户明确要求保存时，先去重，再检查冲突（数字、版本号不同，或 Dice 相似度 ≥ 0.8 时不写入，由用户选 replace 或 force），模型不能替用户选；超过 30 天没核实的记忆标“可能已过时”
 - 长期记忆文件会被多个 PaiCLI 进程同时读写：修改必须通过 `withStorageLock`（加锁后重新读取 → 修改 → 整体写回），不要绕过它直接写文件
 - 自动提取记忆只能从用户原话里逐字摘取，最多 3 条、只存为 project 级、标“待核实”，重复或冲突的一律跳过；会话里读过网页、浏览器、MCP、curl 等外部内容后，暂停自动写入。`save_memory` 只在用户本轮明确要求“记住”时调用
@@ -97,7 +97,7 @@ simple-eval/src/main/java/com/paicli/eval/：runner（黑盒 runner）+ headless
 
 - `execute_command` 在 Windows 宿主机用 Windows PowerShell，在 Linux/macOS 用 Bash；命令沙箱启用时仍由对应沙箱构造命令。`glob_files` / `grep_code` 输出统一用 `/` 分隔相对路径
 - 三种执行方式都通过 `executeTools()` 执行工具，不要自己写循环挨个调用
-- 只有 `ToolRegistry.PARALLEL_SAFE_TOOLS` 里的只读工具可以并行（最多同时 4 个）；写文件、执行命令、MCP、`save_memory`、`revert_turn` 和不认识的工具都按原顺序一个一个执行。新增只读工具要加进这个名单。一批调用里只要有浏览器工具，整批都一个一个执行。结果按原来的顺序返回
+- `ToolRegistry.PARALLEL_SAFE_TOOLS` 里的只读工具可连续成段并行；同一批中连续、无需人工审批且路径可确认的内置 `write_file` / `edit_file` 可对独立文件并行（最多同时 4 个），同一文件及祖先/后代路径按输入顺序执行。它们不加入只读名单；审批可能改参、参数无效或资源不明确时仍走原串行入口。跨进程锁由每个写段持有至实际写入和回调全部退出；回滚期间仍独占工作区。命令、创建项目、MCP、`save_memory`、`revert_turn` 和未知工具仍逐个串行；一批里只要有浏览器工具，整批串行。结果保持原顺序
 - 工具执行前按 JSON Schema 校验参数（`ToolArgumentValidator`），不合格就把字段级错误还给模型。内置工具只拦结构问题（缺参数、传了对象 / 数组、不在 enum 里），单值参数的类型和 null 仍由工具自己解析，评测复算依赖这套语义；MCP 工具按 server 的原始 Schema 严格校验，不能用清洗后给模型看的那份
 - 工具结果放进对话前，统一用 `ToolResultBoundary.wrap()` 包一层 `trust="untrusted-data"` 标记，表示这是外部数据，不代表允许做任何事；太大的结果由 `ToolResultOffloader` 写进 `.paicli/tool-outputs/`
 
@@ -115,6 +115,7 @@ simple-eval/src/main/java/com/paicli/eval/：runner（黑盒 runner）+ headless
 - 默认的人工确认只由 `SwitchableHitlHandler` 打开；评测这类无人值守的处理器保持关闭，不能让没人看着的流程卡在等待确认上
 - PathGuard 强制所有路径都在项目根目录内；CommandGuard 只是辅助的命令黑名单，不是主要的安全措施。命令沙箱由 `PAICLI_COMMAND_SANDBOX=off|auto|required` 控制，默认 off
 - 微信通道没有人工确认界面，默认拒绝：只读工具允许；`execute_command`、`mcp__*` 必须在白名单里；`revert_turn` 和切换浏览器会话一律拒绝
+- 会话树只由默认本地 inline CLI 的 ReAct 轮次写入 `turn_started`/`turn_committed`（Plan、Team、全屏、微信、后台不建树也不开放恢复）；`/tree` 查看，`/switch <节点>` 默认只切对话，`/switch <节点> --workspace` 预览后必须本地输入 `yes` 才恢复，取消/无终端/模型 auto/旧批准都不算确认。工作区恢复必须走 `WorkspaceRestoreService` 的独占锁、`PRE_RESTORE` 备份、待恢复记录、整批冲突拒绝及补偿或提交检查点；不改用户 `.git`，旧 `/restore`、`revert_turn`、`/snapshot clean` 保持原义，模型不能调用树恢复
 
 ### Web 与浏览器
 

@@ -1,6 +1,8 @@
-# SimpleCLI · 版本记录与配置参考
+# SimpleCLI · 历史版本与配置参考
 
 [返回首页](../README.md)
+
+# Simple CLI
 
 ## Langfuse 观测（可选）
 
@@ -14,7 +16,7 @@ Langfuse 可以把一轮任务里的模型调用和工具调用显示为一条�
 
 一个对标 Claude Code 的 Java Agent CLI 产品，作者是姜奕名。从第一期的 `ReAct` 单代理循环逐步演进到第十六期的 `TUI 产品化`。
 
-当前进度：已完成第 16.1 期 inline 流式 TUI 形态修正、第 17 期 `LSP 诊断注入` MVP、第 18 期 `Git Side-History 快照与回滚` MVP、第 19 期 `Prompt 分层架构` MVP、第 20 期 `异步后台任务 + Runtime API` MVP、第 21 期 `图片复制粘贴输入` MVP、第 23 期 `微信 iLink 通道` 文本 MVP。
+当前进度：已完成第 16.1 期 inline 流式 TUI 形态修正、第 17 期 `LSP 诊断注入` MVP、第 18 期 `Git Side-History 快照与回滚` MVP、第 19 期 `Prompt 分层架构` MVP、第 20 期 `异步后台任务 + Runtime API` MVP、第 21 期 `图片复制粘贴输入` MVP、第 23 期 `微信 iLink 通道` 文本 MVP、第 24 期 `会话树与工作区联动恢复`。
 
 ## 测试策略
 
@@ -67,7 +69,7 @@ Plan 的自动重规划现在先经过恢复策略：模型客户端已负责 HT
 - 注入给模型的相关记忆只使用长期稳定事实，不把当前轮短期对话误当成“历史记忆”
 - 上下文增长到清理阈值（默认 min(100k, 摘要阈值 × 60%)）时，先把最近 3 条之外的旧工具结果换成一行占位说明（做法参考 Anthropic 的 context editing），需要时可以重新调用工具，或读回已写入磁盘的结果文件；仍接近预算才做摘要
 - 会话读过网页、浏览器或 MCP 返回的外部内容后，自动事实提取和其他自动写入都会停止；`save_memory` 需要用户当轮明确说“记住”，显式保存的条目标注 `external_context`（`PAICLI_MEMORY_DISABLE_ON_EXTERNAL_CONTEXT=false` 可关闭这项保护）
-- 对话接近预算时自动做四栏目摘要压缩；单段摘要按原文长度给出软长度建议，关键事实优先，不硬截断；过长的旧历史先分段摘要再合并，每一段都会覆盖到；格式不合格或 Token 没减少时保留原对话。也可以开启 Session Memory 增量摘要这条快速压缩方式，用不了时改用完整对话摘要。摘要会丢细节；更短的上下文不代表生成摘要更省 Token 或更快，首轮真实对比见 [阶段十报告](../docs/harness-stage10-2026-10-27.md)。超大工具结果另有“写入磁盘、需要时读回”的机制
+- 对话接近预算时按轮次边界自动压缩：优先保留最近上下文（`keepRecentTokens`，默认 20000，随小窗口收紧），切割点落在一轮任务中间时分别生成四栏目历史摘要和“当前任务进度摘要”（双摘要，已有摘要增量合并），原样保留近期消息；单段摘要按原文长度给出软长度建议，关键事实优先，不硬截断；过长的旧历史先分段摘要再合并，每一段都会覆盖到；格式不合格、失败或 Token 没减少时保留原对话。也可以开启 Session Memory 增量摘要这条快速压缩方式，用不了时改用完整对话摘要。摘要会丢细节；更短的上下文不代表生成摘要更省 Token 或更快，首轮真实对比见 [阶段十报告](../docs/harness-stage10-2026-10-27.md)。超大工具结果另有“写入磁盘、需要时读回”的机制。模型请求因上下文溢出失败（或可恢复的输出截断）时自动做一次强制压缩并重试同一请求，不重放已完成工具；配置与完整流程见 [上下文压缩与溢出恢复](../docs/architecture/context-compaction-recovery.md)
 - 新增 `/memory` 查看状态、`/memory list/search/delete/clear` 管理长期记忆、`/save` 手动保存事实；Agent 在用户明确说“记一下 / 记住”时可调用 `save_memory`
 
 ### 第四期：RAG 检索 + 代码库理解
@@ -99,7 +101,7 @@ Plan 的自动重规划现在先经过恢复策略：模型客户端已负责 HT
 
 ### 第七期：异步执行 + 并行工具调用
 
-- 同一轮 LLM 返回多个 `tool_calls` 时，只读工具（`read_file` / `list_dir` / `glob_files` / `grep_code` / `search_code` / `web_search` / `web_fetch` / `load_skill`）并行执行；写文件、执行命令、MCP、记忆写入、回滚和未知工具按原顺序串行。跨批次（如 Plan 并行子任务）的文件写入由 `WriteCoordinator` 兜底：锁内重新读取再原子替换，同一处并发修改只有先到的一方成功，后到的报“编辑冲突”要求重新读取
+- 同一轮 LLM 返回多个 `tool_calls` 时，连续只读工具（`read_file` / `list_dir` / `glob_files` / `grep_code` / `search_code` / `web_search` / `web_fetch` / `load_skill`）并行；连续、无需审批且路径可确认的 `write_file` / `edit_file` 对独立文件并行（最多 4 个），同一文件按输入顺序执行。命令、创建项目、MCP、记忆写入、回滚、未知工具和需人工审批的写入仍串行；包含浏览器工具的整批串行。跨批次（如 Plan 并行子任务）的文件写入仍由 `WriteCoordinator` 协调：每个写段占有原工作区锁和跨进程锁至全部写入与回调结束，同文件在锁内重新读取再原子替换，冲突时要求重新读取
 - ReAct、Plan-and-Execute、Multi-Agent Worker 都复用统一的批量工具执行入口。`ToolRegistry` 负责登记、检查和调度，文件读写、命令、搜索等各自实现；给模型的 18 个内置工具不变。
 - 工具结果仍按原始 `tool_call` 顺序放回对话，保证消息历史符合协议要求
 - 批量工具调用有统一的超时和取消机制作为最后一道保护，单个 `execute_command` 仍保留 60 秒命令级超时
@@ -216,7 +218,6 @@ DeepSeek 的当前内置列表按[官方文档](https://api-docs.deepseek.com/zh
 - 项目级 Skill 信任：未信任时不生成注入消息，SKILL.md 正文只放在 untrusted 工具结果里作为参考数据；`/skill show` 确认后 `/skill trust <name>` 信任，信任绑定 SKILL.md 路径和 SKILL.md 正文 SHA-256，正文改动后需重新信任；内置和用户级 Skill 不需要
 - `save_skill_reference(name, file, content, overwrite)`：把新验证的站点经验写回用户级补充目录，只能写 `references/` 下的 `.md`，拒绝 `..`、隐藏段和符号链接，单次 ≤ 8000 字符、单文件 ≤ 64KB；默认追加，`overwrite=true` 只替换用户级补充文件，内置缓存不动。不经过也不放宽 PathGuard；与 `write_file` 同档：auto 直接执行，`/hitl on` 需确认，写入审计、按顺序串行
 - 内置 web-access skill：决策手册（浏览哲学四步法 + 工具选择表 + 浏览器优先级 + Jina 备用方案说明）+ 6 个站点经验文件（mp.weixin / zhuanlan.zhihu / x.com / xiaohongshu / github / juejin）+ cdp-cheatsheet
-- 另外内置 `frontend-design`（前端界面设计指引，随包保留原许可证）和 `better-harness`（工作流程检查）。
 - frontmatter 走手写 YAML 子集解析，不引 SnakeYAML；解析失败 stderr 警告但不阻塞启动
 - CLI 命令：`/skill list` / `/skill show <name>` / `/skill on <name>` / `/skill off <name>` / `/skill trust <name>` / `/skill reload`
 - 状态持久化：`~/.paicli/skills.json` 的 `disabled` 列表（默认全启用）和 `trustedProjectSkills` 信任记录
@@ -301,9 +302,9 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 
 - 三种形态共享同一套 `Agent` / `ToolRegistry` / `MemoryManager` / MCP server / SkillRegistry / HITL handler，不创建孤立空会话
 - 普通输入走 ReAct；`/plan <任务>` 直接按计划执行，不弹出行内审阅；`/team <任务>` 走多 Agent 协作；`/cancel` 请求取消，当前执行退出后才接纳下一轮。
-- 通用命令：`/mode`（或 Shift+Tab）、`/clear`、`/context`、`/memory`、`/memory clear`、`/save <事实>`、`/export`、`/resume`、`/better-harness`、`/hitl`、`/hitl on`、`/hitl default`、`/config`、`/exit`
+- 通用命令：`/mode`（或 Shift+Tab）、`/clear`、`/context`、`/memory`、`/memory clear`、`/save <事实>`、`/export`、`/resume`、`/tree`、`/switch`、`/better-harness`、`/hitl`、`/hitl on`、`/hitl default`、`/config`、`/exit`
 - Lanterna 的展示快照保存到 `~/.paicli/history/session_*.jsonl`
-- 完整会话记录保存到 `~/.paicli/history/raw/session-*.jsonl`，每个会话一个文件：默认 CLI 的 ReAct / Plan / Team 写进同一个文件，只追加不改写，system、user、assistant、工具调用和工具结果都原样保留（含思考内容、工具参数/结果和图片数据）。`/clear` 和上下文压缩只改下一轮发给模型的内容，不改写已保存的记录；压缩后会把模型当前看到的完整对话补记一份，供 `/resume` 还原。POSIX 下目录为 0700、文件为 0600。记录可能包含敏感内容，请勿提交或随意分享
+- 完整会话记录保存到 `~/.paicli/history/raw/session-*.jsonl`，每个会话一个文件：默认 CLI 的 ReAct / Plan / Team 写进同一个文件，只追加不改写，system、user、assistant、工具调用和工具结果都原样保留（含思考内容、工具参数/结果和图片数据）。`/clear` 和上下文压缩只改下一轮发给模型的内容，不改写已保存的记录；压缩后会把模型当前看到的完整对话补记一份，供 `/resume` 还原。会话树节点只在默认 inline CLI 的 ReAct 轮次追加树事件，Plan、Team、全屏、微信和后台不建树。POSIX 下目录为 0700、文件为 0600。记录可能包含敏感内容，请勿提交或随意分享
 - 兼容旧设置：`PAICLI_TUI=true` 自动映射为 `PAICLI_RENDERER=lanterna`（已 deprecated）
 - `PAICLI_NO_STATUSBAR=true` 在 inline 模式下禁用 JLine 底部状态栏（不适合 ANSI 光标控制的终端）
 - `NO_COLOR=1` 禁用所有 ANSI 颜色，保留布局
@@ -380,6 +381,16 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 - 微信侧用户消息会回显到 PaiCLI 终端的对话记录里；PaiCLI 终端继续显示 thinking / 工具调用过程，微信侧只接收 assistant 正文。iLink 协议层仍是 `text_item.text` 文本消息，没有显式的 Markdown 解析模式；PaiCLI 会保留 ClawBot 稳定支持的 Markdown 子集（列表、引用、粗体、行内代码、真实代码块），把标题转成粗体标题、把表格转成移动端更稳的键值/列表，并过滤图片 Markdown / H5-H6 / 中文斜体等兼容性差的标记；非代码类的围栏代码块（流程说明、长中文箭头链）会去掉围栏并换行，避免微信侧出现横向滚动代码块。iLink 不提供真正的 SSE，也不能修改已发出的单条消息。
 - 微信通道使用非交互式默认拒绝策略：只读工具默认允许，`write_file` / `edit_file` / `create_project` 继续受 workspace PathGuard 限制，`execute_command` 必须精确命中命令白名单，`mcp__*` 必须命中 MCP 白名单，`revert_turn` 和浏览器会话切换默认拒绝
 - 当前文本 MVP 会保留图片 / 文件消息的媒体元数据提示，但 CDN 下载解密、图片块输入和 `/send` 文件推送，还要等后续补齐媒体处理流程
+
+### 第二十四期：会话树与工作区联动恢复
+
+- 仅默认本地 inline CLI 的 ReAct 轮次写入会话树：每轮追加 `turn_started` / `turn_committed`，节点保存父子关系、精确快照引用和受控工具写入指纹；Plan、Team、全屏界面、微信和后台任务保持原行为，不写树事件也不开放恢复
+- `/tree` 查看当前项目的会话树和节点详情；`/switch <节点ID>`（完整或唯一短 ID）默认只切换对话，不碰工作区文件；切换后会清空旧的“全部批准”状态
+- `/switch <节点ID> --workspace` 先只读预览受影响文件、冲突和排除项，确认与当前计划指纹绑定；只有在本地终端明确输入 `yes` 才进入恢复。手改目标、用户删除、未跟踪文件占名、目录冲突或预览后磁盘变化都会整批拒绝；没有终端、取消或后台/模型流程不能确认
+- 文件恢复使用独立 `PRE_RESTORE` 备份和待恢复记录，通过同目录临时文件原子替换，失败或中断时逆序补偿或按操作 ID 幂等收尾；只处理可核验的普通文件，不改用户 Git 的 HEAD、分支、索引、暂存区、配置或项目 `.git`
+- 精确快照绑定按 turn ID + 完整提交 ID 只读查询，不受 `/snapshot` 列表上限或清理影响；快照缺失、被关闭或已清理时仍可切换对话，但不能联动恢复文件
+- 旧 `/restore`、`revert_turn`、`/snapshot clean` 保留原定位和权限；使用旧恢复回滚后会让文件基准失效，需要下一轮重新建立可信基准。`/clear` 写明清空，不会复活旧分支
+- 详见 [功能说明](../docs/phase-24-session-tree-workspace-restore.md) 与 [改造报告](../docs/architecture/session-tree-workspace-report.md)
 
 ### 第六期 HITL 增强（路径围栏 / 命令快速拒绝 / 操作审计）
 
@@ -460,7 +471,7 @@ v16.1 抽出 `Renderer` 接口 + 三个实现：
 
 ### 第七期
 
-- ⚡ 同一轮多个只读工具调用会并行执行，适合同时读取多个文件、同时列目录、同时搜索；有副作用的调用按原顺序串行
+- ⚡ 同一轮连续只读工具并行；连续且无需审批的 `write_file` / `edit_file` 可并行修改独立文件（最多 4 个），同一文件依次完成；命令、MCP、回滚、需审批的写入等仍串行
 - 🧵 ReAct、Plan-and-Execute、Multi-Agent Worker 共用同一套并行工具执行机制
 - ⏱️ 工具批次有统一超时，超时的工具会被取消，并把超时结果交给模型
 - 📋 Plan-and-Execute 与 Multi-Agent 会按 DAG 依赖批次并行推进独立任务
@@ -832,7 +843,7 @@ I
 - `mcp__{server}__{tool}` - MCP server 动态提供的外部工具
 - `mcp__{server}__list_resources` / `mcp__{server}__read_resource` - 支持 resources 的 MCP server 自动注册的虚拟工具
 
-同一轮模型返回多个工具调用时，PaiCLI 只并行执行只读工具；写文件、执行命令、MCP 等有副作用的调用按模型给出的顺序逐个执行。如果工具之间有数据依赖（例如需要先读结果再决定怎么改），模型仍应分多轮调用。`edit_file` 匹配 `old_text` 时先按字面量查找，找不到且文件使用 CRLF 换行时，会把 `old_text` / `new_text` 中的 `\n` 转成 `\r\n` 再匹配，替换后保留文件原有换行风格。
+同一轮模型返回多个工具调用时，PaiCLI 对连续只读工具并行执行；连续、无需审批且目标明确的 `write_file` / `edit_file` 可同时修改不同文件，同一文件严格按输入顺序完成。命令、MCP、回滚和需要确认的写操作仍作为串行屏障；只要包含浏览器工具，整批串行。结果始终按原调用顺序返回。如果工具之间有数据依赖（例如需要先读结果再决定怎么改），模型仍应分多轮调用。`edit_file` 匹配 `old_text` 时先按字面量查找，找不到且文件使用 CRLF 换行时，会把 `old_text` / `new_text` 中的 `\n` 转成 `\r\n` 再匹配，替换后保留文件原有换行风格。
 
 文件类与代码检索工具（`read_file` / `write_file` / `edit_file` / `list_dir` / `glob_files` / `grep_code` / `create_project`）路径强制限定在项目根之内，越界请求会被策略层拒绝。`edit_file` 使用 `path`、`old_text`、`new_text` 参数，原文必须在已有文件中恰好出现一次；多处匹配时请补充上下文。编辑后的文件上限为 5MB，编辑操作与整文件写入一样触发 HITL、审计、diff 展示和编辑后诊断。`execute_command` 通过命令黑名单拦截 `sudo` / `rm -rf 全盘` / `mkfs` / `dd of=/dev` / fork bomb / `curl|sh` 等。`revert_turn` 会批量回写工作区，默认触发 HITL 和审计。所有 `mcp__` 前缀工具默认触发 HITL 和审计。详见 `/policy`。
 
@@ -875,6 +886,8 @@ I
 - `/snapshot status` - 查看 Side-Git 快照状态
 - `/snapshot clean` - 清理当前项目 Side-Git 快照目录
 - `/restore <N>` - 恢复到最近第 N 个 pre-turn 快照
+- `/tree` - 查看当前项目的会话树、选中节点和快照可用性；`/tree <节点ID>` 查看单个节点详情
+- `/switch <节点ID>` - 只切换对话到该节点，不修改项目文件；`/switch <节点ID> --workspace` 先预览再在本地终端确认恢复对话和文件
 - `/memory` / `/mem` - 查看记忆系统状态
 - `/memory list` - 查看长期记忆列表
 - `/memory search <关键词>` - 搜索当前项目可见长期记忆
@@ -886,10 +899,10 @@ I
 - `save_memory` - Agent 内置工具，仅在用户明确要求保存长期偏好或稳定事实时调用；默认 `scope=project`，跨项目通用偏好才用 `scope=global`
 - `/init` - 生成精简项目级记忆 `PAI.md`；已存在时不覆盖，`/init --force` 可重写
 - `/export` - 导出当前 ReAct 会话对话记录为 Markdown（包含完整 system prompt），写入 `~/.paicli/exports/session-*.md`
-- `/resume` - 列出当前项目可以恢复的历史会话（最近 10 个，按最后使用时间排序）；`/resume <序号>` 恢复其中一个，接着那次对话继续提问。恢复的是普通对话（ReAct）的内容，会替换当前对话；最后一轮没跑完的部分不恢复，system prompt 按当前项目重新生成。只支持默认的 inline 命令行界面，只能恢复支持该命令的版本之后开始的会话
+- `/resume` - 列出当前项目可以恢复的历史会话（最近 10 个，按最后使用时间排序）；`/resume <序号>` 恢复其中一个，接着那次对话继续提问。恢复的是普通对话（ReAct）的内容，会替换当前对话并保留恢复前的会话树节点；最后一轮没跑完的部分不恢复，system prompt 按当前项目重新生成。旧日志按原有规则导入，新的树形日志会恢复到来源会话的选中节点；只支持默认的 inline 命令行界面，只能恢复支持该命令的版本之后开始的会话
 - `/better-harness [quick|normal] [--inline]` - 审查当前项目的 AI 编码工作流；默认在 `.paicli/better-harness/` 生成 Markdown、HTML 和 findings JSON
 - `/index [路径]` - 索引代码库（默认当前目录）；增量进行，只重新处理内容变了的文件，删掉的文件自动清出索引。只记录独立的索引目标，不改动工作区：文件写入、命令、记忆与回滚仍限定原项目；路径不存在视为失败，保留先前选择
-- `/search <查询>` - 语义检索代码（RAG 辅助路径），读 `/index` 记录的索引目标。向量服务的 `EMBEDDING_*` 设置可写在项目 `.env` 或 `~/.env`，已有环境变量和 Java 启动参数优先。
+- `/search <查询>` - 语义检索代码（RAG 辅助路径），读 `/index` 记录的索引目标
 - `/graph <类名>` - 查看代码关系图谱，读 `/index` 记录的索引目标
 - `/clear` - 清空当前 ReAct 对话历史（含已注入的 Skill 正文）、Session Memory 预计算状态和上一轮检索记忆注入；长期记忆保留
 - `/exit` / `/quit` - 退出程序

@@ -40,8 +40,6 @@
 
 ## 功能特性
 
-> 会话树、分支摘要、工作区联动恢复及最新压缩机制请使用 v16.2.0-rc.1 预发布版或 layered-refactor 分支。
-
 - **会话树与工作区恢复**　`/tree` 查看完整轮次；`/switch` 切对话或选择摘要；`--workspace` 经预览和确认联动文件。
 - **动态上下文压缩**　动态 Token 预算、旧工具结果清理、轮次感知切割与双摘要；溢出时强制压缩并有界重试。
 - **资源依赖调度**　独立文件并行编辑、同文件有序串行，避免写入冲突。
@@ -55,14 +53,14 @@
 
 ### 发布版
 
-[下载预发布版 v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1)，解压后配置 `.env`，运行 `java -jar simplecli-16.2.0-rc.1.jar`。预发布版来自最新开发分支，适合试用会话树与动态压缩。
+[下载预发布版 v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1)，解压后配置 `.env`，运行 `java -jar simplecli-16.2.0-rc.1.jar`。预发布版包含会话树与动态压缩。默认分支源码也提供完整功能。
 
 ### 从源码构建
 
 准备 **JDK 17 或更高版本**、**Maven** 和一个模型服务的 API Key。已有源码可跳过克隆。
 
 ```bash
-git clone --branch layered-refactor https://github.com/jym001-bit/SimpleCLI.git
+git clone https://github.com/jym001-bit/SimpleCLI.git
 cd SimpleCLI
 mvn -pl simple-coding-agent -am package -DskipTests
 ```
@@ -129,3 +127,5 @@ mvn test -Pquick
 [开发指南](CONTRIBUTING.md) · [安全反馈](SECURITY.md) · [社区准则](CODE_OF_CONDUCT.md) · [更新日志](CHANGELOG.md) · [MIT 许可证](LICENSE) · [第三方说明](THIRD_PARTY.md)
 
 作者 [姜奕名](https://github.com/jym001-bit)
+
+[默认分支合并回归报告](docs/architecture/master-merge-regression.md)

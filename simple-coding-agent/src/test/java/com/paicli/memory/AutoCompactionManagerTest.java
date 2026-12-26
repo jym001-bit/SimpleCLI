@@ -102,6 +102,37 @@ class AutoCompactionManagerTest {
         }
     }
 
+    @Test
+    void clearingOldToolResultsResetsSessionMemoryBeforePreparing() {
+        StubFullCompactor full = new StubFullCompactor(true);
+        RecordingSessionCompactor session = new RecordingSessionCompactor();
+        AutoCompactionManager manager = new AutoCompactionManager(full, session,
+                new ToolResultClearer(new ToolResultClearer.Config(true, 0, 3, java.util.Set.of())));
+        List<LlmClient.Message> history = ToolResultClearerTest.historyWithToolRounds(10, "read_file");
+        int tokens = TokenBudget.estimateMessagesTokens(history);
+
+        AutoCompactionManager.Result result = manager.compactIfNeeded(history, tokens - 10);
+
+        assertEquals(AutoCompactionManager.Strategy.TOOL_RESULT_CLEARING, result.strategy());
+        assertEquals(List.of("clear", "prepare"), session.events);
+    }
+
+    @Test
+    void forceCompactClearsStaleSessionMemoryWhenToolResultsAreCleared() {
+        RecordingSessionCompactor session = new RecordingSessionCompactor();
+        AutoCompactionManager manager = new AutoCompactionManager(
+                new StubFullCompactor(false), session,
+                new ToolResultClearer(new ToolResultClearer.Config(true, 0, 3, java.util.Set.of())));
+        List<LlmClient.Message> history = ToolResultClearerTest.historyWithToolRounds(10, "read_file");
+
+        AutoCompactionManager.Result result = manager.forceCompact(
+                history, com.paicli.context.CompactionReason.OVERFLOW);
+
+        assertFalse(result.compacted());
+        assertTrue(result.clearedToolResults() > 0);
+        assertEquals(List.of("clear"), session.events);
+    }
+
     private static List<LlmClient.Message> largeHistory() {
         List<LlmClient.Message> history = new ArrayList<>();
         history.add(LlmClient.Message.system("system"));
@@ -130,6 +161,31 @@ class AutoCompactionManagerTest {
         public boolean compactNow(List<LlmClient.Message> history) {
             manualCalls.incrementAndGet();
             return result;
+        }
+    }
+
+    private static final class RecordingSessionCompactor extends SessionMemoryCompactor {
+        private final List<String> events = new ArrayList<>();
+
+        private RecordingSessionCompactor() {
+            super(null, true);
+        }
+
+        @Override
+        public void clear(List<LlmClient.Message> history) {
+            events.add("clear");
+        }
+
+        @Override
+        public boolean prepareIfNeeded(List<LlmClient.Message> history, int autoCompactTriggerTokens) {
+            events.add("prepare");
+            return false;
+        }
+
+        @Override
+        public boolean compactIfReady(List<LlmClient.Message> history, int autoCompactTriggerTokens) {
+            events.add("compact");
+            return false;
         }
     }
 

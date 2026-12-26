@@ -63,6 +63,8 @@ Team 取消汇总保留已完成步骤及已返回的部分内容，根观察状
 | RAG 索引 | `~/.paicli/rag/codebase.db` | `-Dpaicli.rag.dir` |
 | 审计日志 | `~/.paicli/audit/audit-YYYY-MM-DD.jsonl` | `PAICLI_AUDIT_DIR` / `-Dpaicli.audit.dir` |
 | Side-Git 快照 | `~/.paicli/snapshots/<project_hash>/<worktree_hash>/.git` | `PAICLI_SNAPSHOT_DIR` / `-Dpaicli.snapshot.dir` |
+| 树形恢复待处理记录 | `<project>/.paicli/session-tree/pending/<operationId>.json` | 仅受控恢复流程创建 |
+| 树形恢复私有备份 | `~/.paicli/session-tree/backups/<operationId>/` | `-Dpaicli.sessionTree.dir` |
 | 后台任务 | `~/.paicli/tasks/tasks.db` | — |
 | Better Harness 报告 | `<project>/.paicli/better-harness/<run-id>/` | 加 `/better-harness --inline` 时不写文件 |
 
@@ -161,7 +163,7 @@ stdio 的 stdout 按行处理：不是 JSON 的行（server 往 stdout 打的日
 - GLM-5.3-Flash: 1M / GLM-5.1: 200k / DeepSeek Flash / V4 Pro: 1M / 混元 Hy4 preview: 1M / Agnes: 1M / StepFun: 256k / Kimi K2.6: 256k / FreeLLMAPI: 128k
 - 大窗口模型仍开启自动摘要；window ≥ 32k 时可以注入 MCP resource 索引，但精确定位代码仍优先实时 glob/grep/read
 - prompt caching：声明是否支持，并解析返回里的缓存命中用量（cached usage）
-- 自动压缩阈值按 Claude Code 的做法预留空间：`maxContextWindow - min(20k, window/4) - min(13k, window/8)`；200k 窗口约 167k 时触发，1M 窗口约 967k 时触发，小窗口的预留空间按比例缩小。
+- 自动压缩阈值由 `CompactionSettings` 按窗口计算：默认 `reserveTokens=16384`、`keepRecentTokens=20000`（可用 `paicli.compaction.reserve.tokens` / `paicli.compaction.keep.recent.tokens` 或对应 `PAICLI_*` 环境变量配置），并保留旧的保守预留 `min(20k, window/4) + min(13k, window/8)`；小窗口下预留和保留目标会自动收紧，不会因 16384/20000 的默认值失效。自动压缩和溢出恢复默认开启，分别可用 `PAICLI_COMPACTION_ENABLED=false`、`PAICLI_OVERFLOW_RECOVERY_ENABLED=false` 关闭。`ContextUsageTracker` 在 Provider 返回可靠 usage 时用真实用量加尾部估算，压缩、清理、恢复或切换模型后立即作废旧值。完整说明见 `docs/architecture/context-compaction-recovery.md`。
 
 ### Memory 系统
 
@@ -172,11 +174,12 @@ stdio 的 stdout 按行处理：不是 JSON 的行（server 往 stdout 打的日
   - 占位文本以 `[已清理的旧工具结果]` 开头，写明工具名、原长度和“重新调用该工具”，有卸载文件时附上路径。只替换 tool 消息正文，不增删消息，tool_call/tool_result 的配对不变。
   - `Result.clearedToolResults` 记录清理条数，ReAct 会打印 🧹 提示；三条路径都会往会话记录里追加一条 `strategy=tool_result_clearing` 的 compaction 事件；`/context` 会显示清理阈值。
 - 摘要阶段有两条路径：
-  - 完整摘要只有一个输入片段时，请求按原文字符数的约三分之一给出建议长度，最低 400、最高 8000 字符；这是提示模型的软目标，不截断响应，不改变四栏目、净压缩和工具消息边界检查。事实确有必要时允许超过建议长度。长历史的分段与合并策略不变。阶段十只测到保留上下文变短，没有证明整体降本或提速。
   1. `PAICLI_SESSION_MEMORY_COMPACTION_ENABLED=true` 时，`SessionMemoryCompactor` 在到达阈值前就在后台为每份 history 单独维护一份增量会话摘要，到阈值后优先用这份摘要，并保留最近的原始消息。
-  2. 摘要还没准备好、摘要对应的切分位置在当前历史里已找不到、压缩后仍超阈值，或功能关闭时，退回 `ConversationHistoryCompactor` 做完整摘要。旧历史超过单次 60000 字符的输入时，按顺序分段摘要，再把各段摘要逐层合并；最终必须包含目标、用户要求、已完成证据、未解决事项四个栏目，格式不对会重新整理一次，仍不对就保持原 history 不动。原始消息仍从 user 消息处切开，最近几轮原样保留。
+  2. 摘要还没准备好、摘要对应的切分位置在当前历史里已找不到、压缩后仍超阈值，或功能关闭时，退回 `ConversationHistoryCompactor` 做完整摘要。完整摘要只有一个输入片段时，请求按原文字符数的约三分之一给出建议长度，最低 400、最高 8000 字符（软目标，不截断响应）。旧历史超过单次 60000 字符的输入时，按顺序分段摘要，再把各段摘要逐层合并；最终必须包含目标、用户要求、已完成证据、未解决事项四个栏目，格式不对会重新整理一次，仍不对就保持原 history 不动。工具结果进入摘要输入前有 8000 字符截断上限（带截断标记），既控制输入又在既有 Team 观察测试范围内保留 6000 字符工具文本。
+- 完整摘要与 Session Memory 的切割都交给 `TurnCutPointFinder` 做轮次边界感知：从末尾反向累计 Token 找到 `keepRecentTokens` 目标附近的合法切点（真实 user 消息、摘要消息、允许的 assistant 边界；tool 消息永不切），O(n) 时间。切点在一轮任务内部时 `splitTurn=true`，上下文分为更早历史 A、当前任务被切掉的前半段 B、原样保留的近期消息 C；A 生成历史摘要，B 用独立提示词生成“当前任务进度摘要”（原请求、已完成进展、修改文件、工具结果、剩余工作、约束），只有 split turn 才生成第二份，已有历史摘要时增量合并，避免摘要嵌套或重复注入。完整摘要失败、栏目不全、取消或 Token 没下降时保留原 history。
 - 两条路径都在 user 消息处切开，直接原地重建真实的 conversationHistory；Plan 并行任务和 Team worker 各自的预计算状态互不影响。
-- ReAct、Plan、SubAgent 都接入同一个协调器；`/compact` 总是走稳定的完整摘要路径，并保留最近 1 个 user 轮次。
+- ReAct、Plan、SubAgent 都接入同一个 `AutoCompactionManager`；`/compact` 总是走稳定的完整摘要路径，并保留最近 1 个 user 轮次。
+- 溢出恢复由 `ContextRecoveryController` 负责：`ContextOverflowClassifier` 优先按 Provider 结构化错误码和受限文本识别溢出，排除网络、认证、限流和普通 400；`AgentExecutionKernel` 在模型调用因溢出失败或响应可恢复截断（无工具调用、未交付流式输出）时请求恢复。每次独立恢复最多强制压缩并重试同一请求一次，失败响应不写入历史、不重新执行已完成工具；模型成功给出响应、开始新任务或切换模型会重置状态。普通 HTTP 重试不走溢出恢复。Plan/SubAgent 只记录 compaction 事件，不写 ReAct 的 `view_checkpoint`。
 - `ConversationLedger` 和可变的 conversationHistory 是分开的：默认 CLI 的 ReAct、Plan、Team（含 planner / worker / reviewer）共用一个只追加的 JSONL 文件。每行带 schemaVersion、sessionId、sequence、timestamp、event、mode、actor、source，并保存完整的 `LlmClient.Message`；最终回复的 reasoning 也只在会话记录里完整保存，不影响发给 provider 的对话内容
 - `/clear`、裁剪历史图片数据、压缩 conversationHistory 时，只能往会话记录里追加一条说明记录，不能覆盖或删除里面的旧行。原始工具参数、工具结果和图片数据可能含敏感信息；POSIX 下 `history/raw` 目录权限为 0700，记录文件为 0600
 - `/resume`（`SessionResume` + `ResumeCommandHandler`）：CLI 启动时写一条 `session_start` 事件记下项目路径，列表只显示当前项目的 CLI 会话（无界面任务、微信、评测、Lanterna TUI 不写这个事件，所以不会出现在列表里）。还原只看 `mode=react`：按顺序重放 `actor=agent` 的非 system 消息，遇到 `history_clear` 就清空，遇到 `view_checkpoint` 就整体替换；最终回答去掉 reasoning、图片换成文字说明，最后一个完整回答之后的消息（没跑完的那一轮）丢弃。压缩、旧工具结果清理和恢复都会原地改写 conversationHistory，所以 `Agent` 在这些操作后写一条 `view_checkpoint`（metadata.messages 是不含 system 的完整对话，不存图片数据）；以后新增任何原地改写 conversationHistory 的地方，都要同样写检查点，否则恢复出来的对话和模型当时看到的不一致。恢复后会根据对话里的 web、浏览器、MCP、curl 调用重新标记外部内容，继续暂停自动写记忆
@@ -353,6 +356,16 @@ stdio 的 stdout 按行处理：不是 JSON 的行（server 往 stdout 打的日
 - side-git 在 ~/.paicli/snapshots/ 下维护独立的仓库（用 JGit，不依赖系统 git）
 - 每轮开始前同步打快照，每轮结束后异步打快照
 - revert_turn 纳入 HITL 和 AuditLog，恢复前先建一个 pre-restore 快照
+
+### 会话树与工作区联动恢复（第 24 期）
+
+- 仅默认本地 inline CLI 的 ReAct 轮次建立树形节点：`Agent.startTreeTurn` / `completeTreeTurn` 只发布 COMPLETED 且工具调用/结果配对完整的轮次；Plan、Team、全屏、微信和后台任务走原有路径，不写 `turn_started` / `turn_committed` / `workspace_restore_*` 事件，也没有模型可调用的恢复工具
+- `history/SessionTreeIndex` 逐行加载已验证的本项目 CLI 日志，维护节点和父子引用；重复节点、环、断链、损坏行、越界序号、未知版本、跨项目来源和非 CLI 渠道来源都显式拒绝。`history/SessionProjection` 按目标节点的父链重建视图，保留已有压缩检查点、外部来源标记和工具配对；正常轮次不写整份历史检查点，只有失败残留或写入异常后由下一轮补 `turn_checkpoint`。`SessionResume` 对旧日志沿用原回放规则，导入单个只读旧根节点；跨重启恢复按固定来源序号上界读取，不修改来源日志
+- 树事件包括 `turn_started`、`turn_committed`、`view_checkpoint`（`tree_switch` / `resume`）、`workspace_restore_started`、`workspace_restore_aborted`、`workspace_baseline_invalidated`；原有 `history_clear` 保留。`/clear` 之后不会复活旧分支；外部来源标记沿路径聚合，压缩后仍保留；切换或恢复后 `MemoryManager.getExternalContextTracker()` 按恢复视图重建
+- `/tree`、`/tree <节点ID>`、`/switch <节点ID>` 和 `/switch <节点ID> --workspace` 由 `TreeCommandHandler` 解析展示；默认只切对话，不碰文件，也不取文件锁。切换成功后 `InteractiveCliSession` 会清空 `clearApprovedAll()`，不继承旧批准。联动切换只在本地终端输入 `yes` 时继续，取消、无终端或回调异常都不改文件
+- 精确快照绑定由 `SnapshotService.runTreeTurn` 按项目串行捕获本轮 PRE/POST 快照，`SideGitManager.findSnapshotExact` 按完整提交 ID + 阶段 + turn ID 只读查询；列表上限和 `/snapshot clean` 只影响呈现/清理，不会导致错绑。快照缺失或清理后仍可仅对话切换，文件恢复会明确拒绝
+- `WorkspaceRestorePlanner` 只读计算候选路径、逐项校验和整批冲突，预览不带文件正文；手改目标、删除、未跟踪文件占名、目录冲突、预览后变化、受保护或排除路径、符号链接/目录联接、Windows 别名、子模块、无法无损往返的换行/二进制等都会拒绝。`WorkspaceRestoreService` 在空闲后获取独占锁，顺序为进程内 `workspaceGate.writeLock` → `osLockGate` → `.paicli/write.lock`；写前生成 `PRE_RESTORE` 快照和私有备份，落项目级待恢复记录并严格追加 `workspace_restore_started`，逐项用同目录临时文件原子替换并同步 `WriteCoordinator` 冲突状态，最后严格追加带 `operationId` 的 `tree_switch` 检查点作为提交判据
+- 失败或中断时只逆序补偿本次实际写入且当前内容仍等于本次结果的路径，外部再次修改不会被覆盖；新进程扫描项目待恢复记录，按 operationId 确认是已提交收尾、可回滚补偿还是需要人工处理，二次处理幂等。旧 `/restore`、`revert_turn` 保留原定位和权限，但会让树形文件基准失效；`/snapshot clean` 在存在未完成恢复或全屏界面时拒绝执行。功能设计见 `docs/phase-24-session-tree-workspace-restore.md`，共享模块改动见 `docs/architecture/session-tree-workspace-report.md`
 
 ### Prompt 分层（第 19 期）
 
@@ -662,7 +675,8 @@ Agnes 的 provider 名为 `agnes`，默认 Base URL 是 `https://apihub.agnes-ai
 - 当前短期上下文只有各 Agent 实际发给 LLM 的 `conversationHistory`，不要再维护 `MemoryManager.shortTermMemory` 这种额外的消息副本。
 - 自动压缩有两条路径：`PAICLI_SESSION_MEMORY_COMPACTION_ENABLED=true` 时，优先用到达阈值前在后台生成的增量 Session Memory 摘要；摘要没准备好、已失效或压缩效果不够时，退回 `ConversationHistoryCompactor` 做完整摘要。完整摘要按目标、用户要求、已完成证据、待办四个栏目整理；超出单次摘要输入的旧历史按顺序分段摘要，再逐层合并，中间部分不会被悄悄丢掉；最终栏目不全时尝试重新整理一次，仍不合格就保持原 history 不动。如果重建后的 Token 数没有下降，也保持原 history。两条路径最终都原地重建同一份 conversationHistory。摘要仍然是有损的。
 - 摘要之前还有一档可恢复的“旧工具结果清理”（`ToolResultClearer`，参考 Anthropic context editing 的 `clear_tool_uses`）：`AutoCompactionManager.compactIfNeeded` 先看是否到了清理阈值，到了就把最近 `PAICLI_TOOL_RESULT_CLEARING_KEEP`（默认 3）条以外、长度 ≥ 400 字符的 tool 消息正文换成 `[已清理的旧工具结果] 工具 X 的这次输出……已从上下文清理……需要时重新调用该工具获取最新结果[；完整输出仍保存在 <卸载文件>]`。只替换正文，`tool_call_id` 和消息条数不变，tool_call/tool_result 的配对不受影响。阈值默认 `min(100k, 摘要阈值 × 0.6)`，并且总是低于摘要阈值（200k 和 1M 窗口都是 100k，128k 窗口约 57k）；`PAICLI_TOOL_RESULT_CLEARING_TRIGGER_TOKENS` 覆盖阈值，`PAICLI_TOOL_RESULT_CLEARING_EXCLUDE_TOOLS` 用逗号分隔要排除的工具，`PAICLI_TOOL_RESULT_CLEARING_ENABLED=false` 关闭。清理后如果已经低于摘要阈值，本轮就不再做摘要。system prompt 已经告诉模型：遇到占位文本时重新调用工具，或按路径读回卸载文件。清理会改变后续请求的前缀，prompt cache 会在清理点失效一次
-- 自动压缩阈值按 Claude Code 的做法，给摘要输出和安全余量预留空间：大窗口用 `window - 20k - 13k`，例如 200k 窗口约 167k 时触发、1M 窗口约 967k 时触发；小窗口的预留空间按比例缩小。
+- 压缩和恢复会写入 `compaction` 元数据事件（原因、策略、前后 Token、首条保留消息标识、是否 split turn、双摘要、耗时、恢复次数）；ReAct 额外先严格写 `view_checkpoint`，写失败会回滚内存中的 history。Plan / SubAgent 目前只记事件，不写 ReAct 的 `view_checkpoint`，`/resume` 也只还原 ReAct。可观测指标由 `LangfuseTelemetry` 只记录数值和枚举，不上传原文或摘要正文。
+- 溢出恢复、截断恢复和取消/模型切换的完整边界见 `docs/architecture/context-compaction-recovery.md` 与 `docs/learning/context-engineering-interview.md`。
 - ReAct、Plan 单任务和 SubAgent 默认不设固定的迭代上限；`paicli.react.hard.max.iterations` 只在显式配置成正整数时生效。显式设置的轮数/Token 预算用完或命中停滞检测后，必须关闭工具，尽力做一次收尾，返回“部分完成”的结果，不能直接丢掉已经做完的工作。
 
 ### LLM 请求体

@@ -40,8 +40,6 @@ Configure a provider in [`.env`](.env.example). Use `/model` to switch models du
 
 ## Features
 
-> Session tree, branch summaries, workspace restore and the latest context compaction require the v16.2.0-rc.1 prerelease or the layered-refactor branch.
-
 - **Session tree and workspace restore.** Navigate completed turns with `/tree`, switch or summarize branches with `/switch`, and optionally restore files after review.
 - **Dynamic context compaction.** Adaptive token budgets, tool-result clearing, turn-aware slicing and dual summaries, with bounded overflow recovery.
 - **Resource-aware scheduling.** Edit independent files in parallel and serialize writes to the same file.
@@ -55,14 +53,14 @@ Configure a provider in [`.env`](.env.example). Use `/model` to switch models du
 
 ### Prerelease
 
-[Download v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1), extract the archive, configure `.env` and run `java -jar simplecli-16.2.0-rc.1.jar`. This prerelease contains the latest development features.
+[Download v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1), extract the archive, configure `.env` and run `java -jar simplecli-16.2.0-rc.1.jar`. The prerelease and default branch both include the core features shown above.
 
 ### Build from source
 
 You need JDK 17 or later, Maven and an API key from a supported provider.
 
 ```bash
-git clone --branch layered-refactor https://github.com/jym001-bit/SimpleCLI.git
+git clone https://github.com/jym001-bit/SimpleCLI.git
 cd SimpleCLI
 mvn -pl simple-coding-agent -am package -DskipTests
 ```
@@ -125,3 +123,5 @@ mvn test -Pquick
 Further reading (Chinese) · [Command reference](docs/reference-archive.md) · [Snapshots](docs/phase-18-side-history-snapshot.md) · [Evaluation](benchmarks/paicli-native-agentbench-v0.1/DEV-PILOT-REPORT-2026-09-04.md)
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+
+[Default branch merge regression report](docs/architecture/master-merge-regression.md)

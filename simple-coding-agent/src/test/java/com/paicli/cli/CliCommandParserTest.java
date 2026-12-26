@@ -561,4 +561,27 @@ class CliCommandParserTest {
         assertEquals(CliCommandParser.CommandType.MEMORY_SAVE, command.type());
         assertEquals("--force 项目使用 Java 21", command.payload());
     }
+
+    @Test
+    void parsesTreeAndSwitchCommandsStrictly() {
+        CliCommandParser.ParsedCommand tree = CliCommandParser.parse("/tree");
+        assertEquals(CliCommandParser.CommandType.TREE, tree.type());
+        assertEquals(null, tree.payload());
+        CliCommandParser.ParsedCommand treeNode = CliCommandParser.parse("/tree abc123");
+        assertEquals(CliCommandParser.CommandType.TREE, treeNode.type());
+        assertEquals("abc123", treeNode.payload());
+        assertEquals(CliCommandParser.CommandType.UNKNOWN_COMMAND,
+                CliCommandParser.parse("/treeabc").type());
+        assertEquals(CliCommandParser.CommandType.UNKNOWN_COMMAND,
+                CliCommandParser.parse("/trees").type());
+
+        CliCommandParser.ParsedCommand switchCommand = CliCommandParser.parse("/switch abc --workspace");
+        assertEquals(CliCommandParser.CommandType.SWITCH, switchCommand.type());
+        assertEquals("abc --workspace", switchCommand.payload());
+        assertEquals(CliCommandParser.CommandType.SWITCH, CliCommandParser.parse("/switch").type());
+        assertEquals(CliCommandParser.CommandType.UNKNOWN_COMMAND,
+                CliCommandParser.parse("/switchabc").type());
+        assertEquals(CliCommandParser.CommandType.UNKNOWN_COMMAND,
+                CliCommandParser.parse("/switcher").type());
+    }
 }

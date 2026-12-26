@@ -44,7 +44,8 @@ public class ToolRegistry {
     private final ToolArgumentValidator argumentValidator = new ToolArgumentValidator(mapper);
     private static final int DEFAULT_COMMAND_TIMEOUT_SECONDS = 60;
     private static final int DEFAULT_TOOL_BATCH_TIMEOUT_SECONDS = 90;
-    private static final int MAX_PARALLEL_TOOLS = 4;
+    /** 只读段与写段共享的最大并行度（任务书：保持 4）。 */
+    static final int MAX_PARALLEL_TOOLS = 4;
     // 需要审计的内置工具（与 ApprovalPolicy 的 DANGEROUS_TOOLS 保持一致）；MCP 工具按前缀动态纳入审计。
     private static final Set<String> AUDIT_TOOLS = Set.of(
             "write_file", "edit_file", "execute_command", "create_project", "revert_turn", "save_skill_reference");
@@ -55,7 +56,7 @@ public class ToolRegistry {
     private String projectPath = System.getProperty("user.dir");
     /** /index 记录的独立索引目标；null 时 search_code 跟随 {@link #projectPath}。 */
     private volatile String ragIndexTarget;
-    private PathGuard pathGuard = new PathGuard(projectPath);
+    private volatile PathGuard pathGuard = new PathGuard(projectPath);
     private final WorkspaceSearchTools workspaceSearch = new WorkspaceSearchTools(() -> pathGuard);
     private final FileTools fileTools = new FileTools(() -> pathGuard, this::afterFileWrite);
     private final AuditLog auditLog = new AuditLog();
@@ -677,10 +678,20 @@ public class ToolRegistry {
             } else if ("execute_command".equals(name)) {
                 output = commandTool.execute(argMap.get("command"));
             } else {
-                output = classifyTextOutput(tool.definition().executor().execute(argMap));
+                String text = tool.definition().executor().execute(argMap);
+                // write_file 在 FileTools 内捕获 IO/锁/取消异常并返回原有错误文案；
+                // 不能把未落盘的调用标为成功或记作 allow 审计。
+                output = "write_file".equals(name) && text != null && text.startsWith("写入文件失败:")
+                        ? ToolOutput.failure(text)
+                        : classifyTextOutput(text);
             }
             if (shouldAudit) {
-                auditLog.record(AuditLog.AuditEntry.allow(name, argumentsJson, elapsedMillis(start), auditMetadata));
+                if ("write_file".equals(name) && !output.successful()) {
+                    auditLog.record(AuditLog.AuditEntry.error(
+                            name, argumentsJson, output.text(), elapsedMillis(start), auditMetadata));
+                } else {
+                    auditLog.record(AuditLog.AuditEntry.allow(name, argumentsJson, elapsedMillis(start), auditMetadata));
+                }
             }
             return output;
         } catch (PolicyException e) {
@@ -708,6 +719,38 @@ public class ToolRegistry {
             return null;
         }
         return argumentValidator.check(name, tool.validationSchema(), argumentsJson, !tool.isMcp()).error();
+    }
+
+    /**
+     * 调度器在把内置 write_file / edit_file 放进并行写段之前询问：这一调用是否确定
+     * 不需要任何人工确认、审查模型或渠道决策（执行时不会弹交互、不会改参数）。
+     *
+     * <p>只有确知未覆盖执行入口的基类注册表直接返回 true；带审批/渠道策略的
+     * 子类必须显式证明各自 executeToolOutput 无需交互。未知子类保守退回串行，
+     * 由原入口正常处理审批、拒绝与审计。只对 write_file / edit_file 两个名字被询问。</p>
+     */
+    protected boolean isDefinitelyApprovalFree(String toolName, String argumentsJson) {
+        return getClass() == ToolRegistry.class;
+    }
+
+    /** 审批模式若在准备与执行之间发生变化，子类可在申请用户输入之前拒绝本段。 */
+    protected final boolean inBatchWrite() {
+        return WriteCoordinator.isBatchWriteThread();
+    }
+
+    /** 调度器用：当前线程生效的修订参数复核策略（无则 null），工作线程需逐任务重装。 */
+    BiFunction<String, String, String> currentArgumentRecheck() {
+        return revisedArgumentPolicy.get();
+    }
+
+    /** 调度器用：整批时间预算（秒），写段用单调时钟执行同一预算。 */
+    long toolBatchTimeoutSeconds() {
+        return toolBatchTimeoutSeconds;
+    }
+
+    /** 调度器用：路径围栏，仅在准备阶段做只读解析，不创建目录、不修改文件。 */
+    PathGuard pathGuard() {
+        return pathGuard;
     }
 
     private static ToolOutput classifyTextOutput(String text) {
@@ -759,7 +802,7 @@ public class ToolRegistry {
         return withArgumentRecheck(recheck, () -> executeTools(invocations));
     }
 
-    private <T> T withArgumentRecheck(BiFunction<String, String, String> recheck, Supplier<T> work) {
+    <T> T withArgumentRecheck(BiFunction<String, String, String> recheck, Supplier<T> work) {
         BiFunction<String, String, String> previous = revisedArgumentPolicy.get();
         if (recheck == null) {
             revisedArgumentPolicy.remove();
@@ -787,11 +830,10 @@ public class ToolRegistry {
      * 执行同一轮 LLM 返回的多个工具调用。
      *
      * 结果按传入顺序返回，调用方可以安全地按原 tool_call 顺序回灌消息历史。
-     * 只有无副作用的只读工具（{@link #PARALLEL_SAFE_TOOLS}）才会并行；写文件、执行命令、
-     * MCP、记忆写入、回滚和未知工具都按原顺序逐个串行，避免同一文件的并发 edit_file
-     * 互相覆盖（读-改-写丢更新）或命令与写入交错。连续的只读调用组成一段并行执行，
-     * 遇到有副作用的调用先等前面的只读段结束，再单独执行它，保持模型给出的先后语义。
-     * 含浏览器工具的批次整体串行，避免同一浏览器会话内的页面状态互相覆盖。
+     * 只读工具（{@link #PARALLEL_SAFE_TOOLS}）连续成段并行；连续且明确无需审批的
+     * 内置 write_file / edit_file 按目标文件建立段内依赖，独立文件最多同时执行 4 个，
+     * 同一资源按输入顺序执行。其余副作用工具逐个串行并隔开前后段；段间不重叠。
+     * 浏览器工具出现时整批串行。调用方按原索引接收结果。
      */
     public List<ToolExecutionResult> executeTools(List<ToolInvocation> invocations) {
         if (invocations == null || invocations.isEmpty()) {
@@ -810,21 +852,16 @@ public class ToolRegistry {
             return executeInParallel(invocations);
         }
 
-        List<ToolExecutionResult> results = new ArrayList<>(invocations.size());
-        List<ToolInvocation> readOnlyRun = new ArrayList<>();
-        for (ToolInvocation invocation : invocations) {
-            if (isParallelSafeTool(invocation.name())) {
-                readOnlyRun.add(invocation);//读任务可以并行
-                continue;
-            }
-            results.addAll(flushReadOnlyRun(readOnlyRun));
-            results.addAll(executeSerially(List.of(invocation)));
-        }
-        results.addAll(flushReadOnlyRun(readOnlyRun));
-        return results;
+        // 混合批次交给调度器切段：连续只读段并发、连续可确认无交互的内置写操作组
+        // 成写段（同资源按输入顺序链接、独立文件并行）、其余调用逐个串行作屏障。
+        return new ToolExecutionScheduler(this).execute(invocations);
     }
 
-    /** 无副作用、可以和同类调用并行的内置工具；不在名单里的一律串行。 */
+    /**
+     * 无副作用、可以和同类调用并行的内置工具；不在名单里的一律串行。
+     * 注意：write_file / edit_file 不进这个名单，它们由 ToolExecutionScheduler 的
+     * 写段处理（同资源保序、独立文件受限并行），不是无条件只读并行。
+     */
     static final Set<String> PARALLEL_SAFE_TOOLS = Set.of(
             "read_file", "list_dir", "glob_files", "grep_code", "search_code",
             "web_search", "web_fetch", "load_skill");
@@ -833,7 +870,7 @@ public class ToolRegistry {
         return toolName != null && PARALLEL_SAFE_TOOLS.contains(toolName);
     }
     //拿出方法数量为1 串行 >1 并行
-    private List<ToolExecutionResult> flushReadOnlyRun(List<ToolInvocation> readOnlyRun) {
+    List<ToolExecutionResult> flushReadOnlyRun(List<ToolInvocation> readOnlyRun) {
         if (readOnlyRun.isEmpty()) {
             return List.of();
         }
@@ -842,7 +879,7 @@ public class ToolRegistry {
         return run.size() == 1 ? executeSerially(run) : executeInParallel(run);
     }
     //串行
-    private List<ToolExecutionResult> executeSerially(List<ToolInvocation> invocations) {
+    List<ToolExecutionResult> executeSerially(List<ToolInvocation> invocations) {
         List<ToolExecutionResult> results = new ArrayList<>(invocations.size());
         for (ToolInvocation invocation : invocations) {
             if (CancellationContext.isCancelled()) {
@@ -856,7 +893,7 @@ public class ToolRegistry {
         return results;
     }
     //并行执行
-    private List<ToolExecutionResult> executeInParallel(List<ToolInvocation> invocations) {
+    List<ToolExecutionResult> executeInParallel(List<ToolInvocation> invocations) {
         //线程池创建
         int parallelism = Math.min(invocations.size(), MAX_PARALLEL_TOOLS);
         ExecutorService executor = Executors.newFixedThreadPool(parallelism, r -> {
@@ -963,7 +1000,7 @@ public class ToolRegistry {
     public record Tool(String name, String description, JsonNode parameters, ToolExecutor executor) {}
 
     /** 依赖 ToolOutput 的结果装配；数据记录本体在 com.paicli.core.ToolExecutionResult。 */
-    private static ToolExecutionResult completed(ToolInvocation invocation, ToolOutput output, long elapsedMillis) {
+    static ToolExecutionResult completed(ToolInvocation invocation, ToolOutput output, long elapsedMillis) {
         return new ToolExecutionResult(
                 invocation.id(),
                 invocation.name(),
@@ -976,15 +1013,15 @@ public class ToolRegistry {
                 output == null ? List.of() : output.discoveredUrls());
     }
 
-    private static ToolExecutionResult completed(ToolInvocation invocation, String result, long elapsedMillis) {
+    static ToolExecutionResult completed(ToolInvocation invocation, String result, long elapsedMillis) {
         return completed(invocation, classifyTextOutput(result), elapsedMillis);
     }
 
-    private static ToolExecutionResult failed(ToolInvocation invocation, String message) {
+    static ToolExecutionResult failed(ToolInvocation invocation, String message) {
         return completed(invocation, "工具执行失败: " + message, 0);
     }
 
-    private static ToolExecutionResult timedOut(ToolInvocation invocation, long timeoutSeconds) {
+    static ToolExecutionResult timedOut(ToolInvocation invocation, long timeoutSeconds) {
         return new ToolExecutionResult(
                 invocation.id(),
                 invocation.name(),

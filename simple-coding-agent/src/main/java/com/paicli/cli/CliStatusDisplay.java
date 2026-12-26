@@ -47,7 +47,7 @@ import java.util.regex.Pattern;
  */
 final class CliStatusDisplay {
 
-    private static final String VERSION = "16.1.0";
+    private static final String VERSION = "16.2.0-rc.1";
 
     private static final Pattern SENSITIVE_FLAG_VALUE = Pattern.compile(
             "(?i)(--?(?:api[_-]?key|authorization|password|passwd|secret|token)\\s+)(\\S+)");
@@ -144,17 +144,6 @@ final class CliStatusDisplay {
             }
         }
         return 120;
-    }
-
-
-    static List<String> startupHints() {
-        return List.of(
-                "输入你的问题或任务",
-                "输入 '/' 后按 Tab 补全命令",
-                "输入 '@server:protocol://path' 可显式引用 MCP resource",
-                "任务运行中按 ESC 取消当前任务",
-                "默认模式是 ReAct"
-        );
     }
 
 
@@ -257,8 +246,16 @@ final class CliStatusDisplay {
                 new SlashCommandHint("/export", "/export", "导出当前会话对话记录为 Markdown"),
                 new SlashCommandHint("/resume", "/resume", "列出当前项目可以恢复的历史会话"),
                 new SlashCommandHint("/resume ", "/resume <序号>", "恢复一次历史会话，接着之前的对话继续"),
-                new SlashCommandHint("/exit", "/exit", "退出 PaiCLI"),
-                new SlashCommandHint("/quit", "/quit", "退出 PaiCLI")
+                new SlashCommandHint("/tree", "/tree", "显示当前会话树、当前节点和快照可用性"),
+                new SlashCommandHint("/tree ", "/tree <节点ID>", "按完整或唯一短 ID 查看节点详情"),
+                new SlashCommandHint("/switch ", "/switch <节点ID>", "只切换对话，不修改项目文件（跨分支可选附带摘要）"),
+                new SlashCommandHint("/switch ", "/switch <节点ID> --workspace", "预览并确认后切换对话和文件（可选附带摘要）"),
+                new SlashCommandHint("/recovery", "/recovery", "查看当前项目未完成的文件恢复记录"),
+                new SlashCommandHint("/recovery inspect ", "/recovery inspect <operationId>", "只读查看单条待恢复记录详情"),
+                new SlashCommandHint("/recovery undo ", "/recovery undo <operationId>", "预览并本地输入 yes 后受限撤销"),
+                new SlashCommandHint("/recovery rescan", "/recovery rescan", "修复目录权限或人工处理后重新检查"),
+                new SlashCommandHint("/exit", "/exit", "退出 SimpleCLI"),
+                new SlashCommandHint("/quit", "/quit", "退出 SimpleCLI")
         );
     }
 
@@ -367,7 +364,7 @@ final class CliStatusDisplay {
 
     static String renderConversationExport(List<LlmClient.Message> history, LocalDateTime exportedAt) {
         StringBuilder md = new StringBuilder();
-        md.append("# PaiCLI 会话导出\n\n");
+        md.append("# SimpleCLI 会话导出\n\n");
         md.append("**导出时间**: ").append(exportedAt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))).append("\n\n");
         md.append("---\n\n");
 
@@ -581,6 +578,9 @@ final class CliStatusDisplay {
         try {
             RestoreResult result = snapshotService.restorePreTurn(offset);
             out.println(result.formatForCli());
+            if (result.success()) {
+                out.println("⚠️ 这是旧快照恢复入口：不自动重写聊天记录；会话树原文件基准已失效，如需联动请重新建立基准。");
+            }
             out.println();
         } catch (Exception e) {
             out.println("❌ 恢复快照失败: " + e.getMessage() + "\n");
@@ -596,15 +596,6 @@ final class CliStatusDisplay {
         } catch (NumberFormatException e) {
             return defaultN;
         }
-    }
-
-
-    private static void printStartupHints(PrintStream out) {
-        out.println("💡 提示:");
-        for (String hint : startupHints()) {
-            out.println("   - " + hint);
-        }
-        out.println();
     }
 
 
@@ -753,7 +744,7 @@ final class CliStatusDisplay {
                 : info.skillsEnabled() + "/" + info.skillsTotal() + " skills";
         int width = Math.max(20, columns);
         List<String> lines = new ArrayList<>();
-        lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.emphasis("Simple CLI")
+        lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.emphasis("SimpleCLI")
                 + "  " + AnsiStyle.subtle("v" + VERSION), width).split("\n")));
         lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.section("READY")
                 + "  Model " + model + " (" + provider + ")", width).split("\n")));

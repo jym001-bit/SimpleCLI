@@ -21,7 +21,7 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - name: Run offline core smoke tests
-        run: mvn -B -pl simple-coding-agent -am test "-DskipTests=false" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=AgentExecutionKernelTest,ToolRegistryTest#shouldExecuteMultipleToolInvocationsInParallelAndKeepResultOrder"
+      - name: Run offline core and context tests
+        run: mvn -B -pl simple-coding-agent -am test "-DskipTests=false" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=AgentExecutionKernelTest,ToolRegistryTest#shouldExecuteMultipleToolInvocationsInParallelAndKeepResultOrder,TreeCommandHandlerTest,BranchSummarySwitchTest,SessionTreeProjectionTest,CompactionSettingsTest,AutoCompactionManagerTest,ConversationHistoryDualSummaryTest,AgentContextRecoveryTest"
       - name: Build CLI
         run: mvn -B -pl simple-coding-agent -am package -DskipTests

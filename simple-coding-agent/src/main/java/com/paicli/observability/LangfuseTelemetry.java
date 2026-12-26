@@ -187,6 +187,78 @@ public final class LangfuseTelemetry {
         }
     }
 
+    /**
+     * 记录一次上下文压缩的纯数值/枚举指标。默认只上传原因、策略、token 数和耗时，
+     * 不上传摘要正文、Prompt、代码或工具内容。
+     */
+    public static void recordCompaction(com.paicli.context.CompactionReason reason,
+                                        String strategy, long tokensBefore, long tokensAfter,
+                                        boolean splitTurn, long durationMs, boolean success) {
+        if (!enabled()) return;
+        Span span = STATE.tracer().spanBuilder("context compaction").startSpan();
+        span.setAttribute(OBSERVATION_TYPE_KEY, "span");
+        applyLabels(span, Context.current().get(LABELS));
+        applyAttributes(span, compactionAttributes(reason, strategy, tokensBefore, tokensAfter,
+                splitTurn, durationMs, success));
+        if (!success) {
+            span.setStatus(StatusCode.ERROR);
+        }
+        span.end();
+    }
+
+    /** 记录一次被动溢出恢复尝试次数与最终是否成功，同样不包含任何原始文本。 */
+    public static void recordOverflowRecovery(int attempts, boolean success) {
+        if (!enabled()) return;
+        Span span = STATE.tracer().spanBuilder("overflow recovery").startSpan();
+        span.setAttribute(OBSERVATION_TYPE_KEY, "span");
+        applyLabels(span, Context.current().get(LABELS));
+        applyAttributes(span, overflowRecoveryAttributes(attempts, success));
+        if (!success) {
+            span.setStatus(StatusCode.ERROR);
+        }
+        span.end();
+    }
+
+    static Map<String, Object> compactionAttributes(com.paicli.context.CompactionReason reason,
+                                                    String strategy, long tokensBefore, long tokensAfter,
+                                                    boolean splitTurn, long durationMs, boolean success) {
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        attributes.put("compaction.reason", reason == null ? "unknown" : reason.wireName());
+        attributes.put("compaction.strategy", strategy == null ? "none" : strategy);
+        attributes.put("compaction.tokens_before", Math.max(0L, tokensBefore));
+        attributes.put("compaction.tokens_after", Math.max(0L, tokensAfter));
+        double ratio = tokensBefore > 0 ? (double) Math.max(0L, tokensAfter) / (double) tokensBefore : 0.0d;
+        attributes.put("compaction.compression_ratio", ratio);
+        attributes.put("compaction.split_turn", splitTurn);
+        attributes.put("compaction.duration_ms", Math.max(0L, durationMs));
+        attributes.put("compaction.success", success);
+        return attributes;
+    }
+
+    static Map<String, Object> overflowRecoveryAttributes(int attempts, boolean success) {
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        attributes.put("overflow.recovery_attempts", Math.max(0, attempts));
+        attributes.put("overflow.recovery_success", success);
+        return attributes;
+    }
+
+    private static void applyAttributes(Span span, Map<String, Object> attributes) {
+        for (Map.Entry<String, Object> entry : attributes.entrySet()) {
+            Object value = entry.getValue();
+            if (value instanceof Integer intValue) {
+                span.setAttribute(entry.getKey(), intValue);
+            } else if (value instanceof Long longValue) {
+                span.setAttribute(entry.getKey(), longValue);
+            } else if (value instanceof Double doubleValue) {
+                span.setAttribute(entry.getKey(), doubleValue);
+            } else if (value instanceof Boolean booleanValue) {
+                span.setAttribute(entry.getKey(), booleanValue);
+            } else if (value != null) {
+                span.setAttribute(entry.getKey(), value.toString());
+            }
+        }
+    }
+
     /** Called after policy decisions so denied calls appear alongside executed calls. */
     public static void recordTools(List<ToolExecutionResult> results) {
         if (!enabled() || results == null || Context.current().get(LABELS) == null) return;

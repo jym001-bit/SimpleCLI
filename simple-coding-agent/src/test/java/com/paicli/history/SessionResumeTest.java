@@ -65,6 +65,29 @@ class SessionResumeTest {
     }
 
     @Test
+    void legacySessionRecordsWithoutNewFieldsStillResume(@TempDir Path tempDir) throws Exception {
+        // 旧版本会话记录没有 view_checkpoint、没有 schemaVersion、也没有压缩新增的元数据字段。
+        Path file = tempDir.resolve("legacy.jsonl");
+        String lines = """
+                {"sessionId":"legacy","sequence":0,"timestamp":1,"event":"user","mode":"react","actor":"agent","source":"user_input","message":{"role":"user","content":"旧问题"}}
+                {"sessionId":"legacy","sequence":1,"timestamp":2,"event":"assistant","mode":"react","actor":"agent","source":"llm_response","message":{"role":"assistant","content":"旧回答","reasoningContent":"旧思考"}}
+                {"sessionId":"legacy","sequence":2,"timestamp":3,"event":"compaction","mode":"react","actor":"agent","source":"automatic","metadata":{"beforeMessages":4,"afterMessages":2}}
+                {"sessionId":"legacy","sequence":3,"timestamp":4,"event":"user","mode":"react","actor":"agent","source":"user_input","message":{"role":"user","content":"旧问题二"}}
+                {"sessionId":"legacy","sequence":4,"timestamp":5,"event":"assistant","mode":"react","actor":"agent","source":"llm_response","message":{"role":"assistant","content":"旧回答二"}}
+                """;
+        Files.writeString(file, lines, StandardCharsets.UTF_8);
+
+        SessionResume.RestoredConversation restored = SessionResume.rebuild(
+                "legacy", ConversationLedger.readEntriesSkippingBrokenLines(file));
+
+        assertEquals(4, restored.messages().size());
+        assertEquals(0, restored.droppedTrailingMessages());
+        assertEquals("旧回答", restored.messages().get(1).content());
+        assertNull(restored.messages().get(1).reasoningContent());
+        assertEquals("旧问题二", restored.lastQuestion());
+    }
+
+    @Test
     void halfWrittenLineDoesNotBlockResume(@TempDir Path tempDir) throws Exception {
         ConversationLedger ledger = ConversationLedger.open(tempDir, "broken");
         SessionResume.recordSessionStart(ledger, tempDir.toString());

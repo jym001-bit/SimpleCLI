@@ -89,6 +89,40 @@ class SessionMemoryCompactorTest {
         assertEquals(before, history.size());
     }
 
+    @Test
+    void summarizeIncrementRejectsTruncatedOrToolCallingResponses() {
+        LlmClient truncated = new FixedResponseClient("SESSION MEMORY", "length", List.of());
+        SessionMemoryCompactor truncatedCompactor = new SessionMemoryCompactor(
+                truncated, true, new SessionMemoryCompactor.Config(0.5, 1, 1, 10_000), Runnable::run);
+        assertThrows(IOException.class,
+                () -> truncatedCompactor.summarizeIncrement(null, List.of(LlmClient.Message.user("q"))));
+
+        LlmClient withTools = new FixedResponseClient("SESSION MEMORY", "stop", List.of(
+                new LlmClient.ToolCall("c1", new LlmClient.ToolCall.Function("read_file", "{}"))));
+        SessionMemoryCompactor toolCompactor = new SessionMemoryCompactor(
+                withTools, true, new SessionMemoryCompactor.Config(0.5, 1, 1, 10_000), Runnable::run);
+        assertThrows(IOException.class,
+                () -> toolCompactor.summarizeIncrement(null, List.of(LlmClient.Message.user("q"))));
+    }
+
+    @Test
+    void summarizeIncrementTruncatesLargeToolResults() throws IOException {
+        int limit = ConversationHistoryCompactor.MAX_TOOL_RESULT_SUMMARY_CHARS;
+        String toolText = "TOOL_HEAD " + "t".repeat(limit + 3_000) + " TOOL_TAIL";
+        RecordingPromptClient client = new RecordingPromptClient("SESSION MEMORY");
+        SessionMemoryCompactor compactor = new SessionMemoryCompactor(
+                client, true, new SessionMemoryCompactor.Config(0.5, 1, 1, 10_000), Runnable::run);
+
+        assertEquals("SESSION MEMORY", compactor.summarizeIncrement(null, List.of(
+                LlmClient.Message.tool("call-1", toolText),
+                LlmClient.Message.user("user fact"))));
+
+        assertTrue(client.lastPrompt.contains("TOOL_HEAD"));
+        assertFalse(client.lastPrompt.contains("TOOL_TAIL"));
+        assertTrue(client.lastPrompt.contains("more characters truncated"));
+        assertTrue(client.lastPrompt.contains("user fact"));
+    }
+
     private static List<LlmClient.Message> historyWithRounds(int rounds, int charsPerMessage) {
         List<LlmClient.Message> history = new ArrayList<>();
         history.add(LlmClient.Message.system("system"));
@@ -104,6 +138,69 @@ class SessionMemoryCompactorTest {
             if (content.equals(history.get(i).content())) return i;
         }
         return -1;
+    }
+
+    private static final class FixedResponseClient implements LlmClient {
+        private final String content;
+        private final String finishReason;
+        private final List<ToolCall> toolCalls;
+
+        private FixedResponseClient(String content, String finishReason, List<ToolCall> toolCalls) {
+            this.content = content;
+            this.finishReason = finishReason;
+            this.toolCalls = toolCalls;
+        }
+
+        @Override
+        public ChatResponse chat(List<Message> messages, List<Tool> tools) {
+            return new ChatResponse("assistant", content, null, toolCalls,
+                    10, 10, 0, null, false, finishReason);
+        }
+
+        @Override
+        public ChatResponse chat(List<Message> messages, List<Tool> tools, StreamListener listener) {
+            return chat(messages, tools);
+        }
+
+        @Override
+        public String getModelName() {
+            return "test";
+        }
+
+        @Override
+        public String getProviderName() {
+            return "test";
+        }
+    }
+
+    private static final class RecordingPromptClient implements LlmClient {
+        private final String content;
+        private String lastPrompt;
+
+        private RecordingPromptClient(String content) {
+            this.content = content;
+        }
+
+        @Override
+        public ChatResponse chat(List<Message> messages, List<Tool> tools) {
+            lastPrompt = messages.get(1).content();
+            return new ChatResponse("assistant", content, List.of(), 0, 0);
+        }
+
+        @Override
+        public ChatResponse chat(List<Message> messages, List<Tool> tools, StreamListener listener) {
+            return chat(messages, tools);
+        }
+
+        @Override
+        public String getModelName() {
+            return "test";
+        }
+
+        @Override
+        public String getProviderName() {
+            return "test";
+        }
     }
 
     private static final class StubSessionMemoryCompactor extends SessionMemoryCompactor {
