@@ -47,7 +47,7 @@ import java.util.regex.Pattern;
  */
 final class CliStatusDisplay {
 
-    private static final String VERSION = "16.1.0";
+    private static final String VERSION = "16.2.0-rc.1";
 
     private static final Pattern SENSITIVE_FLAG_VALUE = Pattern.compile(
             "(?i)(--?(?:api[_-]?key|authorization|password|passwd|secret|token)\\s+)(\\S+)");
@@ -744,7 +744,7 @@ final class CliStatusDisplay {
                 : info.skillsEnabled() + "/" + info.skillsTotal() + " skills";
         int width = Math.max(20, columns);
         List<String> lines = new ArrayList<>();
-        lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.emphasis("Simple CLI")
+        lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.emphasis("SimpleCLI")
                 + "  " + AnsiStyle.subtle("v" + VERSION), width).split("\n")));
         lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.section("READY")
                 + "  Model " + model + " (" + provider + ")", width).split("\n")));

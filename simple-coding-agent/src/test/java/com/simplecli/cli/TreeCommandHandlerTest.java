@@ -198,6 +198,9 @@ class TreeCommandHandlerTest {
         SessionTreeIndex.NodeRef c = h.lastNode;
         String shortC = SessionTreeIndex.shortId(c.nodeId());
         assertEquals(a, h.index().node(c).orElseThrow().parentRef());
+        System.out.println("DEMO_TREE_BEGIN");
+        System.out.println(TreeCommandHandler.handleTree(h.agent, null).output());
+        System.out.println("DEMO_TREE_END");
 
         TreeCommandHandler.Result toB = TreeCommandHandler.handleSwitch(
                 h.agent, shortB + " --workspace", restore, prompt -> true);
