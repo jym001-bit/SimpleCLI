@@ -3,6 +3,8 @@
 </h1>
 
 <p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f855a?style=for-the-badge" alt="MIT license" /></a>
+  <a href="https://github.com/jym001-bit/SimpleCLI/releases"><img src="https://img.shields.io/github/v/release/jym001-bit/SimpleCLI?include_prereleases&amp;style=for-the-badge" alt="Release" /></a>
   <a href="pom.xml"><img src="https://img.shields.io/badge/Java-17%2B-3572a5?style=for-the-badge" alt="Java 17+" /></a>
   <a href="simple-coding-agent/pom.xml"><img src="https://img.shields.io/badge/Build-Maven-b34936?style=for-the-badge" alt="Maven" /></a>
   <a href="docs/phase-11-mcp-advanced.md"><img src="https://img.shields.io/badge/MCP-stdio%20%7C%20HTTP-257653?style=for-the-badge" alt="MCP stdio and HTTP" /></a>
@@ -14,14 +16,14 @@
 
 <p align="center">
   <strong>用 Java 构建的终端编程助手。</strong><br/>
-  在项目目录里读代码、改文件、跑测试。复杂任务可以先审阅计划，再让多个 Agent 分工执行。
+  自研 Java Agent 执行引擎 · 多 Agent 协作 · 动态上下文治理 · 会话树与工作区恢复。
 </p>
 
 <p align="center"><a href="#快速开始"><strong>编译运行 →</strong></a></p>
 
 <p align="center">
-  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI 接入 GLM-5.1 修复满 99 元免运费的边界错误，测试从 2/3 到 3/3 通过" /><br/>
-  <sub>SimpleCLI 接入 GLM-5.1 修复满 99 元免运费的边界错误，测试从 2/3 到 3/3 通过<br/>开发版终端记录剪辑 · 读取 Java 源码 → 复现失败 → 审批修改 → 复测通过。已缩短等待时间，按步骤整理输出。</sub>
+  <img src="img/simplecli-demo.gif" width="860" alt="真实编程与核心能力演示" /><br/>
+  <sub>GLM-5.1 修复 Java 缺陷 · 会话树 · 文件联动恢复 · 分支摘要 · 双摘要压缩与溢出恢复。后半段为定向离线测试记录。 <a href="docs/demo-evidence.md">实验与复现</a></sub>
 </p>
 
 ## 模型支持
@@ -38,6 +40,11 @@
 
 ## 功能特性
 
+> 会话树、分支摘要、工作区联动恢复及最新压缩机制请使用 v16.2.0-rc.1 预发布版或 layered-refactor 分支。
+
+- **会话树与工作区恢复**　`/tree` 查看完整轮次；`/switch` 切对话或选择摘要；`--workspace` 经预览和确认联动文件。
+- **动态上下文压缩**　动态 Token 预算、旧工具结果清理、轮次感知切割与双摘要；溢出时强制压缩并有界重试。
+- **资源依赖调度**　独立文件并行编辑、同文件有序串行，避免写入冲突。
 - **探索代码库**　按文件名、文本或语义查找代码，在终端查看工具执行结果。
 - **规划与协作**　用 `/plan` 审阅步骤，或用 `/team` 分配规划、执行和审查工作。
 - **控制执行**　用 `/mode ask` 开启逐次审批，运行中可用 `/cancel` 请求取消。
@@ -46,10 +53,16 @@
 
 ## 快速开始
 
+### 发布版
+
+[下载预发布版 v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1)，解压后配置 `.env`，运行 `java -jar simplecli-16.2.0-rc.1.jar`。预发布版来自最新开发分支，适合试用会话树与动态压缩。
+
+### 从源码构建
+
 准备 **JDK 17 或更高版本**、**Maven** 和一个模型服务的 API Key。已有源码可跳过克隆。
 
 ```bash
-git clone https://github.com/jym001-bit/SimpleCLI.git
+git clone --branch layered-refactor https://github.com/jym001-bit/SimpleCLI.git
 cd SimpleCLI
 mvn -pl simple-coding-agent -am package -DskipTests
 ```
@@ -80,7 +93,9 @@ java -jar target/paicli-1.0-SNAPSHOT.jar
 | 先审阅再执行 | `/plan 为登录接口补充边界测试` | 拆解步骤并检查依赖 |
 | 分工协作 | `/team 排查并修复测试失败` | 由规划、执行和审查角色协作 |
 | 控制执行 | `/mode ask` · `/cancel` | 切换审批模式或请求取消当前任务 |
-| 管理上下文 | `/context` · `/resume` | 查看配置或恢复历史对话 |
+| 管理上下文 | `/context` · `/compact` · `/resume` | 查看预算、压缩历史或恢复历史对话 |
+| 会话树 | `/tree` · `/switch <id>` | 查看历史节点、可选摘要并切换对话 |
+| 工作区恢复 | `/switch <id> --workspace` | 预览文件变更并确认恢复 |
 | 切换模型 | `/model` | 查看供应商和可用模型 |
 | 接入外部工具 | `/mcp` · `/mcp logs <name>` | 查看 MCP 服务状态和日志 |
 
@@ -111,6 +126,6 @@ mvn -pl simple-coding-agent -am test "-DskipTests=false" "-Dtest=ToolRegistryTes
 mvn test -Pquick
 ```
 
-构建产物及部分配置沿用 `paicli` 名称。更多说明见[版本记录与配置参考](docs/reference-archive.md)。
+[开发指南](CONTRIBUTING.md) · [安全反馈](SECURITY.md) · [社区准则](CODE_OF_CONDUCT.md) · [更新日志](CHANGELOG.md) · [MIT 许可证](LICENSE) · [第三方说明](THIRD_PARTY.md)
 
 作者 [姜奕名](https://github.com/jym001-bit)

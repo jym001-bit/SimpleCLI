@@ -3,6 +3,8 @@
 </h1>
 
 <p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f855a?style=for-the-badge" alt="MIT license" /></a>
+  <a href="https://github.com/jym001-bit/SimpleCLI/releases"><img src="https://img.shields.io/github/v/release/jym001-bit/SimpleCLI?include_prereleases&amp;style=for-the-badge" alt="Release" /></a>
   <a href="pom.xml"><img src="https://img.shields.io/badge/Java-17%2B-3572a5?style=for-the-badge" alt="Java 17+" /></a>
   <a href="simple-coding-agent/pom.xml"><img src="https://img.shields.io/badge/Build-Maven-b34936?style=for-the-badge" alt="Maven" /></a>
   <a href="docs/phase-11-mcp-advanced.md"><img src="https://img.shields.io/badge/MCP-stdio%20%7C%20HTTP-257653?style=for-the-badge" alt="MCP stdio and HTTP" /></a>
@@ -14,14 +16,14 @@
 
 <p align="center">
   <strong>A terminal coding agent built in Java.</strong><br/>
-  Explore a codebase, review a plan, and run tests without leaving your terminal.
+  Java Agent runtime, multi-agent orchestration, context compression and branching workspace recovery.
 </p>
 
 <p align="center"><a href="#install"><strong>Build and run →</strong></a></p>
 
 <p align="center">
-  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI with GLM-5.1 fixes a shipping fee bug at exactly 99 yuan. Tests go from 2/3 to 3/3 passing." /><br/>
-  <sub>SimpleCLI with GLM-5.1 fixes a shipping fee bug at exactly 99 yuan. Tests go from 2/3 to 3/3 passing.<br/>Edited terminal replay from the development build (Chinese UI). Reads Java files, reproduces the failure, applies an approved fix and reruns tests. Output grouped by step.</sub>
+  <img src="img/simplecli-demo.gif" width="860" alt="Live coding and core feature demonstrations" /><br/>
+  <sub>Real GLM-5.1 bug fix, session tree, workspace restore, branch summary and context compaction. Later chapters replay verified offline fixtures. <a href="docs/demo-evidence.md">Evidence and reproduction</a></sub>
 </p>
 
 ## Model providers
@@ -38,6 +40,11 @@ Configure a provider in [`.env`](.env.example). Use `/model` to switch models du
 
 ## Features
 
+> Session tree, branch summaries, workspace restore and the latest context compaction require the v16.2.0-rc.1 prerelease or the layered-refactor branch.
+
+- **Session tree and workspace restore.** Navigate completed turns with `/tree`, switch or summarize branches with `/switch`, and optionally restore files after review.
+- **Dynamic context compaction.** Adaptive token budgets, tool-result clearing, turn-aware slicing and dual summaries, with bounded overflow recovery.
+- **Resource-aware scheduling.** Edit independent files in parallel and serialize writes to the same file.
 - **Explore a repository.** Search files, follow references and read tool results as they arrive.
 - **Plan and delegate.** Use `/plan` to review steps or `/team` to split planning, implementation and review across agents.
 - **Control execution.** Switch to `/mode ask` for approvals and use `/cancel` to interrupt a task.
@@ -46,10 +53,16 @@ Configure a provider in [`.env`](.env.example). Use `/model` to switch models du
 
 ## Install
 
+### Prerelease
+
+[Download v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1), extract the archive, configure `.env` and run `java -jar simplecli-16.2.0-rc.1.jar`. This prerelease contains the latest development features.
+
+### Build from source
+
 You need JDK 17 or later, Maven and an API key from a supported provider.
 
 ```bash
-git clone https://github.com/jym001-bit/SimpleCLI.git
+git clone --branch layered-refactor https://github.com/jym001-bit/SimpleCLI.git
 cd SimpleCLI
 mvn -pl simple-coding-agent -am package -DskipTests
 ```
@@ -80,7 +93,9 @@ Read the root pom.xml, explain each module and locate the CLI entry point. Do no
 | `/plan <task>` | Break a task into steps and check dependencies |
 | `/team <task>` | Coordinate planning, execution and review |
 | `/mode ask` · `/cancel` | Request approvals or cancel the current task |
-| `/context` · `/resume` | Inspect context settings or resume a project session |
+| `/context` · `/compact` · `/resume` | Inspect context settings or resume a project session |
+| `/tree` · `/switch <id>` | Navigate, summarize or switch conversation branches |
+| `/switch <id> --workspace` | Review and restore files to the target snapshot |
 | `/model` | Select a model |
 | `/mcp` · `/mcp logs <name>` | Inspect MCP servers and logs |
 
@@ -108,3 +123,5 @@ mvn test -Pquick
 ```
 
 Further reading (Chinese) · [Command reference](docs/reference-archive.md) · [Snapshots](docs/phase-18-side-history-snapshot.md) · [Evaluation](benchmarks/paicli-native-agentbench-v0.1/DEV-PILOT-REPORT-2026-09-04.md)
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY.md)

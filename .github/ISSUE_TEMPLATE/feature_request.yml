@@ -1,0 +1,17 @@
+name: Feature request / 功能建议
+description: Suggest an improvement to SimpleCLI
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / 需求背景
+      description: What workflow would this change improve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal / 方案
+      description: Include an example of the expected behavior.
+    validations:
+      required: true
