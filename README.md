@@ -3,6 +3,11 @@
 </h1>
 
 <p align="center">
+  <strong>用 Java 编写的开源终端编程助手</strong><br/>
+  在终端里修复缺陷，从同一轮对话尝试不同方案，再把文件恢复到选中的版本。
+</p>
+
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f855a?style=flat-square" alt="MIT license" /></a>
   <a href="https://github.com/jym001-bit/SimpleCLI/releases"><img src="https://img.shields.io/github/v/release/jym001-bit/SimpleCLI?include_prereleases&amp;style=flat-square" alt="Release" /></a>
   <a href="pom.xml"><img src="https://img.shields.io/badge/Java-17%2B-3572a5?style=flat-square" alt="Java 17+" /></a>
@@ -10,19 +15,12 @@
 </p>
 
 <p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a>
+  <a href="#快速开始"><strong>快速开始</strong></a> · <a href="#会话树与工作区恢复">观看分支切换</a> · <a href="#常用命令">常用命令</a> · <a href="#架构">架构</a> · <a href="README.en.md">English</a>
 </p>
-
-<p align="center">
-  <strong>一个用 Java 编写的开源终端编程助手。</strong><br/>
-  在终端里排查缺陷、修改代码。想换个思路时，回到之前的对话，预览文件差异，再决定是否恢复工作区。
-</p>
-
-<p align="center"><a href="#快速开始">快速开始</a> · <a href="#核心能力">核心能力</a> · <a href="#常用命令">常用命令</a> · <a href="#架构">架构</a></p>
 
 <p align="center">
   <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI 修复 Java Worker 忙轮询，5 秒内空领取次数从 73,812 降至 16" /><br/>
-  SimpleCLI 修复了 Worker 空队列忙轮询问题。Linux 独立复测中，5 秒内空领取次数从 <strong>73,812 降至 16</strong>。<a href="docs/demo-evidence.md">复现实验</a>
+  修复 Java Worker 忙轮询后，5 秒内空领取次数从 <strong>73,812 降至 16</strong>。<a href="docs/demo-evidence.md">复现实验</a>
 </p>
 
 ## 快速开始
@@ -62,15 +60,17 @@ java -jar target/simplecli-1.0-SNAPSHOT.jar
 
 ## 核心能力
 
-### 从同一轮对话试两种修复方案
+### 会话树与工作区恢复
 
-在本地交互式 ReAct 会话里，用 `/tree` 找到定位问题的那一轮。执行 `/switch <id>` 切回对话后，可以沿着新分支尝试另一种修复。需要一起恢复文件时，用 `/switch <id> --workspace` 预览差异，确认后再恢复。[会话树与恢复机制](docs/phase-24-session-tree-workspace-restore.md)
+Redis 和 Caffeine 两个方案从同一轮对话分叉。先切回 Redis 对话，磁盘上仍是 `cache=caffeine`。核对三项文件变更并确认后，配置才变成 `cache=redis`，两个分支都保留。
 
-```text
-定位 Worker 空转
-├── 方案 A · 固定时间休眠
-└── 方案 B · 等待入队通知  ← 当前分支
-```
+<p align="center">
+  <img src="img/simplecli-session-tree.gif" width="860" alt="从 Caffeine 切到 Redis 对话，预览新增、修改和删除各一个文件，输入 yes 后恢复 Redis 配置" />
+</p>
+
+在本地行内 ReAct 会话中，用 `/tree` 查看节点 ID。只切对话用 `/switch <id>`。要同步文件，再执行 `/switch <id> --workspace`，核对预览后在终端输入 `yes`。
+
+[演示记录](docs/demo-evidence.md#cache-demo) · [会话树与恢复机制](docs/phase-24-session-tree-workspace-restore.md)
 
 ### 独立文件并行写，同一文件按顺序改
 

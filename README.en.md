@@ -3,6 +3,11 @@
 </h1>
 
 <p align="center">
+  <strong>A Java coding agent for your terminal.</strong><br/>
+  Fix a bug, branch from an earlier conversation and restore the files for the approach you choose.
+</p>
+
+<p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f855a?style=flat-square" alt="MIT license" /></a>
   <a href="https://github.com/jym001-bit/SimpleCLI/releases"><img src="https://img.shields.io/github/v/release/jym001-bit/SimpleCLI?include_prereleases&amp;style=flat-square" alt="Release" /></a>
   <a href="pom.xml"><img src="https://img.shields.io/badge/Java-17%2B-3572a5?style=flat-square" alt="Java 17+" /></a>
@@ -10,20 +15,12 @@
 </p>
 
 <p align="center">
-  <a href="README.md">简体中文</a> · <strong>English</strong>
+  <a href="#install"><strong>Get started</strong></a> · <a href="#session-tree-and-workspace-restore">Watch a branch switch</a> · <a href="#commands">Commands</a> · <a href="#architecture">Architecture</a> · <a href="README.md">简体中文</a>
 </p>
-
-<p align="center">
-  <strong>A Java coding agent for your terminal.</strong><br/>
-  Trace a bug, edit the code and try another fix from an earlier turn.<br/>
-  Preview file changes before restoring a workspace.
-</p>
-
-<p align="center"><a href="#install">Get started</a> · <a href="#inside-simplecli">How it works</a> · <a href="#commands">Commands</a> · <a href="#architecture">Architecture</a></p>
 
 <p align="center">
   <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI repairs a busy loop in a Java Worker. Empty claims drop from 73,812 to 16 in five seconds." /><br/>
-  A model fixes a reproduced Worker bug. An independent Linux check records <strong>73,812 → 16</strong> empty claims in five seconds. <a href="docs/demo-evidence.md">Replay the check</a>
+  SimpleCLI fixes a busy loop in a Java Worker. Empty claims in five seconds fell from <strong>73,812 to 16</strong>. <a href="docs/demo-evidence.md">Replay the check</a>
 </p>
 
 ## Install
@@ -63,15 +60,17 @@ Read the root pom.xml, explain each module and locate the CLI entry point. Do no
 
 ## Inside SimpleCLI
 
-### Try two fixes from one turn
+### Session tree and workspace restore
 
-Use `/tree` in an interactive ReAct session to find the turn where you diagnosed the problem. Switch back with `/switch <id>` to explore another approach. Add `--workspace` to review the file changes and confirm a restore. [Session tree and recovery](docs/phase-24-session-tree-workspace-restore.md)
+Redis and Caffeine share a starting point. Watch the conversation move to Redis while the files still use Caffeine. The workspace follows only after confirmation.
 
-```text
-Trace the idle Worker loop
-├── Try a fixed delay
-└── Wait for a queue notification  ← current branch
-```
+<p align="center">
+  <img src="img/simplecli-session-tree.gif" width="860" alt="Switching the conversation to Redis leaves cache=caffeine on disk. After reviewing three changes and confirming, cache.properties reads cache=redis." />
+</p>
+
+In a local inline ReAct session, run `/tree` and copy a node ID. Use `/switch <id>` for conversation only. To restore files too, run `/switch <id> --workspace`, review the changes and enter `yes`. Both branches stay available.
+
+[How the demo was recorded](docs/demo-evidence.md#cache-demo) · [Session tree and recovery](docs/phase-24-session-tree-workspace-restore.md)
 
 ### Edit independent files in parallel
 

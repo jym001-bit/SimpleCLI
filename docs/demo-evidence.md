@@ -40,6 +40,29 @@ python3 docs/demo/replay.py
 
 The first run should exceed 25 empty claims and report an assertion error. The second must record 1–25 claims in five seconds. Both must start an enqueued task within two seconds. A successful replay exits with code 0.
 
+<a id="cache-demo"></a>
+
+## 会话树与工作区恢复 / Session tree and workspace restore
+
+在临时项目中，沿用 [TreeCommandHandlerTest](../simple-coding-agent/src/test/java/com/simplecli/cli/TreeCommandHandlerTest.java) 的测试方式，通过固定模型响应创建缓存配置的两个分支。演示运行了项目的 `TreeCommandHandler` 和 `WorkspaceRestoreService`，并从本地终端读取 `yes`。动图按这次终端记录重新排版，简化提示和等待时间。顶部双栏和 Simi 动作是演示标注。节点 ID 仅适用于本次会话。
+
+The demo used scripted model responses to set up two branches in a temporary project. The actual command handlers switched the conversation and restored files after a local terminal confirmation. The GIF condenses the transcript and adds a status comparison and animated mascot.
+
+| 操作 / Step | 对话 / Conversation | 磁盘 / cache.properties |
+| --- | --- | --- |
+| `/tree` | Caffeine · `8cbe6c22` | `cache=caffeine` |
+| `/switch 42a76a55` | Redis · `42a76a55` | `cache=caffeine` |
+| `/switch 42a76a55 --workspace` 预览 | Redis | `cache=caffeine` |
+| `yes` | Redis | `cache=redis` |
+
+恢复后读取 `redis.conf` 得到 `port 6379`，并确认 `caffeine.conf` 已删除。再次查看会话树，两个分支仍位于 `30922bc3` 下。可以运行下面的离线测试验证双向恢复与手工修改冲突保护。测试使用临时文件和固定响应。
+
+Run this related offline regression for bidirectional restore and conflict protection. It uses its own temporary files and generated node IDs.
+
+```sh
+mvn -pl simple-coding-agent -am test "-DskipTests=false" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=TreeCommandHandlerTest#demoTempProjectTreeABidirectionalSwitchAndConflictRejection"
+```
+
 ## 此前演示归档 / Previous demo
 
 
