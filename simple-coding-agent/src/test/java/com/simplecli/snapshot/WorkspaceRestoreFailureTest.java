@@ -7,6 +7,8 @@ import com.simplecli.tool.WriteCoordinator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.BufferedReader;
@@ -30,6 +32,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -546,6 +550,44 @@ class WorkspaceRestoreFailureTest {
                         && "tree_switch".equals(entry.source()))
                 .count();
         assertEquals(1, switchCheckpoints, "已落盘检查点只保留一条，不能重复提交");
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void revertTurnThroughWindowsShortPathRestoresFiles() throws Exception {
+        Path real = project(tempDir, "WorkspaceAliasFixture").toRealPath();
+        // 用系统生成的 8.3 名称，不假定短名后缀，也不把临时目录拼进命令。
+        Process lookup = new ProcessBuilder("cmd.exe", "/d", "/u", "/c",
+                "for %I in (WorkspaceAliasFixture) do @echo %~fsI")
+                .directory(tempDir.toFile()).start();
+        assertTrue(lookup.waitFor(10, TimeUnit.SECONDS));
+        assertEquals(0, lookup.exitValue());
+        String output = new String(lookup.getInputStream().readAllBytes(), StandardCharsets.UTF_16LE).strip();
+        assertFalse(output.isEmpty());
+        Path alias = Path.of(output);
+        assertTrue(Files.isSameFile(real, alias));
+        org.junit.jupiter.api.Assumptions.assumeFalse(real.equals(alias), "此卷未生成 8.3 短路径");
+
+        Files.writeString(real.resolve("a.txt"), "before\n");
+        SessionTreeTestSupport.Harness h = harness(alias, "s-short-root");
+        h.writeTurn("edit", "a.txt", "after\n");
+        assertEquals("after\n", Files.readString(real.resolve("a.txt")));
+        String result = h.agent.getToolRegistry().executeTool("revert_turn", "{\"offset\":1}");
+        assertEquals("before\n", Files.readString(real.resolve("a.txt")), result);
+        assertFalse(h.index().state().baselineValid());
+        assertSame(WriteCoordinator.forRoot(real), WriteCoordinator.forRoot(alias));
+    }
+
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    void aliasAndRealRootShareOneReentrantWorkspaceLock() throws Exception {
+        Path real = project(tempDir, "real");
+        Path alias = Files.createSymbolicLink(tempDir.resolve("alias"), real);
+        WriteCoordinator first = WriteCoordinator.forRoot(alias);
+        WriteCoordinator second = WriteCoordinator.forRoot(real);
+        assertSame(first, second);
+        assertNotSame(first, WriteCoordinator.forRoot(project(tempDir, "other")));
+        assertEquals("done", first.withWorkspaceLock(() -> second.withWorkspaceLock(() -> "done")));
     }
 
     @Test

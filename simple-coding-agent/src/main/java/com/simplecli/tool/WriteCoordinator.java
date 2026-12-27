@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.channels.ClosedByInterruptException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -13,6 +14,7 @@ import java.nio.charset.Charset;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -47,7 +49,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  */
 public final class WriteCoordinator {
     private static final Logger log = LoggerFactory.getLogger(WriteCoordinator.class);
-    private static final Map<String, WriteCoordinator> BY_ROOT = new ConcurrentHashMap<>();
+    private static final Map<Path, WriteCoordinator> BY_ROOT = new ConcurrentHashMap<>();
 
     private final Path root;
     private final ReentrantReadWriteLock workspaceGate = new ReentrantReadWriteLock();
@@ -79,7 +81,19 @@ public final class WriteCoordinator {
     }
 
     public static WriteCoordinator forRoot(Path root) {
-        return BY_ROOT.computeIfAbsent(lockKeyString(root), key -> new WriteCoordinator(root));
+        // revert_turn 和快照服务会嵌套取锁。长路径、8.3 短路径和符号链接必须
+        // 共用同一个可重入锁，且锁文件不能依赖首次调用时传入的别名。
+        Path absolute = root.toAbsolutePath().normalize();
+        Path workspace;
+        try {
+            workspace = absolute.toRealPath();
+        } catch (NoSuchFileException missing) {
+            // 创建新项目时根目录可能尚不存在。
+            workspace = absolute;
+        } catch (IOException failure) {
+            throw new UncheckedIOException("无法确认工作区锁路径: " + absolute, failure);
+        }
+        return BY_ROOT.computeIfAbsent(workspace, WriteCoordinator::new);
     }
 
     /** 规范化锁键：绝对路径统一分隔符；大小写不敏感文件系统（dos 视图）上再统一小写。 */

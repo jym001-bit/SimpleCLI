@@ -26,11 +26,6 @@ jobs:
       - name: Test worker leases, workspace recovery and tool scheduling
         shell: pwsh
         run: |
-          # Use the same long path for JUnit workspaces and the Windows file-lock coordinator.
-          if ($IsWindows) {
-            $env:TEMP = $env:RUNNER_TEMP
-            $env:TMP = $env:RUNNER_TEMP
-          }
           $suites = @(
             'DurableTaskManagerTest', 'DurableTaskWorkerFailureTest', 'DurableTaskIdleTest'
             'WorkspaceRestoreSafetyTest', 'WorkspaceRestoreFailureTest', 'WorkspaceRecoveryHardeningTest'
