@@ -8,6 +8,7 @@ import com.simplecli.render.Renderer;
 import com.simplecli.tui.AnsiSeq;
 import com.simplecli.tui.BlockRegistry;
 import com.simplecli.tui.BottomStatusBar;
+import com.simplecli.tui.Simi;
 import com.simplecli.tui.FoldableBlock;
 import com.simplecli.tui.InlineActivityDisplay;
 import com.simplecli.tui.InlineDiffRenderer;
@@ -89,6 +90,7 @@ public final class InlineRenderer implements Renderer {
 
     @Override
     public void beginTurn() {
+        if (statusBar != null) statusBar.showPose(Simi.Pose.IDLE);
         synchronized (transcriptLock) {
             transcript.clear();
             renderedRows = 0;
@@ -173,6 +175,7 @@ public final class InlineRenderer implements Renderer {
     @Override
     public void beginThinking(String label) {
         if (activityDisplay != null && !closed) {
+            statusBar.showPose(Simi.Pose.THINKING);
             activityDisplay.begin(label);
         }
     }
@@ -310,6 +313,7 @@ public final class InlineRenderer implements Renderer {
         if (toolCalls == null || toolCalls.isEmpty()) {
             return;
         }
+        if (statusBar != null) statusBar.showPose(Simi.Pose.WORKING);
         Map<String, List<LlmClient.ToolCall>> grouped = ToolCallRenderer.group(toolCalls);
         FoldableBlock block = new FoldableBlock(out,
                 ToolCallRenderer.collapsedHeader(grouped),
@@ -322,6 +326,10 @@ public final class InlineRenderer implements Renderer {
             renderedRows += estimateRows(rendered);
             emit(rendered);
         }
+    }
+
+    public void finishTask(boolean completed) {
+        if (statusBar != null) statusBar.showPose(completed ? Simi.Pose.DONE : Simi.Pose.IDLE);
     }
 
     @Override

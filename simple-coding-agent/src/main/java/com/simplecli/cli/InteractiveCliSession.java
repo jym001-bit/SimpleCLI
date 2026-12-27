@@ -5,6 +5,7 @@ import com.simplecli.agent.AgentOrchestrator;
 import com.simplecli.agent.ExecutionOutcome;
 import com.simplecli.agent.PlanExecuteAgent;
 import com.simplecli.agent.TaskContract;
+import com.simplecli.agent.TaskAcceptance;
 import com.simplecli.agent.TaskUnderstandingEngine;
 import com.simplecli.browser.BrowserConnectivityCheck;
 import com.simplecli.browser.BrowserGuard;
@@ -1137,6 +1138,13 @@ final class InteractiveCliSession {
                 if (outcome.acceptance() != null) {
                     ui.println(outcome.acceptance().terminalSummary());
                     ui.println();
+                }
+                if (renderer instanceof InlineRenderer inline) {
+                    boolean completed = outcome.reason() == ExecutionOutcome.Reason.COMPLETED
+                            && (outcome.acceptance() == null
+                            || outcome.acceptance().verdict() == TaskAcceptance.Verdict.VERIFIED
+                            || outcome.acceptance().verdict() == TaskAcceptance.Verdict.UNVERIFIABLE);
+                    inline.finishTask(completed);
                 }
                 if (!treeTurnNotice.isBlank()) {
                     ui.println(treeTurnNotice.trim());

@@ -11,6 +11,11 @@ import org.jline.utils.Status;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -63,6 +68,15 @@ public final class BottomStatusBar implements AutoCloseable {
 
     private final Terminal terminal;
     private final PrintStream out;
+    private final ScheduledExecutorService animation = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "simplecli-simi");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private ScheduledFuture<?> ticker;
+    private Simi.Pose pose = Simi.Pose.IDLE;
+    private int frame;
+    private boolean pendingThinking;
     private volatile StatusInfo current;
     private Status status;
     private Terminal.SignalHandler previousWinchHandler;
@@ -121,7 +135,8 @@ public final class BottomStatusBar implements AutoCloseable {
     }
 
     /** 在即将读取输入时刷新 JLine dock；光标和输入行位置由 LineReader 管理。 */
-    public void prepareInputLine() {
+    public synchronized void prepareInputLine() {
+        if (pose != Simi.Pose.DONE && pose != Simi.Pose.IDLE) showPose(Simi.Pose.IDLE);
         renderDock();
         moveCursorToDockInputRow();
     }
@@ -131,7 +146,62 @@ public final class BottomStatusBar implements AutoCloseable {
         renderDock();
     }
 
-    private void renderDock() {
+    public synchronized void showPose(Simi.Pose next) {
+        if (closed || status == null || !AnsiStyle.isEnabled()) return;
+        // 快速工具往往几毫秒就返回，先让两只爪子各动一次。
+        if (next == Simi.Pose.THINKING && pose == Simi.Pose.WORKING && frame < 2) {
+            pendingThinking = true;
+            return;
+        }
+        pendingThinking = false;
+        if (ticker != null) ticker.cancel(false);
+        pose = next;
+        frame = 0;
+        renderDock();
+        if (next != Simi.Pose.IDLE) {
+            ticker = animation.scheduleWithFixedDelay(this::advance, 140, 140, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private synchronized void advance() {
+        if (closed || pose == Simi.Pose.IDLE) return;
+        frame++;
+        if (pendingThinking && frame >= 2) {
+            showPose(Simi.Pose.THINKING);
+            return;
+        }
+        if (pose == Simi.Pose.DONE && frame >= 5) {
+            ticker.cancel(false);
+            return;
+        }
+        renderDock();
+    }
+
+    private List<AttributedString> dockLines(StatusInfo info, Size size) {
+        int columns = size.getColumns();
+        if (pose == Simi.Pose.IDLE || columns < 76 || size.getRows() < 22) {
+            return formatStatusLines(info, columns);
+        }
+        List<AttributedString> details = formatStatusLines(info, columns - 22);
+        String title = switch (pose) {
+            case THINKING -> " Thinking";
+            case WORKING -> " Running tools";
+            case DONE -> " Response complete";
+            default -> "";
+        };
+        List<AttributedString> rows = new ArrayList<>();
+        for (String pixels : Simi.lines(pose, frame)) {
+            AttributedStringBuilder row = new AttributedStringBuilder();
+            row.append("  ").append(AttributedString.fromAnsi(pixels)).append("  ");
+            int index = rows.size();
+            if (index == 1) row.append(title, PHASE_IDLE_STYLE.bold());
+            if (index == 3 || index == 4) row.append(details.get(index - 3));
+            rows.add(row.toAttributedString());
+        }
+        return rows;
+    }
+
+    private synchronized void renderDock() {
         StatusInfo info = current;
         Status dock = status;
         if (info == null || dock == null || closed || !started) {
@@ -142,18 +212,17 @@ public final class BottomStatusBar implements AutoCloseable {
             // Status 缓存的是创建时的终端尺寸，缩放后不同步就会按旧行数保留底部区域，
             // 而输入行按新行数定位，光标会落进 dock，正文从此叠在最后一行。尺寸没变时这是空操作。
             dock.resize(size);
-            dock.update(formatStatusLines(info, size.getColumns()));
+            dock.update(dockLines(info, size));
         }
     }
 
-    private void moveCursorToDockInputRow() {
+    private synchronized void moveCursorToDockInputRow() {
         StatusInfo info = current;
         if (info == null || closed || !started) {
             return;
         }
         int rows = TerminalCapabilities.safeSize(terminal).getRows();
-        int cols = TerminalCapabilities.safeSize(terminal).getColumns();
-        int dockRows = formatStatusLines(info, cols).size() + 1; // JLine Status border.
+        int dockRows = dockLines(info, TerminalCapabilities.safeSize(terminal)).size() + 1; // JLine Status border.
         int inputRow = inputDockRow(rows, dockRows);
         synchronized (out) {
             terminal.puts(InfoCmp.Capability.cursor_address, inputRow, 0);
@@ -167,6 +236,7 @@ public final class BottomStatusBar implements AutoCloseable {
             return;
         }
         closed = true;
+        animation.shutdownNow();
         Status dock = status;
         status = null;
         if (dock != null) {
