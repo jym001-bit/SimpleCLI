@@ -47,6 +47,10 @@
         <jsoup.version>1.18.1</jsoup.version>
         <mockito.version>5.11.0</mockito.version>
         <lanterna.version>3.1.3</lanterna.version>
+        <!-- 测试 JVM 的启动参数，由下面 surefire 的 argLine 引用。net.bytebuddy.experimental 让
+             Mockito 5.11 的 Byte Buddy 在 JDK 23+ 上仍可创建 mock（官方只支持到 Java 22）；
+             它只作用于 surefire fork 出来的测试 JVM，测试里另外 fork 的子 JVM 不受影响。 -->
+        <surefire.argLine>-Dfile.encoding=UTF-8 -Dnet.bytebuddy.experimental=true</surefire.argLine>
     </properties>
 
     <dependencyManagement>
@@ -197,7 +201,7 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.2.5</version>
                     <configuration>
-                        <argLine>-Dfile.encoding=UTF-8</argLine>
+                        <argLine>${surefire.argLine}</argLine>
                         <skipTests>${skipTests}</skipTests>
                         <environmentVariables>
                             <LANGFUSE_ENABLED>false</LANGFUSE_ENABLED>
@@ -231,7 +235,7 @@
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-surefire-plugin</artifactId>
                         <configuration>
-                            <argLine>-Dfile.encoding=UTF-8</argLine>
+                            <argLine>${surefire.argLine}</argLine>
                             <excludes>
                                 <!-- 慢测试保留给全量 mvn test；日常 quick 回归跳过外部进程 / 网络超时 / 命令超时路径。 -->
                                 <exclude>**/mcp/McpServerManagerTest.java</exclude>
@@ -257,7 +261,7 @@
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-surefire-plugin</artifactId>
                         <configuration>
-                            <argLine>-Dfile.encoding=UTF-8</argLine>
+                            <argLine>${surefire.argLine}</argLine>
                             <includes>
                                 <include>**/cli/MainInputNormalizationTest.java</include>
                                 <include>**/hitl/RendererHitlHandlerTest.java</include>
