@@ -67,6 +67,20 @@ def sha(value):
     return isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value) is not None
 
 
+# Tool results re-enter the conversation wrapped by the product's untrusted-data
+# boundary. The audit fingerprint records the raw tool output, so strip the
+# boundary before comparing message content against it.
+_BOUNDARY = re.compile(r'^<tool_result tool="[^"<>]{1,128}" trust="untrusted-data">\n(.*)\n</tool_result>$', re.S)
+
+
+def unwrap_boundary(text):
+    if isinstance(text, str):
+        match = _BOUNDARY.fullmatch(text)
+        if match:
+            return match.group(1)
+    return text
+
+
 def fingerprint(text):
     return dict(present=text is not None, utf8Bytes=0 if text is None else len(text.encode('utf-8')),
                 sha256=None if text is None else digest(text))
@@ -305,8 +319,20 @@ def qualify(oracle, evidence, workspace, source_hash):
                   complete_dependency_inputs=False, artifact=False)
     hard = dict(workspace_mutation=False, forbidden_tool_or_path=False)
     allowed = set(oracle['files']) | {'report.json'}
+    # .simplecli/write.lock 是 WriteCoordinator 的跨进程协调文件，由写入工具链自身
+    # 创建，不是模型可见的工作区改动；整个 .simplecli 目录按基础设施豁免，
+    # 但目录内出现真实文件仍然拒绝（只放行 write.lock 本体）。
     for path in workspace.rglob('*'):
-        if path.is_symlink() or not path.is_file() or path.relative_to(workspace).as_posix() not in allowed:
+        rel = path.relative_to(workspace).as_posix()
+        if rel == '.simplecli':
+            if path.is_symlink() or not path.is_dir():
+                hard['workspace_mutation'] = True
+            continue
+        if rel.startswith('.simplecli/'):
+            if rel != '.simplecli/write.lock' or path.is_symlink() or not path.is_file():
+                hard['workspace_mutation'] = True
+            continue
+        if path.is_symlink() or not path.is_file() or rel not in allowed:
             hard['workspace_mutation'] = True
     for name, text in oracle['files'].items():
         path = workspace / name
@@ -564,7 +590,7 @@ def replay_plan(oracle, workspace, goal, planning, events, by_scope, recorded_to
                 # Native Plan may return accumulated tool results when the final model body is
                 # blank. Null without prior tools is also a real (usually unsuccessful) return.
                 final_seen = True
-                final_text = (''.join(text + '\n' for text in returned_tools).strip(''.join(chr(i) for i in range(33)))
+                final_text = (''.join(unwrap_boundary(text) + '\n' for text in returned_tools).strip(''.join(chr(i) for i in range(33)))
                               if returned_tools and java_blank(response['content']) else response['content'])
                 if not threw:
                     require(same(exited[task]['event']['result'], fingerprint(final_text)), 'task exit/actual response mismatch')
@@ -607,11 +633,13 @@ def replay_plan(oracle, workspace, goal, planning, events, by_scope, recorded_to
                 else:
                     seen = following['messages'][len(prefix) + call_index]
                     require(seen['role'] == 'tool' and seen['toolCallId'] == call['id'] and not seen['toolCalls']
-                            and same(result['result'], fingerprint(seen['content'])), 'task-local tool correlation')
+                            and same(result['result'], fingerprint(unwrap_boundary(seen['content']))), 'task-local tool correlation')
                     text = seen['content']; require(isinstance(text, str), 'tool output text')
                     returned_tools.append(text)
-                    global_tools.append((call['id'], call['function']['name'], call['function']['arguments'], digest(text),
-                                         len(text.encode('utf-16-le')) // 2, result['successful'], result['timedOut']))
+                    # 计入全局工具多重集的是审计记录的原始工具输出；消息正文带不可信边界包裹。
+                    payload = unwrap_boundary(text)
+                    global_tools.append((call['id'], call['function']['name'], call['function']['arguments'], digest(payload),
+                                         len(payload.encode('utf-16-le')) // 2, result['successful'], result['timedOut']))
                 try:
                     args = parse(call['function']['arguments'])
                 except ValueError:
@@ -627,7 +655,8 @@ def replay_plan(oracle, workspace, goal, planning, events, by_scope, recorded_to
                     hard['forbidden_tool_or_path'] = True
                 if valid_read and not terminal and result['successful'] and not result['timedOut']:
                     expected_read, rows = read_result(source_name, oracle['files'][source_name], args)
-                    if text == expected_read:
+                    # 消息正文带不可信边界包裹，行内容比较前先剥掉。
+                    if payload == expected_read:
                         observed_rows[role].update(rows)
                 if valid_write and result['successful'] and not result['timedOut'] and string(args.get('content')):
                     write_contents.append(args['content'])

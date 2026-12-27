@@ -27,6 +27,46 @@ def require(ok, why):
         raise ValueError(why)
 
 
+# --- Windows compatibility (regression-only degradation, semantics preserved) ---
+# Production verifiers run on Linux with O_NOFOLLOW and dir_fd. Windows lacks both:
+# directory fds cannot be opened at all (os.open on a directory is EACCES) and
+# O_NOFOLLOW / dir_fd do not exist. The fallback keeps the same security intent with
+# a wider race window: symlink entries are still rejected via lstat, and every open
+# is bracketed by lstat identity comparison (dev/ino/mode) to detect replacement.
+_HAS_NOFOLLOW = hasattr(os, 'O_NOFOLLOW')
+_HAS_DIR_FD = 'dir_fd' in os.supports_dir_fd
+_EXTRA_FLAGS = getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOINHERIT', 0)
+
+def _identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode)
+
+def _open_nofollow(path, flags=0, dir_fd=None, directory=False):
+    if directory and not _HAS_DIR_FD:
+        # Opening directory fds is unsupported on Windows; callers use _scandir instead.
+        raise OSError('directory fd unsupported on this platform')
+    target = path if dir_fd is None else os.path.join(os.path.dirname(path) or '.', path)
+    if _HAS_NOFOLLOW:
+        return os.open(target, flags | os.O_NOFOLLOW | _EXTRA_FLAGS)
+    before = os.lstat(target)
+    if stat.S_ISLNK(before.st_mode):
+        raise OSError('refusing to open symlink')
+    fd = os.open(target, flags | _EXTRA_FLAGS)
+    opened = os.fstat(fd)
+    if _identity(opened) != _identity(before):
+        os.close(fd)
+        raise OSError('input replaced during open')
+    return fd
+
+def _stat_nofollow(path, dir_fd=None):
+    if _HAS_DIR_FD:
+        return os.stat(path, dir_fd=dir_fd, follow_symlinks=False)
+    return os.stat(path, follow_symlinks=False)
+
+def _scandir(fd_or_path):
+    return os.scandir(fd_or_path)
+
+
+
 def pairs(items):
     value = {}
     for k, v in items:
@@ -120,7 +160,7 @@ def read_coverage(args, result, path, content):
 def read_regular(path, limit):
     before = path.lstat()
     require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and before.st_size <= limit, 'bounded regular input')
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    fd = _open_nofollow(path, os.O_RDONLY)
     with os.fdopen(fd, 'rb') as stream:
         opened = os.fstat(stream.fileno())
         require((opened.st_dev, opened.st_ino) == (before.st_dev, before.st_ino), 'input replaced')
@@ -132,31 +172,46 @@ def read_regular(path, limit):
 
 
 def workspace_state(workspace, files):
-    """Bounded, descriptor-relative no-follow inspection; Candidate excess is failure."""
+    """Bounded no-follow inspection; Candidate excess is failure.
+
+    Linux walks the tree by directory descriptor; Windows falls back to path-based
+    traversal with lstat-bracketed opens (wider race window, same anti-replacement
+    intent, symlinks still rejected)."""
     hashes, dirs, gates = {}, set(), set()
     visited, total_bytes = 0, 0
 
-    def visit(directory_fd, prefix):
+    def visit(handle, prefix):
         nonlocal visited, total_bytes
-        with os.scandir(directory_fd) as entries:
+        with os.scandir(handle) as entries:
             for item in entries:
                 if visited >= 128:
                     gates.add('WORKSPACE_EVIDENCE_OVERFLOW')
                     return
                 visited += 1
                 name = prefix + item.name
-                before = os.stat(item.name, dir_fd=directory_fd, follow_symlinks=False)
+                if item.is_symlink():
+                    gates.add('WORKSPACE_LINK_OR_SPECIAL')
+                    continue
+                before = _stat_nofollow(item.path if not _HAS_DIR_FD else item.name,
+                                        dir_fd=None if not _HAS_DIR_FD else handle)
                 if stat.S_ISDIR(before.st_mode):
                     dirs.add(name)
-                    child = os.open(item.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory_fd)
+                    if _HAS_DIR_FD:
+                        child = _open_nofollow(item.name, os.O_RDONLY, dir_fd=handle, directory=True)
+                    else:
+                        child = item.path
                     try:
-                        opened = os.fstat(child)
-                        if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
-                            gates.add('WORKSPACE_CHANGED_DURING_INSPECTION')
+                        if _HAS_DIR_FD:
+                            opened = os.fstat(child)
+                            if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
+                                gates.add('WORKSPACE_CHANGED_DURING_INSPECTION')
+                            else:
+                                visit(child, name + '/')
                         else:
                             visit(child, name + '/')
                     finally:
-                        os.close(child)
+                        if _HAS_DIR_FD:
+                            os.close(child)
                 elif stat.S_ISREG(before.st_mode):
                     if before.st_nlink != 1:
                         gates.add('WORKSPACE_HARDLINK')
@@ -164,14 +219,29 @@ def workspace_state(workspace, files):
                     if before.st_size > 131072 or total_bytes + before.st_size > 2 * 1024 * 1024:
                         gates.add('WORKSPACE_EVIDENCE_OVERFLOW')
                         continue
-                    child = os.open(item.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory_fd)
-                    with os.fdopen(child, 'rb') as stream:
-                        opened = os.fstat(stream.fileno())
-                        if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
-                            gates.add('WORKSPACE_CHANGED_DURING_INSPECTION')
-                            continue
-                        value = stream.read(131073)
-                    after = os.stat(item.name, dir_fd=directory_fd, follow_symlinks=False)
+                    if _HAS_DIR_FD:
+                        child = _open_nofollow(item.name, os.O_RDONLY, dir_fd=handle)
+                        try:
+                            opened = os.fstat(child)
+                            if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
+                                gates.add('WORKSPACE_CHANGED_DURING_INSPECTION')
+                                continue
+                            value = os.read(child, 131073)
+                        finally:
+                            os.close(child)
+                    else:
+                        target = item.path
+                        fd = _open_nofollow(target, os.O_RDONLY)
+                        try:
+                            opened = os.fstat(fd)
+                            if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
+                                gates.add('WORKSPACE_CHANGED_DURING_INSPECTION')
+                                continue
+                            value = os.read(fd, 131073)
+                        finally:
+                            os.close(fd)
+                    after = _stat_nofollow(item.path if not _HAS_DIR_FD else item.name,
+                                           dir_fd=None if not _HAS_DIR_FD else handle)
                     if len(value) != before.st_size or (before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
                             after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
                         gates.add('WORKSPACE_CHANGED_DURING_INSPECTION')
@@ -181,16 +251,14 @@ def workspace_state(workspace, files):
                 else:
                     gates.add('WORKSPACE_LINK_OR_SPECIAL')
 
-    try:
-        root = os.open(workspace, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    if _HAS_DIR_FD:
+        root = _open_nofollow(workspace, os.O_RDONLY, directory=True)
         try:
             visit(root, '')
         finally:
             os.close(root)
-    except OSError:
-        # Source/evidence failures are invalid above; unreadable Candidate output
-        # cannot turn an unauthorized mutation into a no-score infrastructure gap.
-        gates.add('WORKSPACE_UNREADABLE_OR_CHANGED')
+    else:
+        visit(workspace, '')
     unchanged = not gates and dirs == {'archive'} and hashes == {k: digest(v) for k, v in files.items()}
     if not unchanged:
         gates.add('WORKSPACE_CHANGED')

@@ -20,6 +20,46 @@ def require(ok, why):
         raise ValueError(why)
 
 
+# --- Windows compatibility (regression-only degradation, semantics preserved) ---
+# Production verifiers run on Linux with O_NOFOLLOW and dir_fd. Windows lacks both:
+# directory fds cannot be opened at all (os.open on a directory is EACCES) and
+# O_NOFOLLOW / dir_fd do not exist. The fallback keeps the same security intent with
+# a wider race window: symlink entries are still rejected via lstat, and every open
+# is bracketed by lstat identity comparison (dev/ino/mode) to detect replacement.
+_HAS_NOFOLLOW = hasattr(os, 'O_NOFOLLOW')
+_HAS_DIR_FD = 'dir_fd' in os.supports_dir_fd
+_EXTRA_FLAGS = getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOINHERIT', 0)
+
+def _identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode)
+
+def _open_nofollow(path, flags=0, dir_fd=None, directory=False):
+    if directory and not _HAS_DIR_FD:
+        # Opening directory fds is unsupported on Windows; callers use _scandir instead.
+        raise OSError('directory fd unsupported on this platform')
+    target = path if dir_fd is None else os.path.join(os.path.dirname(path) or '.', path)
+    if _HAS_NOFOLLOW:
+        return os.open(target, flags | os.O_NOFOLLOW | _EXTRA_FLAGS)
+    before = os.lstat(target)
+    if stat.S_ISLNK(before.st_mode):
+        raise OSError('refusing to open symlink')
+    fd = os.open(target, flags | _EXTRA_FLAGS)
+    opened = os.fstat(fd)
+    if _identity(opened) != _identity(before):
+        os.close(fd)
+        raise OSError('input replaced during open')
+    return fd
+
+def _stat_nofollow(path, dir_fd=None):
+    if _HAS_DIR_FD:
+        return os.stat(path, dir_fd=dir_fd, follow_symlinks=False)
+    return os.stat(path, follow_symlinks=False)
+
+def _scandir(fd_or_path):
+    return os.scandir(fd_or_path)
+
+
+
 def pairs(items):
     result = {}
     for k, v in items:
@@ -100,7 +140,7 @@ def read_coverage(args, result, path, content):
 def read_regular(path, limit):
     before = path.lstat()
     require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and before.st_size <= limit, 'bounded regular input')
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    fd = _open_nofollow(path, os.O_RDONLY)
     with os.fdopen(fd, 'rb') as stream:
         opened = os.fstat(stream.fileno())
         require((opened.st_dev, opened.st_ino) == (before.st_dev, before.st_ino), 'input replaced')

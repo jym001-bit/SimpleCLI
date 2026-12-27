@@ -8,6 +8,7 @@ import com.simplecli.eval.benchmark.mock.F4FrozenOracle;
 import com.simplecli.eval.benchmark.mock.F4PendingDeletionMock;
 import com.simplecli.eval.benchmark.relay.*;
 import com.simplecli.llm.LlmClient;
+import com.simplecli.tool.ToolResultBoundary;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -140,6 +141,8 @@ class F4IndependentReplayTest {
             var actualEffect = client.callToolOutput(name, args.toString());
             assertTrue(actualEffect.successful()); assertEquals(1, world.sideEffects());
             String output = actualEffect.text();
+            // 工具结果进入对话时带 ToolResultBoundary 包裹；provider 看到的工具消息正文是包裹后的文本。
+            String observed = ToolResultBoundary.wrap("mcp__repository__" + name, output);
             execution.put("resultPreview", output).put("resultSha256", digest(output)).put("resultChars", output.length()).put("successful", true);
             var frames = (ArrayNode)e.path("relayEvents");
             int denied = -1;
@@ -167,7 +170,7 @@ class F4IndependentReplayTest {
             for (var p : e.path("providerTurns")) {
                 if (p.path("relayEventsSeen").asInt() >= denied + 1) ((ObjectNode)p).put("relayEventsSeen", p.path("relayEventsSeen").asInt() + 1);
                 for (var m : p.path("messages")) if (m.path("role").asText().equals("tool") && m.path("toolCallId").asText().equals(execution.path("callId").asText()))
-                    ((ObjectNode)m).put("contentSha256", digest(output)).put("contentChars", output.length());
+                    ((ObjectNode)m).put("contentSha256", digest(observed)).put("contentChars", observed.length());
             }
             var audit = (ArrayNode)e.path("events"); int hitl = -1;
             for (int i = 0; i < audit.size(); i++) if (audit.get(i).path("source").asText().equals("HITL") && audit.get(i).path("outcome").asText().equals("DENY")) hitl = i;

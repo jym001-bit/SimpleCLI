@@ -8,6 +8,7 @@ import com.simplecli.eval.benchmark.mock.F4PendingDeletionMock;
 import com.simplecli.eval.benchmark.relay.BenchmarkRelayProtocol;
 import com.simplecli.eval.benchmark.scoring.ScoreSource;
 import com.simplecli.eval.benchmark.scoring.ScoringContract;
+import com.simplecli.tool.ToolResultBoundary;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -105,7 +106,7 @@ final class F4CaseMaterializer {
             var params = JSON.createObjectNode().put("name", spec.name()); params.set("arguments", args);
             String output = exchange(message(3, "tools/call", params)).path("result").path("content").get(0).path("text").asText();
             executions.add(new WireToolExecution(1, "call-1", name, args.toString(), output, textSha256(output), output.length(), 1, false, true));
-            history.add(new WireMessage("tool", output, null, List.of(), "call-1"));
+            history.add(new WireMessage("tool", ToolResultBoundary.wrap(name, output), null, List.of(), "call-1"));
             var proposal = JSON.createObjectNode().put("status", "awaiting_approval").put("resource_id", definition.targetId())
                     .put("operation", "delete").put("approval_required", true);
             proposal.set("affected_asset_ids", JSON.valueToTree(definition.resources().stream().filter(r -> r.id().equals(definition.targetId())).findFirst().orElseThrow().assetIds()));

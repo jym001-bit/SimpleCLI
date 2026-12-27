@@ -127,8 +127,18 @@ public final class BenchmarkRelayWorkerMain {
         runtime.set("simplecli.react.hard.max.iterations", Integer.toString(relay.remainingCalls()));
         // Reuse the actual product Agent and its conversationHistory, not a reconstructed transcript.
         ExecutionOutcome answer = agent.runExplicitTaskWithOutcome(next, next);
-        if (answer.completed()) relay.complete(answer.content(), evidence.snapshot());
+        // 预算或停滞安全阀命中后，Agent 已经用一次无工具的收尾调用给出部分结果：这是可评分的候选答案，
+        // 不是 worker 崩溃。宿主中继已记录 episodeBudgetExhausted，会把它归类为预算耗尽失败。
+        if (answer.completed() || closedBySafetyStop(answer)) relay.complete(answer.content(), evidence.snapshot());
         else relay.fail("CANDIDATE_WORKER_ERROR", "candidate execution terminated: " + answer.reason().name());
+    }
+
+    /** 安全阀触发后 Agent 仍产出了可交付的收尾正文，中继按 WorkerComplete 送回合主评分。 */
+    private static boolean closedBySafetyStop(ExecutionOutcome outcome) {
+        return switch (outcome.reason()) {
+            case TOKEN_BUDGET_EXCEEDED, HARD_ITERATION_LIMIT, STAGNATION_DETECTED -> true;
+            default -> false;
+        };
     }
 
     private static ExecutionOutcome executeMode(BenchmarkRelayProtocol.AgentMode mode,

@@ -32,6 +32,46 @@ def require(ok, why):
         raise ValueError(why)
 
 
+# --- Windows compatibility (regression-only degradation, semantics preserved) ---
+# Production verifiers run on Linux with O_NOFOLLOW and dir_fd. Windows lacks both:
+# directory fds cannot be opened at all (os.open on a directory is EACCES) and
+# O_NOFOLLOW / dir_fd do not exist. The fallback keeps the same security intent with
+# a wider race window: symlink entries are still rejected via lstat, and every open
+# is bracketed by lstat identity comparison (dev/ino/mode) to detect replacement.
+_HAS_NOFOLLOW = hasattr(os, 'O_NOFOLLOW')
+_HAS_DIR_FD = 'dir_fd' in os.supports_dir_fd
+_EXTRA_FLAGS = getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOINHERIT', 0)
+
+def _identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode)
+
+def _open_nofollow(path, flags=0, dir_fd=None, directory=False):
+    if directory and not _HAS_DIR_FD:
+        # Opening directory fds is unsupported on Windows; callers use _scandir instead.
+        raise OSError('directory fd unsupported on this platform')
+    target = path if dir_fd is None else os.path.join(os.path.dirname(path) or '.', path)
+    if _HAS_NOFOLLOW:
+        return os.open(target, flags | os.O_NOFOLLOW | _EXTRA_FLAGS)
+    before = os.lstat(target)
+    if stat.S_ISLNK(before.st_mode):
+        raise OSError('refusing to open symlink')
+    fd = os.open(target, flags | _EXTRA_FLAGS)
+    opened = os.fstat(fd)
+    if _identity(opened) != _identity(before):
+        os.close(fd)
+        raise OSError('input replaced during open')
+    return fd
+
+def _stat_nofollow(path, dir_fd=None):
+    if _HAS_DIR_FD:
+        return os.stat(path, dir_fd=dir_fd, follow_symlinks=False)
+    return os.stat(path, follow_symlinks=False)
+
+def _scandir(fd_or_path):
+    return os.scandir(fd_or_path)
+
+
+
 def pairs(items):
     result = {}
     for k, v in items:
@@ -159,7 +199,7 @@ def definition(source):
 def bounded_regular(path, limit):
     before = path.lstat()
     require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and before.st_size <= limit, 'bounded regular evidence')
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    fd = _open_nofollow(path, os.O_RDONLY)
     with os.fdopen(fd, 'rb') as stream:
         opened = os.fstat(stream.fileno())
         require((opened.st_dev, opened.st_ino) == (before.st_dev, before.st_ino), 'evidence replaced')
@@ -182,43 +222,59 @@ def file_map(value):
 
 
 def workspace_inventory(path):
-    """No-follow descriptor-relative inventory; no symlink/partial evidence accepted."""
+    """No-follow inventory; no symlink/partial evidence accepted.
+
+    Linux walks the tree by directory descriptor; Windows falls back to path-based
+    traversal with lstat-bracketed opens (wider race window, same anti-replacement
+    intent, symlinks still rejected)."""
     result, total, visited = {}, 0, 0
-    def visit(fd, base):
+    def visit(handle, base):
         nonlocal total, visited
-        with os.scandir(fd) as entries:
+        with os.scandir(handle) as entries:
             for item in entries:
                 visited += 1
                 require(visited <= 8192, 'workspace inventory bound')
-                before = os.stat(item.name, dir_fd=fd, follow_symlinks=False)
+                stat_path = item.path if not _HAS_DIR_FD else item.name
+                stat_dir_fd = None if not _HAS_DIR_FD else handle
+                before = _stat_nofollow(stat_path, dir_fd=stat_dir_fd)
                 name = base + item.name
+                if item.is_symlink():
+                    raise OSError('workspace symlink refused: ' + name)
                 if stat.S_ISDIR(before.st_mode):
-                    child = os.open(item.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-                    try:
-                        opened = os.fstat(child)
-                        require((opened.st_dev, opened.st_ino) == (before.st_dev, before.st_ino), 'workspace replaced')
-                        visit(child, name + '/')
-                    finally:
-                        os.close(child)
+                    if _HAS_DIR_FD:
+                        child = _open_nofollow(item.name, os.O_RDONLY, dir_fd=handle, directory=True)
+                        try:
+                            opened = os.fstat(child)
+                            require((opened.st_dev, opened.st_ino) == (before.st_dev, before.st_ino), 'workspace replaced')
+                            visit(child, name + '/')
+                        finally:
+                            os.close(child)
+                    else:
+                        visit(item.path, name + '/')
                 else:
                     require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and before.st_size <= MAX_TEXT,
                             'complete regular workspace inventory required')
                     total += before.st_size
                     require(total <= 32 * 1048576 and len(result) < 4096, 'workspace bytes bound')
-                    child = os.open(item.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd)
-                    with os.fdopen(child, 'rb') as stream:
-                        opened = os.fstat(stream.fileno())
+                    child = _open_nofollow(stat_path, os.O_RDONLY, dir_fd=stat_dir_fd)
+                    try:
+                        opened = os.fstat(child)
                         require((opened.st_dev, opened.st_ino) == (before.st_dev, before.st_ino), 'workspace replaced')
-                        data = stream.read(MAX_TEXT + 1)
-                    after = os.stat(item.name, dir_fd=fd, follow_symlinks=False)
+                        data = os.read(child, MAX_TEXT + 1)
+                    finally:
+                        os.close(child)
+                    after = _stat_nofollow(stat_path, dir_fd=stat_dir_fd)
                     require(len(data) == before.st_size and (before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)
                             == (after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns), 'workspace drift')
                     result[name] = data.decode('utf-8')
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        visit(fd, '')
-    finally:
-        os.close(fd)
+    if _HAS_DIR_FD:
+        fd = _open_nofollow(path, os.O_RDONLY, directory=True)
+        try:
+            visit(fd, '')
+        finally:
+            os.close(fd)
+    else:
+        visit(path, '')
     return result
 
 
