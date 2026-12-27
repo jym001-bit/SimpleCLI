@@ -128,6 +128,9 @@ class ToolRegistryTest {
 
     @Test
     void commandSandboxBuildsEscapedSeatbeltProfileAndDirectArgv(@TempDir Path tempDir) throws Exception {
+        // Windows 文件名不允许双引号，反斜杠又是路径分隔符，这份用例的目录名只在类 Unix 文件系统上成立。
+        assumeTrue(!System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win"),
+                "Seatbelt escaping fixture needs a POSIX file name");
         Path workspace = Files.createDirectory(tempDir.resolve("workspace-quote\"-slash\\"));
         CommandSandbox sandbox = new CommandSandbox(
                 workspace,
