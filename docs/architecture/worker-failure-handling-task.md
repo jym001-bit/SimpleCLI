@@ -2,7 +2,7 @@
 
 ## 给执行 Agent
 
-请在 D:\pailcli\simplecli-main 完成以下两项代码修复、离线测试和交付报告。先看 AGENTS.md 和 docs/architecture/worker-idle-pending-directory-report.md，核对当前方法与工作区。以下是静态审查结果及拟实施方案，故障路径需要测试复现。
+请在 . 完成以下两项代码修复、离线测试和交付报告。先看 AGENTS.md 和 docs/architecture/worker-idle-pending-directory-report.md，核对当前方法与工作区。以下是静态审查结果及拟实施方案，故障路径需要测试复现。
 
 编写时 HEAD 为 283342b。**上一轮空闲等待和恢复加固仍在工作区**，DurableTaskManager.java 已修改，DurableTaskIdleTest.java 等文件尚未跟踪。使用当前磁盘版本，不要从 HEAD 还原。先记录 git status、现有测试和本轮涉及文件。保留其他修改，不切分支、不重置、不自动推送。只使用临时目录、独立 SQLite 数据库和无副作用的假任务，不启动真实模型、Docker 或正式评测。
 

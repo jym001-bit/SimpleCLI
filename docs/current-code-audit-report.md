@@ -1,7 +1,7 @@
 # 当前代码测试与问题审查报告
 
 - 日期：2026-11-16（Asia/Shanghai）
-- 仓库：`D:\pailcli\simplecli-main`
+- 仓库：`.`
 - 分支：`safety-model`
 - HEAD：`aa06ffcf96b7e1b64019175a2852e6922b8d0814`
 - 环境：Java 23.0.2，Maven 3.9.14，Windows 11，PowerShell

@@ -89,7 +89,7 @@
 在项目目录打开 PowerShell，推荐使用 PowerShell 7（`pwsh`）。现有离线脚本使用 `[Convert]::ToHexString`，Windows PowerShell 5.1 可能不支持。
 
 ```powershell
-Set-Location D:\pailcli\simplecli-main
+Set-Location .
 $PSVersionTable.PSVersion
 java -version
 mvn -version
@@ -104,7 +104,7 @@ git status --short
 以下是待你执行的命令，本次文档整理没有运行它们。首次 Maven 可能下载依赖，但此组用于离线确定性测试，不以真实模型请求进行评测。
 
 ```powershell
-Set-Location D:\pailcli\simplecli-main
+Set-Location .
 $evalRunStamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $offlineResult = "target/eval-$evalRunStamp/offline.json"
 pwsh -NoProfile -File .\tools\run-harness-offline-eval.ps1 -Output $offlineResult

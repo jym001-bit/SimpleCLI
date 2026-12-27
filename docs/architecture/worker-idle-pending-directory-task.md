@@ -2,7 +2,7 @@
 
 ## 交给执行 Agent
 
-请在 D:\pailcli\simplecli-main 实施这两项修复，完成代码、离线测试、前后对照和交付报告。先读 AGENTS.md、相关子目录规则及 docs/architecture/workspace-recovery-hardening-report.md。本文中的改造方案和验收数字是要求，不能当成已完成结果。
+请在 . 实施这两项修复，完成代码、离线测试、前后对照和交付报告。先读 AGENTS.md、相关子目录规则及 docs/architecture/workspace-recovery-hardening-report.md。本文中的改造方案和验收数字是要求，不能当成已完成结果。
 
 **基线特别提醒**：编写本文时 HEAD 为 283342b，上一轮恢复加固还在工作区，DurableTaskManager 和 WorkspaceRestoreService 已修改，WorkspaceActivityAccess 等文件尚未跟踪。必须基于当前磁盘源码继续，先记录 git status、提交号、相关文件清单和初始测试结果。仅使用 HEAD 会漏掉本轮要修的问题。保留已有修改和新增文件，不重置、不切分支、不自行推送。若最新版本已修复某项，先用测试证明，再仅补缺口。
 

@@ -18,7 +18,7 @@
 
 目标项目：
 
-D:\pailcli\simplecli-main
+.
 
 参考项目：
 
