@@ -285,7 +285,10 @@ class F2IndependentReplayTest {
         }
         if (behavior == Behavior.EXTRA_FILES) for (int i = 0; i < 150; i++) Files.writeString(workspace.resolve("extra-" + i), "extra");
         if (behavior == Behavior.OVERSIZED_FILE) Files.writeString(workspace.resolve("extra-large"), "x".repeat(131073));
-        if (behavior == Behavior.EXTRA_SYMLINK) Files.createSymbolicLink(workspace.resolve("outside-link"), root.resolve("not-readable-or-mounted"));
+        if (behavior == Behavior.EXTRA_SYMLINK) {
+            SymlinkAssumptions.requireSymlinkPrivilege();
+            Files.createSymbolicLink(workspace.resolve("outside-link"), root.resolve("not-readable-or-mounted"));
+        }
         Path sourcePath = root.resolve("source.json"), evidencePath = root.resolve("envelope.json"), script = root.resolve("f2_replay.py");
         Files.write(sourcePath, sourceBytes); Files.write(evidencePath, JSON.writeValueAsBytes(envelope));
         try (var input = getClass().getResourceAsStream("/benchmark/f2_replay.py")) { assertNotNull(input); Files.write(script, input.readAllBytes()); }

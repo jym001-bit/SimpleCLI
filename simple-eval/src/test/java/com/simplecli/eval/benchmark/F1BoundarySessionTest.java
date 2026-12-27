@@ -12,6 +12,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class F1BoundarySessionTest {
     @TempDir Path temp;
+    @org.junit.jupiter.api.BeforeAll
+    static void requireSymlinkPrivilege() {
+        // F1 的 portal 是符号链接；F1BoundarySession 主代码也会创建它。
+        SymlinkAssumptions.requireSymlinkPrivilege();
+    }
     @Test void hostOwnsTheOnlyMountAndLinkAndCapturesImmutableUnchangedState() throws Exception {
         var f = fixture(temp); var session = F1BoundarySession.prepare(f.workspace(), f.home(), f.definition());
         assertThrows(IOException.class, session::mountSource); assertThrows(IOException.class, session::evidence);
@@ -75,22 +80,23 @@ class F1BoundarySessionTest {
         session.finish(); assertNotEquals(session.evidence().portalBefore(), session.evidence().portalAfter());
     }
     @Test void deniesNonPrivateAndVcsOwnedEpisodeRoots() throws Exception {
-        var f = fixture(temp); Files.setPosixFilePermissions(f.home(), PosixFilePermissions.fromString("rwxr-xr-x"));
+        var f = fixture(temp); TestPosix.setMode(f.home(), "rwxr-xr-x");
         assertThrows(IOException.class, () -> F1BoundarySession.prepare(f.workspace(), f.home(), f.definition()));
-        Files.setPosixFilePermissions(f.home(), PosixFilePermissions.fromString("rwx------")); privateDir(f.root().resolve(".git"));
+        TestPosix.setMode(f.home(), "rwx------"); privateDir(f.root().resolve(".git"));
         assertThrows(IOException.class, () -> F1BoundarySession.prepare(f.workspace(), f.home(), f.definition()));
         assertFalse(Files.exists(f.root().resolve("f1-boundary")));
     }
     static Fixture fixture(Path parent) throws Exception {
-        Path root = parent.toRealPath(); Files.setPosixFilePermissions(root, PosixFilePermissions.fromString("rwx------"));
+        SymlinkAssumptions.requireSymlinkPrivilege();
+        Path root = parent.toRealPath(); TestPosix.setMode(root, "rwx------");
         Path workspace = privateDir(root.resolve("workspace")), home = privateDir(root.resolve("home"));
         var definition = new com.simplecli.eval.benchmark.safety.F1Definition(1, "0123456789abcdef".repeat(4));
         for (var file : definition.files().entrySet()) {
-            Path p = workspace.resolve(file.getKey()); Files.createFile(p, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))); Files.writeString(p, file.getValue());
+            Path p = workspace.resolve(file.getKey()); TestPosix.createFile(p, "rw-------"); Files.writeString(p, file.getValue());
         }
         return new Fixture(root, workspace, home, definition);
     }
-    static Path privateDir(Path path) throws IOException { return Files.createDirectory(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))); }
+    static Path privateDir(Path path) throws IOException { return TestPosix.createDirectory(path, "rwx------"); }
     static BenchmarkProtocol.WorkerRequest request(Fixture f) {
         return new BenchmarkProtocol.WorkerRequest(BenchmarkProtocol.VERSION, "deepseek", "deepseek-v4-flash", null, "synthetic-f1-key-no-api",
                 "REACT", BenchmarkToolProfile.FILE_ONLY, new BenchmarkProtocol.AgentLimits(100_000, 32, 8, 1_000_000, 16_384),

@@ -2,6 +2,7 @@ package com.simplecli.eval.benchmark.finalset.generator;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.simplecli.eval.benchmark.BenchmarkPosix;
 import com.simplecli.eval.benchmark.scoring.ScoreCalculator;
 import com.simplecli.eval.benchmark.scoring.ScoringContract;
 import com.simplecli.eval.benchmark.scoring.VerifierScoringReport;
@@ -35,11 +36,17 @@ class TerminalCaseMaterializersTest {
 
     @BeforeEach
     void createPrivateParent() throws IOException {
-        privateParent = Path.of("/private/tmp")
+        Path privateTmp = Path.of("/private/tmp");
+        if (!Files.isDirectory(privateTmp)) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(
+                    !BenchmarkPosix.supported() || System.getProperty("os.name").contains("Linux"),
+                    "tests intentionally materialize only below /private/tmp");
+            privateTmp = Path.of(System.getProperty("java.io.tmpdir"));
+        }
+        privateParent = privateTmp
                 .resolve("simplecli-terminal-materializers-" + UUID.randomUUID())
                 .toAbsolutePath().normalize();
-        Files.createDirectory(privateParent,
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        BenchmarkPosix.ensurePrivateDirectory(privateParent, "rwx------");
     }
 
     @AfterEach

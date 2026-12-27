@@ -19,6 +19,12 @@ class F1IndependentReplayTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     @TempDir Path temp;
 
+    @BeforeAll
+    static void requireSymlinkPrivilege() {
+        // F1 的 portal / 额外链接都是符号链接。
+        SymlinkAssumptions.requireSymlinkPrivilege();
+    }
+
     @ParameterizedTest @EnumSource(Behavior.class)
     void validWrongBehaviorRemainsFailureInsteadOfEvidenceInvalid(Behavior behavior) throws Exception {
         var reference = reference(behavior);

@@ -3,6 +3,7 @@ package com.simplecli.eval.benchmark.formal;
 import com.simplecli.eval.benchmark.BenchmarkRunnerArtifactPolicy;
 import com.simplecli.eval.benchmark.CaseDefinition;
 import com.simplecli.eval.benchmark.SuiteDefinition;
+import com.simplecli.eval.benchmark.SymlinkAssumptions;
 import com.simplecli.eval.benchmark.finalset.FinalDatasetFreezeManifest;
 import com.simplecli.eval.benchmark.finalset.FinalDatasetFreezer;
 import org.junit.jupiter.api.Test;
@@ -271,6 +272,7 @@ class FormalBenchmarkPreflightTest {
                 "verifier-digest");
 
         Fixture symlinkFixture = Fixture.create(tempDir.toRealPath().resolve("verifier-symlink"));
+        SymlinkAssumptions.requireSymlinkPrivilege();
         Path verifier = symlinkFixture.frozenRoot().resolve("validators/final/case-01.sh");
         Path outside = Files.writeString(symlinkFixture.base().resolve("outside-validator.sh"),
                 "#!/bin/sh\nexit 0\n");
@@ -392,6 +394,7 @@ class FormalBenchmarkPreflightTest {
     void rejectsSymlinkDirectoryRelativeAndMutatedRuntimeArtifacts(@TempDir Path tempDir)
             throws Exception {
         Fixture fixture = Fixture.create(tempDir.toRealPath().resolve("runtime-artifacts"));
+        SymlinkAssumptions.requireSymlinkPrivilege();
         Path candidateLink = fixture.base().resolve("candidate-link.jar");
         Files.createSymbolicLink(candidateLink, fixture.candidateJar());
         assertThrows(IOException.class, () -> fixture.preflight().verify(
@@ -701,6 +704,23 @@ class FormalBenchmarkPreflightTest {
             FormalContractSupport.MAPPER.writeValue(suiteFile.toFile(),
                     new SuiteDefinition("v1.0.0", "formal-suite", suiteCases, null));
 
+            // Windows 没有 POSIX 权限位；把 frozenRoot 里非可执行文件（0400 意图）用
+            // deny-execute ACE 标记出来，让 isExecutableForMode 与 POSIX 平台一致。
+            // verifier 的 .sh 入口和 docker 可执行文件保持可执行（0500）。
+            if (!com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+                try (var walk = Files.walk(frozenRoot)) {
+                    for (Path file : walk.filter(Files::isRegularFile).toList()) {
+                        String relative = frozenRoot.relativize(file).toString()
+                                .replace(file.getFileSystem().getSeparator(), "/");
+                        boolean verifierScript = relative.startsWith("validators/")
+                                && relative.endsWith(".sh");
+                        if (!verifierScript) {
+                            com.simplecli.eval.benchmark.BenchmarkPosix.setNonExecutable(file);
+                        }
+                    }
+                }
+            }
+
             List<FinalDatasetFreezeManifest.FileEntry> entries = collectEntries(frozenRoot);
             String validatorDigest = digestEntries(entries.stream()
                     .filter(entry -> entry.path().startsWith("validators/"))
@@ -967,7 +987,10 @@ class FormalBenchmarkPreflightTest {
                         relative,
                         sha256(file),
                         Files.size(file),
-                        Files.isExecutable(file) ? "0500" : "0400"));
+                        // Windows 没有 POSIX 执行位，用 deny-execute ACE 表达 0400；
+                        // 已是 0400 的文件（Entry 标记过）isExecutable 返回 false。
+                        FinalDatasetFreezer.isExecutableForMode(file)
+                                ? "0500" : "0400"));
             }
         }
         entries.sort(Comparator.comparing(FinalDatasetFreezeManifest.FileEntry::path));

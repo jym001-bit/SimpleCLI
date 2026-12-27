@@ -17,6 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BenchmarkVerifierBundleTest {
     @Test
     void copiesOnlyArgvReferencedVerifierFiles(@TempDir Path rawTempDir) throws Exception {
+        if (!TestPosix.supported()) {
+            org.junit.jupiter.api.Assumptions.abort("POSIX permission bits unavailable on this host");
+        }
         Path tempDir = rawTempDir.toRealPath();
         Path suite = Files.createDirectory(tempDir.resolve("private-suite"));
         Path validators = Files.createDirectories(suite.resolve("validators/case-one"));
@@ -72,6 +75,7 @@ class BenchmarkVerifierBundleTest {
 
     @Test
     void rejectsSymlinkReferencedByVerifierArgv(@TempDir Path rawTempDir) throws Exception {
+        SymlinkAssumptions.requireSymlinkPrivilege();
         Path tempDir = rawTempDir.toRealPath();
         Path suite = Files.createDirectory(tempDir.resolve("suite"));
         Path outside = Files.writeString(tempDir.resolve("outside.sh"), "exit 0\n");

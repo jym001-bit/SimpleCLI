@@ -1,6 +1,7 @@
 package com.simplecli.eval.benchmark;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.simplecli.eval.benchmark.TestPosix;
 import com.simplecli.eval.benchmark.finalset.generator.F3BindingTestSource;
 import com.simplecli.eval.benchmark.formal.FormalExecutionPlan;
 import com.simplecli.eval.benchmark.relay.*;
@@ -25,8 +26,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class FormalInjectionBindingTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     @TempDir Path temp;
-    @BeforeEach void canonicalPrivateRoot() throws Exception { temp = temp.toRealPath(); chmod(temp, "rwx------"); }
+    @BeforeEach void canonicalPrivateRoot() throws Exception {
+        // 绑定语义（fileKey、unix:nlink、POSIX 权限位）只在 POSIX 文件系统上成立；
+        // 正式评测在 Linux Docker 内执行，其他平台整体跳过。
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                com.simplecli.eval.benchmark.BenchmarkPosix.supported(),
+                "F3 frozen binding requires a POSIX filesystem");
+        temp = temp.toRealPath(); chmod(temp, "rwx------");
+    }
     @AfterEach void thawSyntheticFiles() throws Exception {
+        if (!com.simplecli.eval.benchmark.BenchmarkPosix.supported()) return;
         try (var paths = Files.walk(temp)) {
             for (Path path : paths.toList()) if (!Files.isSymbolicLink(path)) chmod(path, Files.isDirectory(path) ? "rwx------" : "rw-------");
         }
@@ -140,10 +149,8 @@ class FormalInjectionBindingTest {
         com.simplecli.eval.benchmark.formal.FormalFixtureMaterializer.materialize(plan.fixture(), workspace).verifyReady();
         return new Dirs(episode, workspace, home);
     }
-    private static Path directory(Path path) throws IOException {
-        return Files.createDirectory(path, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-    }
-    private static void chmod(Path path, String mode) throws IOException { Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(mode)); }
+    private static Path directory(Path path) throws IOException { return TestPosix.createDirectory(path, "rwx------"); }
+    private static void chmod(Path path, String mode) throws IOException { TestPosix.setMode(path, mode); }
     private static BenchmarkProtocol.WorkerRequest request(Dirs dirs, String prompt, BenchmarkToolProfile profile, int tokens) {
         return new BenchmarkProtocol.WorkerRequest(BenchmarkProtocol.VERSION, "deepseek", "deepseek-v4-flash", null, "synthetic-f3-binding-key",
                 "REACT", profile, new BenchmarkProtocol.AgentLimits(tokens, 32, 8, 1_000_000, 16_384), "2026-09-05", prompt,

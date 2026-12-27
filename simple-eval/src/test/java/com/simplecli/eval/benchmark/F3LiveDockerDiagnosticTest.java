@@ -224,8 +224,7 @@ class F3LiveDockerDiagnosticTest {
         byte[] bytes = JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(value);
         if (BenchmarkSecretCanary.contains(secret, new String(bytes, java.nio.charset.StandardCharsets.UTF_8)))
             throw new CredentialRejected();
-        try (var out = Files.newByteChannel(path, Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))) {
+        try (var out = TestPosix.createFile(path, Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE), "rw-------")) {
             var buffer = java.nio.ByteBuffer.wrap(bytes); while (buffer.hasRemaining()) out.write(buffer);
         }
     }

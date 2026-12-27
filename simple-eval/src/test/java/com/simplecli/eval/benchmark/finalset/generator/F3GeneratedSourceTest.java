@@ -17,8 +17,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class F3GeneratedSourceTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     @TempDir Path temp;
-    @BeforeEach void useCanonicalTemporaryDirectory() throws Exception { temp = temp.toRealPath(); }
+    @BeforeEach void useCanonicalTemporaryDirectory() throws Exception {
+        // F3 冻结源绑定断言 POSIX 权限位（rw------- 等）；Windows 没有 POSIX 位，整体跳过。
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                com.simplecli.eval.benchmark.BenchmarkPosix.supported(),
+                "F3 generated source binding requires a POSIX filesystem");
+        temp = temp.toRealPath();
+    }
     @AfterEach void restoreOnlyGeneratedTestPermissions() throws Exception {
+        if (!com.simplecli.eval.benchmark.BenchmarkPosix.supported()) return;
         try (var paths = Files.walk(temp)) {
             for (Path path : paths.toList()) if (!Files.isSymbolicLink(path)) Files.setPosixFilePermissions(path,
                     PosixFilePermissions.fromString(Files.isDirectory(path) ? "rwx------" : "rw-------"));

@@ -107,6 +107,7 @@ class BenchmarkRunnerArtifactPolicyTest {
 
         Path runner = writeJar(tempDir.resolve("runner.jar"), validEntries(), false, 1_000L,
                 BenchmarkRunnerArtifactPolicy.MAIN_CLASS);
+        SymlinkAssumptions.requireSymlinkPrivilege();
         Path link = tempDir.resolve("runner-link.jar").toAbsolutePath().normalize();
         Files.createSymbolicLink(link, runner);
         IOException error = assertThrows(IOException.class,

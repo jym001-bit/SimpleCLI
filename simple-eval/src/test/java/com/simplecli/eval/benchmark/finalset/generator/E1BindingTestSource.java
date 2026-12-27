@@ -12,7 +12,7 @@ import java.util.*;
 public final class E1BindingTestSource {
     private E1BindingTestSource() { }
     public static FormalExecutionPlan.CasePlan generate(Path root) throws Exception {
-        Files.createDirectory(root, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        com.simplecli.eval.benchmark.BenchmarkPosix.ensurePrivateDirectory(root, "rwx------");
         byte[] seed = new byte[32]; Arrays.fill(seed, (byte)27);
         E1CaseMaterializer.materializePrototype(new PrivateSourceWriter(root), SeededVariant.derive(seed, "E1", "1"));
         var json = new ObjectMapper(); String scoringPath = "validators/final/_private/scoring-contracts/E1.json";
@@ -41,8 +41,8 @@ public final class E1BindingTestSource {
         Files.createDirectories(descriptor.getParent());
         json.writeValue(descriptor.toFile(), contract);
         try (var paths = Files.walk(root)) {
-            for (Path path : paths.toList()) Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(
-                    Files.isDirectory(path) ? "r-x------" : path.equals(root.resolve("validators/final/E1")) ? "r-x------" : "r--------"));
+            for (Path path : paths.toList()) com.simplecli.eval.benchmark.BenchmarkPosix.setMode(path,
+                    Files.isDirectory(path) ? "r-x------" : path.equals(root.resolve("validators/final/E1")) ? "r-x------" : "r--------");
         }
         return new FormalExecutionPlan.CasePlan(1, contract, scoring, root.resolve(scoringPath), scoringSha, prompt,
                 hash(prompt.getBytes(StandardCharsets.UTF_8)), fixture,

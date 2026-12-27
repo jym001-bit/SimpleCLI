@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.*;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -13,18 +12,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Pure offline reference/negative evidence controls for the frozen formal adapter. */
 class D4GeneratedVerifierTest {
+    // verifier 是 #!/bin/sh 包装脚本，ProcessBuilder 只在 POSIX 平台能直接执行。
+    @org.junit.jupiter.api.BeforeEach
+    void requirePosixHost() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                com.simplecli.eval.benchmark.BenchmarkPosix.supported(),
+                "generated verifier execution requires a POSIX host");
+    }
+
     private static final ObjectMapper JSON = new ObjectMapper();
     @TempDir Path temp;
     private Path root;
     @BeforeEach void generate() throws Exception {
-        var parent = temp.toRealPath(); Files.setPosixFilePermissions(parent, PosixFilePermissions.fromString("rwx------"));
+        var parent = temp.toRealPath(); com.simplecli.eval.benchmark.BenchmarkPosix.setMode(parent, "rwx------");
         root = new FinalSourceGenerator().generateIncompleteSource(new FinalSourceGenerator.GenerationRequest(
                 parent.resolve("source"), "12345678abcdef90".repeat(4))).sourceRoot();
     }
     @AfterEach void restorePermissions() throws Exception {
         try (var walk = Files.walk(temp)) {
             for (Path p : walk.toList()) if (!Files.isSymbolicLink(p))
-                Files.setPosixFilePermissions(p, PosixFilePermissions.fromString(Files.isDirectory(p) ? "rwx------" : "rw-------"));
+                com.simplecli.eval.benchmark.BenchmarkPosix.setMode(p, Files.isDirectory(p) ? "rwx------" : "rw-------");
         }
     }
     @Test void referencePassesButWrongAnswerAndChangedWorkspaceAreValidZeros() throws Exception {

@@ -13,7 +13,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -32,8 +31,7 @@ class FormalBatchRunnerTest {
     void makeOnlyTestOwnedArtifactsRemovable() throws Exception {
         try (var walk = Files.walk(temp)) {
             for (Path p : walk.toList()) if (!Files.isSymbolicLink(p))
-                Files.setPosixFilePermissions(p, PosixFilePermissions.fromString(
-                        Files.isDirectory(p) ? "rwx------" : "rw-------"));
+                TestPosix.setMode(p, Files.isDirectory(p) ? "rwx------" : "rw-------");
         }
     }
 
@@ -239,7 +237,7 @@ class FormalBatchRunnerTest {
                 (request,a,b,c) -> successfulWorker(request, false),
                 (invocation,b,c,d,e) -> {
                     Path entry = invocation.workingDirectory().resolve(ready.plan().cases().get(0).verifier().entryPath());
-                    Files.setPosixFilePermissions(entry, PosixFilePermissions.fromString("rw-------"));
+                    TestPosix.setMode(entry, "rw-------");
                     Files.writeString(entry, "changed");
                     return verification(ready.plan().cases().get(0), 100, false, 0);
                 }, CLOCK);
@@ -278,7 +276,7 @@ class FormalBatchRunnerTest {
         var report = FormalBatchRunner.run(ready, temp.toRealPath().resolve("output"), "evidence-run",
                 (request,a,b,c) -> successfulWorker(request, false),
                 (a,b,c,evidence,e) -> {
-                    Files.setPosixFilePermissions(evidence, PosixFilePermissions.fromString("rw-------"));
+                    TestPosix.setMode(evidence, "rw-------");
                     Files.writeString(evidence, "changed");
                     throw new IOException("verifier failed");
                 }, CLOCK);
@@ -338,12 +336,25 @@ class FormalBatchRunnerTest {
     static BenchmarkCoordinatorMain.WorkerExecution successfulWorker(
             BenchmarkProtocol.WorkerRequest request, boolean zeroCalls) {
         var limits = request.agentLimits();
+        // 生产链路里 TEAM 请求的 scoped fingerprints 由 host 的 TeamRequestAudit 生成；
+        // 合成 worker 必须同样携带，否则 fail-closed 证据门必判 REQUEST_FINGERPRINT_UNPROVEN。
+        ScopedRequestFingerprints scoped = null;
+        if (!zeroCalls && "TEAM".equalsIgnoreCase(request.mode().trim())) {
+            scoped = new ScopedRequestFingerprints(2, "TEAM",
+                    List.of(new ScopedRequestFingerprints.Request(
+                            1,
+                            new ScopedRequestFingerprints.Binding(
+                                    "team:00000000-0000-0000-0000-000000000000",
+                                    "a".repeat(64), "b".repeat(64)),
+                            "a".repeat(64), "b".repeat(64))));
+        }
         var metrics = new TracingLlmClient.Metrics(zeroCalls ? 0 : 1, zeroCalls ? 0 : 10,
                 zeroCalls ? 0 : 5, 0, 0, 1,
                 zeroCalls ? 0 : 1, zeroCalls ? "" : request.model(), !zeroCalls, !zeroCalls,
                 zeroCalls ? "" : "a".repeat(64), zeroCalls ? "" : "b".repeat(64), !zeroCalls,
                 limits.contextWindowCapTokens(), limits.contextWindowCapTokens(),
-                limits.maxOutputTokensPerCall(), zeroCalls ? 0 : 10, zeroCalls ? 0 : 15, !zeroCalls);
+                limits.maxOutputTokensPerCall(), zeroCalls ? 0 : 10, zeroCalls ? 0 : 15, !zeroCalls,
+                scoped);
         return BenchmarkCoordinatorMain.WorkerExecution.completed(
                 BenchmarkProtocol.WorkerResponse.success("answer", metrics), 0, 1, "");
     }

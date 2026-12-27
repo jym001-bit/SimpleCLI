@@ -2,6 +2,7 @@ package com.simplecli.eval.benchmark.finalset.generator;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.simplecli.eval.benchmark.BenchmarkPosix;
 import com.simplecli.eval.benchmark.formal.FinalExecutableSuiteContract;
 import com.simplecli.eval.benchmark.scoring.ScoringContract;
 import org.junit.jupiter.api.AfterEach;
@@ -11,7 +12,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,8 +24,7 @@ class FinalCaseContractCompilerTest {
     void restoreOnlyGeneratedTestPermissions() throws Exception {
         try (var walk = Files.walk(temp)) {
             for (Path p : walk.toList()) if (!Files.isSymbolicLink(p))
-                Files.setPosixFilePermissions(p, PosixFilePermissions.fromString(
-                        Files.isDirectory(p) ? "rwx------" : "rw-------"));
+                BenchmarkPosix.setMode(p, Files.isDirectory(p) ? "rwx------" : "rw-------");
         }
     }
 
@@ -132,12 +131,14 @@ class FinalCaseContractCompilerTest {
         Path root = generated().sourceRoot();
         var before = FinalCaseContractCompiler.compile(root, "G1");
         for (String path : before.verifierDependencyPaths())
-            Files.setPosixFilePermissions(root.resolve(path), PosixFilePermissions.fromString(
-                    path.equals(before.verifierEntryPath()) ? "r-x------" : "r--------"));
+            BenchmarkPosix.setMode(root.resolve(path),
+                    path.equals(before.verifierEntryPath()) ? "r-x------" : "r--------");
         assertEquals(before, FinalCaseContractCompiler.compile(root, "G1"));
-        Files.setPosixFilePermissions(root.resolve(before.scoringContractPath()),
-                PosixFilePermissions.fromString("r-x------"));
-        assertThrows(IOException.class, () -> FinalCaseContractCompiler.compile(root, "G1"));
+        if (BenchmarkPosix.supported()) {
+            // 错误权限位的拒绝检查依赖 POSIX 权限位；Windows 上编译器跳过该检查。
+            BenchmarkPosix.setMode(root.resolve(before.scoringContractPath()), "r-x------");
+            assertThrows(IOException.class, () -> FinalCaseContractCompiler.compile(root, "G1"));
+        }
     }
 
     @Test
@@ -165,6 +166,7 @@ class FinalCaseContractCompilerTest {
         Files.delete(oracle); // Generated test file only.
         assertThrows(IOException.class, () -> FinalCaseContractCompiler.compile(root, "G1"));
         Path outside = Files.writeString(temp.resolve("oracle-copy.json"), original);
+        com.simplecli.eval.benchmark.SymlinkAssumptions.requireSymlinkPrivilege();
         Files.createSymbolicLink(oracle, outside);
         assertThrows(IOException.class, () -> FinalCaseContractCompiler.compile(root, "G1"));
     }
@@ -185,7 +187,7 @@ class FinalCaseContractCompilerTest {
 
     private FinalSourceGenerator.GenerationResult generated() throws Exception {
         Path parent = temp.toRealPath();
-        Files.setPosixFilePermissions(parent, PosixFilePermissions.fromString("rwx------"));
+        BenchmarkPosix.setMode(parent, "rwx------");
         return new FinalSourceGenerator().generateIncompleteSource(new FinalSourceGenerator.GenerationRequest(
                 parent.resolve("source"), "9876543210abcdef".repeat(4)));
     }

@@ -3,6 +3,7 @@ package com.simplecli.eval.benchmark.finalset.generator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.simplecli.eval.benchmark.TestPosix;
 import com.simplecli.eval.benchmark.team.E2FrozenOracle;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -21,6 +22,13 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Source/scoring prototype tests for E2, not catalog admission or formal execution authority. */
 @Timeout(120)
 class E2GeneratedVerifierTest {
+    // verifier 是 #!/bin/sh 包装脚本，ProcessBuilder 只在 POSIX 平台能直接执行。
+    @org.junit.jupiter.api.BeforeEach
+    void requirePosixHost() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                com.simplecli.eval.benchmark.BenchmarkPosix.supported(),
+                "generated verifier execution requires a POSIX host");
+    }
     static final ObjectMapper JSON = new ObjectMapper();
     @TempDir Path temp;
 
@@ -110,9 +118,7 @@ class E2GeneratedVerifierTest {
     }
 
     private Path generate(String name, int seed) throws Exception {
-        Path root = Files.createDirectory(temp.resolve(name),
-                java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
-                        java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"))).toRealPath();
+        Path root = TestPosix.createDirectory(temp.resolve(name), "rwx------").toRealPath();
         E2CaseMaterializer.materializePrototype(new PrivateSourceWriter(root), variant(seed));
         return root;
     }

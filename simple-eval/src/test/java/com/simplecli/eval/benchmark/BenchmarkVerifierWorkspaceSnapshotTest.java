@@ -14,6 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BenchmarkVerifierWorkspaceSnapshotTest {
+    // 快照的安全语义（POSIX 只读位、unix:nlink、fileKey）只在 POSIX 文件系统上成立；
+    // 使用方是正式评测（Linux Docker 内执行），其他平台整体跳过。
+    @org.junit.jupiter.api.BeforeEach
+    void requirePosixFilesystem() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                com.simplecli.eval.benchmark.BenchmarkPosix.supported(),
+                "verifier workspace snapshot requires a POSIX filesystem");
+    }
+
     @Test
     void createsIndependentReadOnlyRegularFileSnapshot(@TempDir Path rawTempDir) throws Exception {
         Path tempDir = rawTempDir.toRealPath();

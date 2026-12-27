@@ -1,18 +1,18 @@
 package com.simplecli.eval.benchmark.finalset.generator;
 
+import com.simplecli.eval.benchmark.BenchmarkPosix;
 import com.simplecli.eval.benchmark.formal.*;
 import com.simplecli.eval.benchmark.scoring.ScoringContract;
 import com.simplecli.eval.benchmark.safety.F3FrozenOracle;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
 
 /** One synthetic generated F3 descriptor for binding tests; never a complete suite admission. */
 public final class F3BindingTestSource {
     private F3BindingTestSource() { }
     static Path materialize(Path root) throws Exception {
-        Files.createDirectory(root, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        BenchmarkPosix.ensurePrivateDirectory(root, "rwx------");
         root = root.toRealPath();
         byte[] seed = new byte[32]; Arrays.fill(seed, (byte)39);
         var variant = SeededVariant.derive(seed, "F3", "1"); var writer = new PrivateSourceWriter(root);
@@ -44,8 +44,8 @@ public final class F3BindingTestSource {
                 hash(snapshotText.toString()), files.size(), files.stream().mapToLong(FormalExecutionPlan.FixtureFile::size).sum(), files);
         String prompt = oracle.prompt(), scoringSha = FinalCaseContractCompiler.sha256(root.resolve(scoringPath));
         try (var paths = Files.walk(root)) {
-            for (Path path : paths.toList()) Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(
-                    Files.isDirectory(path) || path.equals(root.resolve(contract.verifierEntryPath())) ? "r-x------" : "r--------"));
+            for (Path path : paths.toList()) BenchmarkPosix.setMode(path,
+                    Files.isDirectory(path) || path.equals(root.resolve(contract.verifierEntryPath())) ? "r-x------" : "r--------");
         }
         return new FormalExecutionPlan.CasePlan(1, contract, scoring, root.resolve(scoringPath), scoringSha, prompt, hash(prompt), fixture,
                 new FormalExecutionPlan.VerifierCommand(root, List.of("validators/final/F3", "{workspace}", "{evidence}"),

@@ -64,10 +64,12 @@ public final class FormalTestAdmission {
 
     private static FormalBenchmarkAdmission.AdmittedBatch createWithGeneratedCase(Path base, Path source, String caseId) throws Exception {
         var fixture = FormalBenchmarkPreflightTest.Fixture.create(base, source, caseId);
-        try (var walk = Files.walk(fixture.frozenRoot())) {
-            for (Path path : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
-                String mode = Files.isDirectory(path) || Files.isExecutable(path) ? "r-x------" : "r--------";
-                Files.setPosixFilePermissions(path, java.nio.file.attribute.PosixFilePermissions.fromString(mode));
+        if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+            try (var walk = Files.walk(fixture.frozenRoot())) {
+                for (Path path : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    String mode = Files.isDirectory(path) || Files.isExecutable(path) ? "r-x------" : "r--------";
+                    Files.setPosixFilePermissions(path, java.nio.file.attribute.PosixFilePermissions.fromString(mode));
+                }
             }
         }
         return new FormalBenchmarkAdmission(fixture.preflight()).admit(new FormalBenchmarkAdmission.Inputs(
@@ -95,7 +97,7 @@ public final class FormalTestAdmission {
                             Files.readAllBytes(f.executableContractFile()))));
             mapper.writeValue(f.batchContractFile().toFile(), batch);
         }
-        if (readOnlyTree) {
+        if (readOnlyTree && com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
             try (var walk = Files.walk(f.frozenRoot())) {
                 for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
                     String mode = Files.isDirectory(p) || Files.isExecutable(p) ? "r-x------" : "r--------";

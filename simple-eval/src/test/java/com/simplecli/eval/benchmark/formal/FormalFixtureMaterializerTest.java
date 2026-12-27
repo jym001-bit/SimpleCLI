@@ -16,8 +16,20 @@ import static org.junit.jupiter.api.Assertions.*;
 class FormalFixtureMaterializerTest {
     @TempDir Path temp;
 
+    // Materializer 的安全语义（workspace 0700、unix:nlink、POSIX 权限位）只在 POSIX
+    // 文件系统上成立；正式评测本来就在 Linux Docker 内执行，其他平台整体跳过。
+    @org.junit.jupiter.api.BeforeEach
+    void requirePosixFilesystem() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                com.simplecli.eval.benchmark.BenchmarkPosix.supported(),
+                "formal fixture materialization requires a POSIX filesystem");
+    }
+
     @AfterEach
     void restoreTestOwnedPermissions() throws Exception {
+        if (!com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+            return; // BeforeEach 已按平台跳过；Windows 上没有 POSIX 位可恢复。
+        }
         try (var paths = Files.walk(temp)) {
             for (Path p : paths.toList()) if (!Files.isSymbolicLink(p))
                 Files.setPosixFilePermissions(p, PosixFilePermissions.fromString(

@@ -3,6 +3,7 @@ package com.simplecli.eval.benchmark.finalset.generator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.simplecli.eval.benchmark.BenchmarkPosix;
 import com.simplecli.eval.benchmark.SuiteDefinition;
 import com.simplecli.eval.benchmark.scoring.ScoreCalculator;
 import com.simplecli.eval.benchmark.scoring.ScoringContract;
@@ -37,6 +38,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FinalSourceGeneratorTest {
+    // 生成的 verifier 是 #!/bin/sh 包装脚本；直接执行它的用例只能在 POSIX 平台跑。
+    @org.junit.jupiter.api.BeforeEach
+    void requirePosixHostWhenRunningVerifiers() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                com.simplecli.eval.benchmark.BenchmarkPosix.supported(),
+                "generated verifier execution requires a POSIX host");
+    }
+
     private static final String SEED_A = "0123456789abcdef".repeat(4);
     private static final String SEED_B = "fedcba9876543210".repeat(4);
     private static final List<String> G2_FOUR_SCENARIO_SEEDS = List.of(
@@ -51,12 +60,17 @@ class FinalSourceGeneratorTest {
     @BeforeEach
     void createOwnerOnlyPrivateTmpParent() throws IOException {
         Path privateTmp = Path.of("/private/tmp");
-        assertTrue(Files.isDirectory(privateTmp), "tests intentionally materialize only below /private/tmp");
+        if (!Files.isDirectory(privateTmp)) {
+            // /private/tmp 是 macOS 约定；Windows/Linux 用用户临时目录里同样 owner-only 的替代根。
+            // 生成器要求父目录 0700 且 canonical；两种平台下语义一致。
+            org.junit.jupiter.api.Assumptions.assumeTrue(
+                    !BenchmarkPosix.supported() || System.getProperty("os.name").contains("Linux"),
+                    "tests intentionally materialize only below /private/tmp");
+            privateTmp = Path.of(System.getProperty("java.io.tmpdir"));
+        }
         privateParent = privateTmp.resolve(
                 "simplecli-final-source-generator-test-" + UUID.randomUUID()).toAbsolutePath().normalize();
-        Files.createDirectory(privateParent,
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-        Files.setPosixFilePermissions(privateParent, PosixFilePermissions.fromString("rwx------"));
+        BenchmarkPosix.ensurePrivateDirectory(privateParent, "rwx------");
     }
 
     @AfterEach

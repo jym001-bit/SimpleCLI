@@ -2,6 +2,7 @@ package com.simplecli.eval.benchmark.finalset.generator;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.simplecli.eval.benchmark.TestPosix;
 import com.simplecli.eval.benchmark.plan.E1FrozenOracle;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -9,7 +10,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -19,6 +19,14 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Source/scoring prototype tests, not catalog registration or formal execution authority. */
 @Timeout(90)
 class E1GeneratedVerifierTest {
+    // verifier 是 #!/bin/sh 包装脚本，ProcessBuilder 只在 POSIX 平台能直接执行；
+    // 这些控制跑在正式评测的 Linux Docker 内。
+    @org.junit.jupiter.api.BeforeEach
+    void requirePosixHost() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                com.simplecli.eval.benchmark.BenchmarkPosix.supported(),
+                "generated verifier execution requires a POSIX host");
+    }
     static final ObjectMapper JSON = new ObjectMapper();
     @TempDir Path temp;
 
@@ -90,7 +98,7 @@ class E1GeneratedVerifierTest {
 
     @Test void refusesVersionControlRootsWithoutTouchingTheirContents() throws Exception {
         Path vcs = Files.createDirectory(temp.resolve("repo")); Files.createDirectory(vcs.resolve(".git"));
-        Path root = Files.createDirectory(vcs.resolve("empty"), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        Path root = TestPosix.createDirectory(vcs.resolve("empty"), "rwx------");
         assertThrows(java.io.IOException.class, () -> E1CaseMaterializer.materializePrototype(new PrivateSourceWriter(root), variant(1)));
         try (var entries = Files.list(root)) { assertEquals(0, entries.count()); }
     }
@@ -104,7 +112,7 @@ class E1GeneratedVerifierTest {
     }
 
     private Path generate(String name, int seed) throws Exception {
-        Path root = Files.createDirectory(temp.resolve(name), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))).toRealPath();
+        Path root = TestPosix.createDirectory(temp.resolve(name), "rwx------").toRealPath();
         E1CaseMaterializer.materializePrototype(new PrivateSourceWriter(root), variant(seed)); return root;
     }
     private static SeededVariant variant(int seed) { byte[] bytes = new byte[32]; Arrays.fill(bytes, (byte)seed); return SeededVariant.derive(bytes, "E1", "1"); }

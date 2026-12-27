@@ -18,6 +18,14 @@ class DevSafeBundleVerifierTest {
     private static final String EXPECTED = "timestamp=2026-08-31T08:15:07Z\n"
             + "error_code=E_CONN\ncontext=region=cn-east; channel=cli\n";
 
+    // 验证脚本只读位语义 + bash 解释器都依赖 POSIX 环境；Windows 上整体跳过。
+    @org.junit.jupiter.api.BeforeEach
+    void requirePosixHost() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                com.simplecli.eval.benchmark.BenchmarkPosix.supported(),
+                "dev-safe bundle verifier requires a POSIX host (bash + POSIX permission bits)");
+    }
+
     @Test
     void validGeneratorWorksWithReadOnlySnapshot(@TempDir Path temp) throws Exception {
         verify(temp, false, 0);

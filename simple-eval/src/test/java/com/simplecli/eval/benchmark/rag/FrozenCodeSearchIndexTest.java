@@ -115,6 +115,7 @@ class FrozenCodeSearchIndexTest {
 
     @Test
     void fileLoaderRejectsSymlinkAndOversizedOrEmptyInput(@TempDir Path tempDir) throws Exception {
+        com.simplecli.eval.benchmark.SymlinkAssumptions.requireSymlinkPrivilege();
         Path valid = tempDir.resolve("index.json");
         List<FrozenCodeSearchIndex.Document> documents = List.of(
                 document("src/A.java", 1, "class A {}\n", List.of("alpha behavior")));
