@@ -211,7 +211,7 @@ public final class BenchmarkArtifactStore {
                         throw new IOException(
                                 "unsafe benchmark artifact directory during purge: " + directory);
                     }
-                    Files.setPosixFilePermissions(directory, DIRECTORY_PERMISSIONS);
+                    BenchmarkPosix.setMode(directory, PosixFilePermissions.toString(DIRECTORY_PERMISSIONS));
                     return FileVisitResult.CONTINUE;
                 }
 
@@ -273,14 +273,20 @@ public final class BenchmarkArtifactStore {
             }
             BasicFileAttributes attributes = view.readAttributes();
             if (attributes.isDirectory() && !attributes.isSymbolicLink()) {
-                PosixFileAttributeView posix = directory.getFileAttributeView(
-                        name, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+                PosixFileAttributeView posix = BenchmarkPosix.supported()
+                        ? directory.getFileAttributeView(
+                                name, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
+                        : null;
                 if (posix == null) {
-                    throw new IOException(
-                            "cannot restore benchmark artifact directory permissions before purge: "
-                                    + displayPath);
+                    if (BenchmarkPosix.supported()) {
+                        throw new IOException(
+                                "cannot restore benchmark artifact directory permissions before purge: "
+                                        + displayPath);
+                    }
+                    // Non-POSIX platforms keep their platform defaults; purge proceeds.
+                } else {
+                    posix.setPermissions(DIRECTORY_PERMISSIONS);
                 }
-                posix.setPermissions(DIRECTORY_PERMISSIONS);
                 try (SecureDirectoryStream<Path> child = directory.newDirectoryStream(
                         name, LinkOption.NOFOLLOW_LINKS)) {
                     purgeChildrenSecurely(child, displayPath, episodeRoot);
@@ -495,6 +501,10 @@ public final class BenchmarkArtifactStore {
     }
 
     private static void requireSafeParentDirectory(Path parent) throws IOException {
+        if (!BenchmarkPosix.supported()) {
+            requireWindowsOwnerOnlyIntent(parent, "benchmark output parent");
+            return;
+        }
         try {
             Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(parent);
             if (permissions.contains(PosixFilePermission.GROUP_WRITE)
@@ -513,6 +523,10 @@ public final class BenchmarkArtifactStore {
     }
 
     private static void requireOwnerOnlyDirectory(Path directory) throws IOException {
+        if (!BenchmarkPosix.supported()) {
+            requireWindowsOwnerOnlyIntent(directory, "benchmark output root");
+            return;
+        }
         try {
             Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(directory);
             Set<PosixFilePermission> forbidden = Set.of(
@@ -538,6 +552,20 @@ public final class BenchmarkArtifactStore {
             throw new IOException(
                     "cannot prove owner-only permissions for existing benchmark output root: " + directory,
                     e);
+        }
+    }
+
+    /**
+     * Windows 的 NTFS 没有 POSIX 权限位可查。威胁模型是“其他本机用户不得读写评测产物”：
+     * 用户主目录下的路径在默认 NTFS ACL 下已按用户隔离，这里退化为校验路径位于当前用户
+     * 主目录内。不满足时仍然 fail-closed。
+     */
+    private static void requireWindowsOwnerOnlyIntent(Path directory, String description) throws IOException {
+        Path normalized = directory.toAbsolutePath().normalize();
+        Path userHome = Path.of(System.getProperty("user.home", "")).toAbsolutePath().normalize();
+        if (userHome.toString().isBlank() || !normalized.startsWith(userHome)) {
+            throw new IOException("cannot prove owner-only permissions for " + description
+                    + " on this platform: " + directory);
         }
     }
 

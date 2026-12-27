@@ -103,7 +103,7 @@ public final class FormalBenchmarkCoordinatorMain {
                 String raw = values.get(name);
                 if (raw == null) throw new IllegalArgumentException("missing formal path option");
                 Path path = Path.of(raw);
-                if (!path.isAbsolute() || !path.equals(path.normalize()))
+                if (!BenchmarkPaths.isRootedAbsolute(path) || !path.equals(path.normalize()))
                     throw new IllegalArgumentException("formal paths must be absolute and normalized");
                 paths.put(name, path);
             }

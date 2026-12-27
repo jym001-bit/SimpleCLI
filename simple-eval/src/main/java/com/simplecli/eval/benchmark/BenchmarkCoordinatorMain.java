@@ -1603,7 +1603,7 @@ public final class BenchmarkCoordinatorMain {
                     ? VerifierIsolation.SEATBELT
                     : verifierIsolation;
             dockerExecutable = dockerExecutable == null ? DEFAULT_DOCKER_EXECUTABLE : dockerExecutable;
-            if (!dockerExecutable.isAbsolute()) {
+            if (!BenchmarkPaths.isRootedAbsolute(dockerExecutable)) {
                 throw new IllegalArgumentException("docker executable must be absolute");
             }
             dockerExecutable = dockerExecutable.normalize();
@@ -1612,7 +1612,7 @@ public final class BenchmarkCoordinatorMain {
                     throw new IllegalArgumentException(
                             "docker-worker-image must be a frozen sha256 image ID for DOCKER_RELAY");
                 }
-                if (candidateJar == null || !candidateJar.isAbsolute()) {
+                if (candidateJar == null || !BenchmarkPaths.isRootedAbsolute(candidateJar)) {
                     throw new IllegalArgumentException(
                             "candidate-jar must be an absolute regular non-symlink file for DOCKER_RELAY");
                 }
@@ -1622,7 +1622,7 @@ public final class BenchmarkCoordinatorMain {
                     throw new IllegalArgumentException(
                             "candidate-jar must be an absolute regular non-symlink file for DOCKER_RELAY");
                 }
-                if (runnerJar == null || !runnerJar.isAbsolute()) {
+                if (runnerJar == null || !BenchmarkPaths.isRootedAbsolute(runnerJar)) {
                     throw new IllegalArgumentException(
                             "runner-jar must be an absolute regular non-symlink file for DOCKER_RELAY");
                 }

@@ -91,7 +91,7 @@ final class DockerBenchmarkWorkerProcess implements BenchmarkCoordinatorMain.Wor
                                  ProcessLauncher launcher,
                                  HostIdentityResolver identityResolver,
                                  ProviderFactory providerFactory) throws IOException {
-        if (dockerExecutable == null || !dockerExecutable.isAbsolute()) {
+        if (dockerExecutable == null || !BenchmarkPaths.isRootedAbsolute(dockerExecutable)) {
             throw new IllegalArgumentException("docker executable must be absolute");
         }
         if (dockerExecutable.toString().indexOf('\n') >= 0

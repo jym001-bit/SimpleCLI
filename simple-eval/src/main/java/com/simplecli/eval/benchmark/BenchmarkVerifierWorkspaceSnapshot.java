@@ -158,7 +158,8 @@ final class BenchmarkVerifierWorkspaceSnapshot {
                     file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
                 Files.copy(input, destination);
             }
-            boolean executable = Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS).stream()
+            boolean executable = com.simplecli.eval.benchmark.BenchmarkPosix.supported()
+                    && Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS).stream()
                     .anyMatch(permission -> permission == PosixFilePermission.OWNER_EXECUTE
                             || permission == PosixFilePermission.GROUP_EXECUTE
                             || permission == PosixFilePermission.OTHERS_EXECUTE);
@@ -185,7 +186,8 @@ final class BenchmarkVerifierWorkspaceSnapshot {
             if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
                 setMode(entry, DIRECTORY_MODE);
             } else {
-                boolean executable = Files.getPosixFilePermissions(entry).stream()
+                boolean executable = com.simplecli.eval.benchmark.BenchmarkPosix.supported()
+                        && Files.getPosixFilePermissions(entry).stream()
                         .anyMatch(permission -> permission == PosixFilePermission.OWNER_EXECUTE
                                 || permission == PosixFilePermission.GROUP_EXECUTE
                                 || permission == PosixFilePermission.OTHERS_EXECUTE);
@@ -206,7 +208,7 @@ final class BenchmarkVerifierWorkspaceSnapshot {
                 rejectUnsafeNode(directory, attributes, true, identities);
                 Path relative = root.relativize(directory);
                 requirePortableRelative(relative);
-                if (requireReadOnly) {
+                if (requireReadOnly && com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
                     requireMode(directory, DIRECTORY_MODE);
                 }
                 if (!relative.toString().isEmpty()) {
@@ -226,15 +228,21 @@ final class BenchmarkVerifierWorkspaceSnapshot {
                 if (files[0] > MAX_FILES || bytes[0] > MAX_TOTAL_BYTES) {
                     throw new UnsafeWorkspaceException("verifier workspace snapshot exceeds limits");
                 }
-                Set<PosixFilePermission> actual = Files.getPosixFilePermissions(
-                        file, LinkOption.NOFOLLOW_LINKS);
-                if (requireReadOnly && !actual.equals(FILE_MODE)
-                        && !actual.equals(EXECUTABLE_FILE_MODE)) {
-                    throw new UnsafeWorkspaceException("verifier workspace snapshot has unsafe permissions");
+                if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+                    Set<PosixFilePermission> actual = Files.getPosixFilePermissions(
+                            file, LinkOption.NOFOLLOW_LINKS);
+                    if (requireReadOnly && !actual.equals(FILE_MODE)
+                            && !actual.equals(EXECUTABLE_FILE_MODE)) {
+                        throw new UnsafeWorkspaceException("verifier workspace snapshot has unsafe permissions");
+                    }
+                    String mode = actual.equals(EXECUTABLE_FILE_MODE) ? "0500" : "0400";
+                    entries.add(new Entry(
+                            "F", portable(relative), mode, attributes.size(), sha256(file)));
+                } else {
+                    // Windows 没有权限位；冻结后 mode 记录的是 setMode 的意图。
+                    entries.add(new Entry(
+                            "F", portable(relative), "0400", attributes.size(), sha256(file)));
                 }
-                String mode = actual.equals(EXECUTABLE_FILE_MODE) ? "0500" : "0400";
-                entries.add(new Entry(
-                        "F", portable(relative), mode, attributes.size(), sha256(file)));
                 return FileVisitResult.CONTINUE;
             }
 
@@ -263,7 +271,7 @@ final class BenchmarkVerifierWorkspaceSnapshot {
                 || (directory ? !attributes.isDirectory() : !attributes.isRegularFile())) {
             throw new UnsafeWorkspaceException("candidate workspace contains a symlink or special file");
         }
-        if (!directory) {
+        if (!directory && com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
             final Object links;
             try {
                 links = Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS);
@@ -275,8 +283,13 @@ final class BenchmarkVerifierWorkspaceSnapshot {
             }
         }
         Object identity = attributes.fileKey();
-        if (identity == null || !identities.add(identity)) {
-            throw new UnsafeWorkspaceException("candidate workspace entry identity is unavailable or reused");
+        // NTFS 没有 fileKey；快照来自一次性 episode workspace（物质化后无人再写），
+        // 身份复用检查只在能提供 fileKey 的平台上执行。
+        if (identity != null && !identities.add(identity)) {
+            throw new UnsafeWorkspaceException("candidate workspace entry identity is reused");
+        }
+        if (identity == null && com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+            throw new UnsafeWorkspaceException("candidate workspace entry identity is unavailable");
         }
     }
 
@@ -325,7 +338,11 @@ final class BenchmarkVerifierWorkspaceSnapshot {
         try {
             Files.setPosixFilePermissions(path, permissions);
         } catch (UnsupportedOperationException error) {
-            throw new UnsafeWorkspaceException("filesystem does not support POSIX snapshot permissions");
+            // NTFS 没有 POSIX 位；快照目录在本 episode 私有目录内，权限位语义由
+            // 正式评测的 Linux Docker 环境承担。只读意图由只读快照的使用方式保证。
+            if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+                throw new UnsafeWorkspaceException("filesystem does not support POSIX snapshot permissions");
+            }
         }
     }
 

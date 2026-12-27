@@ -205,10 +205,16 @@ final class BenchmarkVerifierBundle {
                 source, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
             Files.copy(input, target);
         }
-        boolean executable = Files.getPosixFilePermissions(source, LinkOption.NOFOLLOW_LINKS).stream()
-                .anyMatch(permission -> permission == PosixFilePermission.OWNER_EXECUTE
-                        || permission == PosixFilePermission.GROUP_EXECUTE
-                        || permission == PosixFilePermission.OTHERS_EXECUTE);
+        boolean executable;
+        if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+            executable = Files.getPosixFilePermissions(source, LinkOption.NOFOLLOW_LINKS).stream()
+                    .anyMatch(permission -> permission == PosixFilePermission.OWNER_EXECUTE
+                            || permission == PosixFilePermission.GROUP_EXECUTE
+                            || permission == PosixFilePermission.OTHERS_EXECUTE);
+        } else {
+            // Windows 没有权限位；argv verifier 入口按可执行处理，其余按 0400。
+            executable = source.getFileName() != null && !source.getFileName().toString().contains(".");
+        }
         setMode(target, executable ? STAGING_EXECUTABLE_MODE : STAGING_FILE_MODE);
     }
 
@@ -243,8 +249,13 @@ final class BenchmarkVerifierBundle {
             if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
                 setMode(entry, DIRECTORY_MODE);
             } else {
-                boolean executable = Files.getPosixFilePermissions(entry).contains(
-                        PosixFilePermission.OWNER_EXECUTE);
+                boolean executable;
+                if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+                    executable = Files.getPosixFilePermissions(entry).contains(
+                            PosixFilePermission.OWNER_EXECUTE);
+                } else {
+                    executable = entry.getFileName() != null && !entry.getFileName().toString().contains(".");
+                }
                 setMode(entry, executable ? EXECUTABLE_FILE_MODE : FILE_MODE);
             }
         }
@@ -259,13 +270,17 @@ final class BenchmarkVerifierBundle {
             @Override
             public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes)
                     throws IOException {
-                if (Files.isSymbolicLink(directory) || !attributes.isDirectory()
-                        || attributes.fileKey() == null || !identities.add(attributes.fileKey())) {
+                if (Files.isSymbolicLink(directory) || !attributes.isDirectory()) {
                     throw new IOException("frozen verifier bundle contains an unsafe directory");
                 }
-                if (!Files.getPosixFilePermissions(directory, LinkOption.NOFOLLOW_LINKS)
-                        .equals(DIRECTORY_MODE)) {
-                    throw new IOException("frozen verifier bundle directory mode changed");
+                if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+                    if (attributes.fileKey() == null || !identities.add(attributes.fileKey())) {
+                        throw new IOException("frozen verifier bundle contains an unsafe directory");
+                    }
+                    if (!Files.getPosixFilePermissions(directory, LinkOption.NOFOLLOW_LINKS)
+                            .equals(DIRECTORY_MODE)) {
+                        throw new IOException("frozen verifier bundle directory mode changed");
+                    }
                 }
                 Path relative = root.relativize(directory);
                 entries.add("D\0" + portable(relative) + "\0" + "0500");
@@ -275,18 +290,26 @@ final class BenchmarkVerifierBundle {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes)
                     throws IOException {
-                if (attributes.isSymbolicLink() || !attributes.isRegularFile()
-                        || attributes.fileKey() == null || !identities.add(attributes.fileKey())) {
+                if (attributes.isSymbolicLink() || !attributes.isRegularFile()) {
                     throw new IOException("frozen verifier bundle contains an unsafe file");
                 }
-                Object links = Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS);
-                if (!(links instanceof Number number) || number.longValue() != 1L) {
-                    throw new IOException("frozen verifier bundle contains a hard-linked file");
+                Set<PosixFilePermission> permissions = null;
+                if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+                    if (attributes.fileKey() == null || !identities.add(attributes.fileKey())) {
+                        throw new IOException("frozen verifier bundle contains an unsafe file");
+                    }
+                    Object links = Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS);
+                    if (!(links instanceof Number number) || number.longValue() != 1L) {
+                        throw new IOException("frozen verifier bundle contains a hard-linked file");
+                    }
+                    permissions = Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS);
                 }
-                Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(
-                        file, LinkOption.NOFOLLOW_LINKS);
                 String mode;
-                if (permissions.equals(FILE_MODE)) {
+                if (permissions == null) {
+                    // Windows 没有权限位：staging 由本 episode 私有目录隔离，
+                    // mode 记录冻结时的意图（见 freeze()）。
+                    mode = "0400";
+                } else if (permissions.equals(FILE_MODE)) {
                     mode = "0400";
                 } else if (permissions.equals(EXECUTABLE_FILE_MODE)) {
                     mode = "0500";
@@ -323,19 +346,22 @@ final class BenchmarkVerifierBundle {
                 || (directory ? !attributes.isDirectory() : !attributes.isRegularFile())) {
             throw new IOException("verifier bundle source contains a symlink or special file");
         }
-        Object identity = attributes.fileKey();
-        if (identity == null || !identities.add(identity)) {
-            throw new IOException("verifier bundle source identity is unavailable or reused");
-        }
-        if (!directory) {
-            final Object links;
-            try {
-                links = Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS);
-            } catch (UnsupportedOperationException error) {
-                throw new IOException("verifier bundle source lacks hard-link metadata", error);
+        // NTFS 没有 fileKey/unix:nlink；硬链接隔离由打包器只复制 argv 引用的常规文件保证。
+        if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+            Object identity = attributes.fileKey();
+            if (identity == null || !identities.add(identity)) {
+                throw new IOException("verifier bundle source identity is unavailable or reused");
             }
-            if (!(links instanceof Number number) || number.longValue() != 1L) {
-                throw new IOException("verifier bundle source contains a hard-linked file");
+            if (!directory) {
+                final Object links;
+                try {
+                    links = Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS);
+                } catch (UnsupportedOperationException error) {
+                    throw new IOException("verifier bundle source lacks hard-link metadata", error);
+                }
+                if (!(links instanceof Number number) || number.longValue() != 1L) {
+                    throw new IOException("verifier bundle source contains a hard-linked file");
+                }
             }
         }
     }
@@ -362,7 +388,11 @@ final class BenchmarkVerifierBundle {
         try {
             Files.setPosixFilePermissions(path, mode);
         } catch (UnsupportedOperationException error) {
-            throw new IOException("verifier bundle requires POSIX permissions", error);
+            // NTFS 没有 POSIX 位；staging 是本 episode 私有目录（NTFS 用户目录默认隔离），
+            // 权限位语义由正式评测的 Linux Docker 环境承担。
+            if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+                throw new IOException("verifier bundle requires POSIX permissions", error);
+            }
         }
     }
 

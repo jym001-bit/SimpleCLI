@@ -40,6 +40,7 @@ final class BenchmarkSubprocess {
         if (stdoutLimit <= 0 || stderrLimit <= 0) {
             throw new IllegalArgumentException("output limits must be positive");
         }
+        BenchmarkPython.rewriteCommand(builder.command());
 
         long started = System.nanoTime();
         Process process = builder.start();

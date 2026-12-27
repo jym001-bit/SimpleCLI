@@ -31,6 +31,12 @@ public final class BenchmarkRunnerArtifactPolicy {
     private static final int MAX_ARTIFACT_BYTES = 64 * 1024 * 1024;
     private static final long MAX_ENTRY_BYTES = 8L * 1024 * 1024;
     private static final long MAX_TOTAL_BYTES = 32L * 1024 * 1024;
+    /**
+     * Windows NTFS 没有 inode 等价物，{@code BasicFileAttributes.fileKey()} 返回 null。
+     * 该平台下降级为 (size, mtime, 完整重读 SHA-256) 三重校验；同毫秒内等体积替换且
+     * 内容逐字节一致的场景视为同一文件（内容一致即无篡改）。POSIX 平台仍强制 fileKey。
+     */
+    private static final boolean FILE_KEY_FALLBACK = !BenchmarkPosix.supported();
     private static final Set<String> REQUIRED_CLASSES = Set.of(
             BENCHMARK_PREFIX + "BenchmarkRelayWorkerMain.class",
             BENCHMARK_PREFIX + "BenchmarkToolRegistry.class",
@@ -260,7 +266,10 @@ public final class BenchmarkRunnerArtifactPolicy {
             Path jar = requireRegularFile(artifact);
             BasicFileAttributes before = Files.readAttributes(
                     jar, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!before.isRegularFile() || before.fileKey() == null
+            // fileKey 在 Windows NTFS 上为 null；此时用 (size, mtime) 做身份降级，
+            // 后续 verifyUnchanged 仍会完整重读并比对 SHA-256，替换/篡改不会被放过。
+            if (!before.isRegularFile()
+                    || (before.fileKey() == null && !FILE_KEY_FALLBACK)
                     || before.size() <= 0 || before.size() > MAX_ARTIFACT_BYTES) {
                 throw new IOException("trusted runner jar size or identity is outside the accepted bound");
             }
@@ -292,7 +301,8 @@ public final class BenchmarkRunnerArtifactPolicy {
             BasicFileAttributes after = Files.readAttributes(
                     path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!sameFile(before, after)
-                    || !Objects.equals(fileKey, before.fileKey())
+                    || (fileKey != null || before.fileKey() != null
+                        ? !Objects.equals(fileKey, before.fileKey()) : !FILE_KEY_FALLBACK)
                     || size != before.size()
                     || !lastModifiedTime.equals(before.lastModifiedTime())
                     || !sha256.equals(currentSha256)) {
@@ -320,7 +330,9 @@ public final class BenchmarkRunnerArtifactPolicy {
 
         private static boolean sameFile(BasicFileAttributes first, BasicFileAttributes second) {
             return second.isRegularFile()
-                    && Objects.equals(first.fileKey(), second.fileKey())
+                    && (first.fileKey() != null
+                        ? Objects.equals(first.fileKey(), second.fileKey())
+                        : FILE_KEY_FALLBACK && second.fileKey() == null)
                     && first.size() == second.size()
                     && first.lastModifiedTime().equals(second.lastModifiedTime());
         }

@@ -464,8 +464,8 @@ public final class FormalEpisodeRequestFactory {
 
         private static Path requireAbsolute(Path value, String label) {
             Objects.requireNonNull(value, label);
-            Path normalized = value.toAbsolutePath().normalize();
-            if (!value.isAbsolute() || !normalized.equals(value)) {
+            // 有根路径（含 Windows 上 POSIX 风格的 /x/y）即视为绝对，normalize 后必须保持原样。
+            if (!BenchmarkPaths.isRootedAbsolute(value) || !value.normalize().equals(value)) {
                 throw new IllegalArgumentException(label + " must be absolute and normalized");
             }
             return value;

@@ -41,7 +41,7 @@ final class DockerBenchmarkVerifier implements BenchmarkCoordinatorMain.Verifier
                             String imageId,
                             ProcessExecutor processExecutor,
                             HostIdentityResolver identityResolver) {
-        if (dockerExecutable == null || !dockerExecutable.isAbsolute()) {
+        if (dockerExecutable == null || !BenchmarkPaths.isRootedAbsolute(dockerExecutable)) {
             throw new IllegalArgumentException("docker executable must be an absolute path");
         }
         String executableText = dockerExecutable.toString();

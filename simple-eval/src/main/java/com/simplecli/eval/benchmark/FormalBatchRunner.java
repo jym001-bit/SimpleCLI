@@ -433,7 +433,8 @@ public final class FormalBatchRunner {
     }
 
     private static void validateOutput(FormalBatchPreparation.ReadyBatch batch, Path output) throws IOException {
-        if (output == null || !output.isAbsolute() || !output.normalize().equals(output))
+        // 有根路径（含 Windows 上 POSIX 风格的 /x/y）即视为绝对，normalize 后必须保持原样。
+        if (output == null || !BenchmarkPaths.isRootedAbsolute(output) || !output.normalize().equals(output))
             throw new IOException("formal output must be absolute and normalized");
         Path real = BenchmarkArtifactStore.resolveAgainstRealAncestor(output);
         batch.requireSeparateOutput(real);
