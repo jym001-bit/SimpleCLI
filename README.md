@@ -3,11 +3,10 @@
 </h1>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f855a?style=for-the-badge" alt="MIT license" /></a>
-  <a href="https://github.com/jym001-bit/SimpleCLI/releases"><img src="https://img.shields.io/github/v/release/jym001-bit/SimpleCLI?include_prereleases&amp;style=for-the-badge" alt="Release" /></a>
-  <a href="pom.xml"><img src="https://img.shields.io/badge/Java-17%2B-3572a5?style=for-the-badge" alt="Java 17+" /></a>
-  <a href="simple-coding-agent/pom.xml"><img src="https://img.shields.io/badge/Build-Maven-b34936?style=for-the-badge" alt="Maven" /></a>
-  <a href="docs/phase-11-mcp-advanced.md"><img src="https://img.shields.io/badge/MCP-stdio%20%7C%20HTTP-257653?style=for-the-badge" alt="MCP stdio and HTTP" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f855a?style=flat-square" alt="MIT license" /></a>
+  <a href="https://github.com/jym001-bit/SimpleCLI/releases"><img src="https://img.shields.io/github/v/release/jym001-bit/SimpleCLI?include_prereleases&amp;style=flat-square" alt="Release" /></a>
+  <a href="pom.xml"><img src="https://img.shields.io/badge/Java-17%2B-3572a5?style=flat-square" alt="Java 17+" /></a>
+  <a href="simple-coding-agent/pom.xml"><img src="https://img.shields.io/badge/Build-Maven-b34936?style=flat-square" alt="Maven" /></a>
 </p>
 
 <p align="center">
@@ -15,45 +14,22 @@
 </p>
 
 <p align="center">
-  <strong>用 Java 构建的终端编程助手。</strong><br/>
-  自研 Java Agent 执行引擎 · 多 Agent 协作 · 动态上下文治理 · 会话树与工作区恢复。
+  <strong>一个用 Java 编写的开源终端编程助手。</strong><br/>
+  在终端里排查缺陷、修改代码。想换个思路时，回到之前的对话，预览文件差异，再决定是否恢复工作区。
 </p>
 
-<p align="center"><a href="#快速开始"><strong>编译运行 →</strong></a></p>
+<p align="center"><a href="#快速开始">快速开始</a> · <a href="#核心能力">核心能力</a> · <a href="#常用命令">常用命令</a> · <a href="#架构">架构</a></p>
 
 <p align="center">
-  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI 修复 Worker 空队列忙轮询" /><br/>
-  <sub>真实模型通过 Magpie 定位并修复 Java Worker 忙轮询问题，小狐狸在思考、调用工具和任务完成时切换动作。Linux 独立回归测试通过，5 秒内空领取次数从 73,812 降至 16。 <a href="docs/demo-evidence.md">实验与复现</a></sub>
+  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI 修复 Java Worker 忙轮询，5 秒内空领取次数从 73,812 降至 16" /><br/>
+  SimpleCLI 修复了 Worker 空队列忙轮询问题。Linux 独立复测中，5 秒内空领取次数从 <strong>73,812 降至 16</strong>。<a href="docs/demo-evidence.md">复现实验</a>
 </p>
-
-## 模型支持
-
-<p>
-  <a href="https://www.deepseek.com/"><kbd><img src="img/providers/deepseek.png" width="19" height="19" valign="middle" alt="" /> DeepSeek</kbd></a> &nbsp;
-  <a href="https://open.bigmodel.cn/"><kbd><img src="img/providers/glm.png" width="19" height="19" valign="middle" alt="" /> GLM</kbd></a> &nbsp;
-  <a href="https://www.kimi.com/"><kbd><img src="img/providers/kimi.png" width="19" height="19" valign="middle" alt="" /> Kimi</kbd></a> &nbsp;
-  <a href="https://hunyuan.tencent.com/"><kbd><img src="img/providers/hunyuan.png" width="19" height="19" valign="middle" alt="" /> Hunyuan</kbd></a> &nbsp;
-  <a href="https://www.stepfun.com/"><kbd><img src="img/providers/stepfun.svg" width="19" height="19" valign="middle" alt="" /> StepFun</kbd></a>
-</p>
-
-在 [`.env`](.env.example) 中配置任一供应商，运行时用 `/model` 切换模型。
-
-## 功能特性
-
-- **会话树与工作区恢复**　`/tree` 查看完整轮次；`/switch` 切对话或选择摘要；`--workspace` 经预览和确认联动文件。
-- **动态上下文压缩**　动态 Token 预算、旧工具结果清理、轮次感知切割与双摘要；溢出时强制压缩并有界重试。
-- **资源依赖调度**　独立文件并行编辑、同文件有序串行，避免写入冲突。
-- **探索代码库**　按文件名、文本或语义查找代码，在终端查看工具执行结果。
-- **规划与协作**　用 `/plan` 审阅步骤，或用 `/team` 分配规划、执行和审查工作。
-- **控制执行**　用 `/mode ask` 开启逐次审批，运行中可用 `/cancel` 请求取消。
-- **继续工作**　用 `/resume` 恢复对话，用 `/snapshot` 查看文件快照。
-- **扩展工具**　接入 MCP 服务，按需加载项目 Skills。
 
 ## 快速开始
 
 ### 发布版
 
-[下载预发布版 v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1)，解压后配置 `.env`，运行 `java -jar simplecli-16.2.0-rc.1.jar`。预发布版包含会话树与动态压缩。默认分支源码也提供完整功能。
+[下载预发布版 v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1)，解压后配置 `.env`，运行 `java -jar simplecli-16.2.0-rc.1.jar`。预发布版包含会话树与动态压缩。要体验动图里的 Simi 动画，请从默认分支构建，在支持彩色显示的行内终端运行，窗口至少 76 列、22 行。
 
 ### 从源码构建
 
@@ -83,6 +59,45 @@ java -jar target/simplecli-1.0-SNAPSHOT.jar
 
 > [!TIP]
 > 普通文件搜索无需本地向量模型。使用默认的 `search_code` 语义检索时，启动 Ollama 并运行 `ollama pull nomic-embed-text`。模型服务、嵌入模型和日志配置见 [配置参考](docs/reference-archive.md#快速开始)。
+
+## 核心能力
+
+### 从同一轮对话试两种修复方案
+
+在本地交互式 ReAct 会话里，用 `/tree` 找到定位问题的那一轮。执行 `/switch <id>` 切回对话后，可以沿着新分支尝试另一种修复。需要一起恢复文件时，用 `/switch <id> --workspace` 预览差异，确认后再恢复。[会话树与恢复机制](docs/phase-24-session-tree-workspace-restore.md)
+
+```text
+定位 Worker 空转
+├── 方案 A · 固定时间休眠
+└── 方案 B · 等待入队通知  ← 当前分支
+```
+
+### 独立文件并行写，同一文件按顺序改
+
+同一批工具调用中，最多可以同时写入 4 个独立文件。同一文件的编辑按调用顺序执行，所有结果按原顺序返回给模型。[调度正确性测试](simple-coding-agent/src/test/java/com/simplecli/tool/ToolParallelCorrectnessTest.java)
+
+### 长任务如何保留进度
+
+SimpleCLI 把大段工具输出存到磁盘，清理旧结果，再按对话轮次为较早的内容生成摘要。遇到上下文溢出时，压缩后可重试一次当前请求。[上下文恢复机制](docs/architecture/context-compaction-recovery.md)
+
+| 离线实验 | 实测结果 |
+| --- | --- |
+| [20 个独立文件写入，Windows 本机采样 30 轮](docs/architecture/tool-concurrency-report.md) | 中位耗时 179 → 62 ms，降低 65.4% |
+| [5 组上下文压缩样例](docs/demo-evidence.md#reproduce-the-offline-checks) | 估算 Token 总量 53,658 → 30,045，缩减 44.0%。5 组均保留关键事实和工具调用关系。 |
+
+以上数据分别衡量本地文件写入和上下文大小。实际任务耗时和 API 费用还取决于模型与任务。
+
+## 模型支持
+
+<p>
+  <a href="https://www.deepseek.com/"><kbd><img src="img/providers/deepseek.png" width="19" height="19" valign="middle" alt="" /> DeepSeek</kbd></a> &nbsp;
+  <a href="https://open.bigmodel.cn/"><kbd><img src="img/providers/glm.png" width="19" height="19" valign="middle" alt="" /> GLM</kbd></a> &nbsp;
+  <a href="https://www.kimi.com/"><kbd><img src="img/providers/kimi.png" width="19" height="19" valign="middle" alt="" /> Kimi</kbd></a> &nbsp;
+  <a href="https://hunyuan.tencent.com/"><kbd><img src="img/providers/hunyuan.png" width="19" height="19" valign="middle" alt="" /> Hunyuan</kbd></a> &nbsp;
+  <a href="https://www.stepfun.com/"><kbd><img src="img/providers/stepfun.svg" width="19" height="19" valign="middle" alt="" /> StepFun</kbd></a>
+</p>
+
+在 [`.env`](.env.example) 中配置任一供应商，运行时用 `/model` 切换模型。
 
 ## 常用命令
 

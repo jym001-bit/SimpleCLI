@@ -3,11 +3,10 @@
 </h1>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f855a?style=for-the-badge" alt="MIT license" /></a>
-  <a href="https://github.com/jym001-bit/SimpleCLI/releases"><img src="https://img.shields.io/github/v/release/jym001-bit/SimpleCLI?include_prereleases&amp;style=for-the-badge" alt="Release" /></a>
-  <a href="pom.xml"><img src="https://img.shields.io/badge/Java-17%2B-3572a5?style=for-the-badge" alt="Java 17+" /></a>
-  <a href="simple-coding-agent/pom.xml"><img src="https://img.shields.io/badge/Build-Maven-b34936?style=for-the-badge" alt="Maven" /></a>
-  <a href="docs/phase-11-mcp-advanced.md"><img src="https://img.shields.io/badge/MCP-stdio%20%7C%20HTTP-257653?style=for-the-badge" alt="MCP stdio and HTTP" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2f855a?style=flat-square" alt="MIT license" /></a>
+  <a href="https://github.com/jym001-bit/SimpleCLI/releases"><img src="https://img.shields.io/github/v/release/jym001-bit/SimpleCLI?include_prereleases&amp;style=flat-square" alt="Release" /></a>
+  <a href="pom.xml"><img src="https://img.shields.io/badge/Java-17%2B-3572a5?style=flat-square" alt="Java 17+" /></a>
+  <a href="simple-coding-agent/pom.xml"><img src="https://img.shields.io/badge/Build-Maven-b34936?style=flat-square" alt="Maven" /></a>
 </p>
 
 <p align="center">
@@ -15,45 +14,23 @@
 </p>
 
 <p align="center">
-  <strong>A terminal coding agent built in Java.</strong><br/>
-  Java Agent runtime, multi-agent orchestration, context compression and branching workspace recovery.
+  <strong>A Java coding agent for your terminal.</strong><br/>
+  Trace a bug, edit the code and try another fix from an earlier turn.<br/>
+  Preview file changes before restoring a workspace.
 </p>
 
-<p align="center"><a href="#install"><strong>Build and run →</strong></a></p>
+<p align="center"><a href="#install">Get started</a> · <a href="#inside-simplecli">How it works</a> · <a href="#commands">Commands</a> · <a href="#architecture">Architecture</a></p>
 
 <p align="center">
-  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI fixes an idle Worker busy-polling bug" /><br/>
-  <sub>A real model via Magpie fixes a Java Worker busy-polling bug, while Simi changes pose while thinking, running tools and completing. An independent Linux regression check passes, reducing empty claims from 73,812 to 16 in five seconds. <a href="docs/demo-evidence.md">Evidence and reproduction</a></sub>
+  <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI repairs a busy loop in a Java Worker. Empty claims drop from 73,812 to 16 in five seconds." /><br/>
+  A model fixes a reproduced Worker bug. An independent Linux check records <strong>73,812 → 16</strong> empty claims in five seconds. <a href="docs/demo-evidence.md">Replay the check</a>
 </p>
-
-## Model providers
-
-<p>
-  <a href="https://www.deepseek.com/"><kbd><img src="img/providers/deepseek.png" width="19" height="19" valign="middle" alt="" /> DeepSeek</kbd></a> &nbsp;
-  <a href="https://open.bigmodel.cn/"><kbd><img src="img/providers/glm.png" width="19" height="19" valign="middle" alt="" /> GLM</kbd></a> &nbsp;
-  <a href="https://www.kimi.com/"><kbd><img src="img/providers/kimi.png" width="19" height="19" valign="middle" alt="" /> Kimi</kbd></a> &nbsp;
-  <a href="https://hunyuan.tencent.com/"><kbd><img src="img/providers/hunyuan.png" width="19" height="19" valign="middle" alt="" /> Hunyuan</kbd></a> &nbsp;
-  <a href="https://www.stepfun.com/"><kbd><img src="img/providers/stepfun.svg" width="19" height="19" valign="middle" alt="" /> StepFun</kbd></a>
-</p>
-
-Configure a provider in [`.env`](.env.example). Use `/model` to switch models during a session.
-
-## Features
-
-- **Session tree and workspace restore.** Navigate completed turns with `/tree`, switch or summarize branches with `/switch`, and optionally restore files after review.
-- **Dynamic context compaction.** Adaptive token budgets, tool-result clearing, turn-aware slicing and dual summaries, with bounded overflow recovery.
-- **Resource-aware scheduling.** Edit independent files in parallel and serialize writes to the same file.
-- **Explore a repository.** Search files, follow references and read tool results as they arrive.
-- **Plan and delegate.** Use `/plan` to review steps or `/team` to split planning, implementation and review across agents.
-- **Control execution.** Switch to `/mode ask` for approvals and use `/cancel` to interrupt a task.
-- **Resume work.** Reopen a conversation with `/resume` or inspect file snapshots with `/snapshot`.
-- **Extend the toolset.** Connect MCP servers and load project skills on demand.
 
 ## Install
 
 ### Prerelease
 
-[Download v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1), extract the archive, configure `.env` and run `java -jar simplecli-16.2.0-rc.1.jar`. The prerelease and default branch both include the core features shown above.
+[Download v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1), extract the archive, configure `.env` and run `java -jar simplecli-16.2.0-rc.1.jar`. For the Simi animation, build the default branch and use a color terminal with the inline renderer at 76 columns by 22 rows or larger.
 
 ### Build from source
 
@@ -83,6 +60,45 @@ Read the root pom.xml, explain each module and locate the CLI entry point. Do no
 
 > [!TIP]
 > File and text search work without embeddings. For the default semantic search setup, start Ollama and run `ollama pull nomic-embed-text`.
+
+## Inside SimpleCLI
+
+### Try two fixes from one turn
+
+Use `/tree` in an interactive ReAct session to find the turn where you diagnosed the problem. Switch back with `/switch <id>` to explore another approach. Add `--workspace` to review the file changes and confirm a restore. [Session tree and recovery](docs/phase-24-session-tree-workspace-restore.md)
+
+```text
+Trace the idle Worker loop
+├── Try a fixed delay
+└── Wait for a queue notification  ← current branch
+```
+
+### Edit independent files in parallel
+
+Up to four independent file writes can run together. Edits to the same file run in order, and the model receives results in the original call order. [Scheduling tests](simple-coding-agent/src/test/java/com/simplecli/tool/ToolParallelCorrectnessTest.java)
+
+### Keep long sessions usable
+
+SimpleCLI offloads large tool outputs, clears older results and summarizes earlier turns. If the model reports a context overflow, it can retry once after compaction. [Context recovery](docs/architecture/context-compaction-recovery.md)
+
+| Offline check | Observed result |
+| --- | --- |
+| [20 independent writes, 30 timed batches on Windows](docs/architecture/tool-concurrency-report.md) | Median 179 → 62 ms (65.4% lower) |
+| [Five context fixtures](docs/demo-evidence.md#reproduce-the-offline-checks) | Estimated tokens 53,658 → 30,045 (44.0% lower). All five retained key facts and valid tool calls. |
+
+These measurements cover local file operations and estimated context size. End-to-end latency and API costs depend on the model and task.
+
+## Model providers
+
+<p>
+  <a href="https://www.deepseek.com/"><kbd><img src="img/providers/deepseek.png" width="19" height="19" valign="middle" alt="" /> DeepSeek</kbd></a> &nbsp;
+  <a href="https://open.bigmodel.cn/"><kbd><img src="img/providers/glm.png" width="19" height="19" valign="middle" alt="" /> GLM</kbd></a> &nbsp;
+  <a href="https://www.kimi.com/"><kbd><img src="img/providers/kimi.png" width="19" height="19" valign="middle" alt="" /> Kimi</kbd></a> &nbsp;
+  <a href="https://hunyuan.tencent.com/"><kbd><img src="img/providers/hunyuan.png" width="19" height="19" valign="middle" alt="" /> Hunyuan</kbd></a> &nbsp;
+  <a href="https://www.stepfun.com/"><kbd><img src="img/providers/stepfun.svg" width="19" height="19" valign="middle" alt="" /> StepFun</kbd></a>
+</p>
+
+Configure a provider in [`.env`](.env.example). Use `/model` to switch models during a session.
 
 ## Commands
 

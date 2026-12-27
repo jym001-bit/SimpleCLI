@@ -14,9 +14,9 @@ The demo reproduces the historical bug in an isolated copy of the current Worker
 | Enqueue-to-run check | PASS | PASS |
 | Idle regression (limit: 25 claims) | FAIL | PASS |
 
-小狐狸来自 Linux 伪终端实录，在模型思考、调用工具和任务完成时分别做眨眼歪耳、交替抬爪和跳一下的动作。动图整段使用同一套大字号终端排版，按实际工具调用、代码差异和独立回归结果重新排版，逐字输入与等待时间经过剪辑。回归测试由外部实验脚本执行，验收文件在模型修改前后保持一致。以上计数来自本次实验的两个采样窗口；空领取的绝对次数会随机器负载波动，修复后都远低于 25 的阈值。
+动图按 Linux 终端实录、实际补丁和独立测试结果重排。Simi 使用终端的像素帧，工具调用合并展示，输入、状态说明和等待时间经过剪辑。模型完成修改后，外部脚本才开始复测。空领取次数受机器负载影响，99.98% 是这两个采样窗口的计数降幅。
 
-The GIF uses the Simi mascot recorded from the Linux pseudo-terminal: it blinks and tilts its ears while thinking, alternates its paws while running tools, and hops when the response completes. One large-font terminal layout replays the recorded tool calls, actual diff and independent test results, with animated typing and condensed waits. The figures describe the isolated reproduction, using the same unmodified check and one five-second measurement before and after; the absolute busy-loop count varies with machine load.
+The GIF condenses a recorded Linux session with the CLI sprite frames, grouped tool calls, edited captions and independent check results. The model finished editing before the external check ran. Counts vary with machine load.
 
 ```diff
  if (claim == null) {
@@ -24,6 +24,21 @@ The GIF uses the Simi mascot recorded from the Linux pseudo-terminal: it blinks 
 +    round.idle = true;
  }
 ```
+
+## 复现 Worker 回归检查 / Replay the Worker check
+
+从仓库根目录运行，需要 JDK 17+、Maven 和 Python 3.9+。脚本在临时目录中生成带有旧缺陷的源码副本，再编译当前源码。两次运行使用相同的 [IdleCheck.java](demo/IdleCheck.java)，无需模型密钥。Windows 可将 `python3` 换为 `py -3`。
+
+Run from the repository root with JDK 17+, Maven and Python 3.9+. The [script](demo/replay.py) compiles a temporary copy with the old bug and the current source against the same JAR. No model calls are required.
+
+```sh
+mvn -pl simple-coding-agent -am package -DskipTests
+python3 docs/demo/replay.py
+```
+
+预热 1 秒后采样 5 秒。第一轮预期触发 `AssertionError: idle worker regression`，第二轮应打印 `PASS`。两轮都要求任务入队后 2 秒内开始执行。脚本在复现失败或修复后未达标时返回非零退出码。
+
+The first run should exceed 25 empty claims and report an assertion error. The second must record 1–25 claims in five seconds. Both must start an enqueued task within two seconds. A successful replay exits with code 0.
 
 ## 此前演示归档 / Previous demo
 
