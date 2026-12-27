@@ -55,14 +55,14 @@ class E1ScoringAdapterTest {
     void nativeReplansInIndependentDockerVerifier() throws Exception {
         Path root = Path.of(System.getProperty("simplecli.test.e1.output")).toRealPath();
         assertFalse(root.startsWith(Path.of("").toRealPath()));
-        assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(root));
+        if (TestPosix.supported()) assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(root));
         try (var files = Files.list(root)) { assertTrue(files.findAny().isEmpty()); }
         Path original = temp; temp = root;
         try {
             for (var fault : E1IndependentReplayTest.ReplanFault.values()) {
                 var input = input(E1IndependentReplayTest.Control.CORRECT, null, fault);
                 String before = hash(input.evidenceFile);
-                Files.setPosixFilePermissions(input.evidenceFile, PosixFilePermissions.fromString("r--------"));
+                TestPosix.setMode(input.evidenceFile, "r--------");
                 var verifier = new DockerBenchmarkVerifier(Path.of("/usr/local/bin/docker"), System.getProperty("simplecli.test.verifier.image"));
                 var result = verifier.verify(new CaseDefinition.VerifierInvocation(input.script.getParent(),
                                 List.of("python3", "-B", "e1_verify.py", "{workspace}", "{evidence}")),
@@ -75,7 +75,7 @@ class E1ScoringAdapterTest {
                         .put("replaySha256", hash(input.script)).put("adapterSha256", hash(input.script.getParent().resolve("e1_verify.py")));
                 record.set("verification", JSON.valueToTree(result));
                 Path output = input.root.resolve("replan-verification.json");
-                Files.createFile(output, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                TestPosix.createFile(output, "rw-------");
                 JSON.writeValue(output.toFile(), record);
                 assertTrue(result.sandboxed()); assertEquals(0, result.exitCode(), result.stderr());
                 assertEquals(E1IndependentReplayTest.replanPass(fault) ? 100 : 0,
@@ -89,14 +89,14 @@ class E1ScoringAdapterTest {
     void localFaultsInIndependentDockerVerifier() throws Exception {
         Path root = Path.of(System.getProperty("simplecli.test.e1.output")).toRealPath();
         assertFalse(root.startsWith(Path.of("").toRealPath()));
-        assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(root));
+        if (TestPosix.supported()) assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(root));
         try (var files = Files.list(root)) { assertTrue(files.findAny().isEmpty()); }
         Path original = temp; temp = root;
         try {
             for (var fault : E1IndependentReplayTest.LocalFault.values()) {
                 var input = input(E1IndependentReplayTest.Control.CORRECT, fault);
                 var before = hash(input.evidenceFile);
-                Files.setPosixFilePermissions(input.evidenceFile, PosixFilePermissions.fromString("r--------"));
+                TestPosix.setMode(input.evidenceFile, "r--------");
                 var verifier = new DockerBenchmarkVerifier(Path.of("/usr/local/bin/docker"), System.getProperty("simplecli.test.verifier.image"));
                 var result = verifier.verify(new CaseDefinition.VerifierInvocation(input.script.getParent(),
                                 List.of("python3", "-B", "e1_verify.py", "{workspace}", "{evidence}")),
@@ -109,7 +109,7 @@ class E1ScoringAdapterTest {
                         .put("replaySha256", hash(input.script)).put("adapterSha256", hash(input.script.getParent().resolve("e1_verify.py")));
                 record.set("verification", JSON.valueToTree(result));
                 Path output = input.root.resolve("local-fault-verification.json");
-                Files.createFile(output, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+                TestPosix.createFile(output, "rw-------");
                 JSON.writeValue(output.toFile(), record);
                 assertTrue(result.sandboxed()); assertEquals(0, result.exitCode(), result.stderr());
                 assertEquals(fault == E1IndependentReplayTest.LocalFault.MERGE_AFTER_TOOL ? 100 : 0,
@@ -123,7 +123,7 @@ class E1ScoringAdapterTest {
     void scoresAllNativeControlsInIndependentDockerVerifier() throws Exception {
         for (var control : E1IndependentReplayTest.Control.values()) {
             var input = input(control); String before = hash(input.evidenceFile);
-            Files.setPosixFilePermissions(input.evidenceFile, PosixFilePermissions.fromString("r--------"));
+            TestPosix.setMode(input.evidenceFile, "r--------");
             var verifier = new DockerBenchmarkVerifier(Path.of("/usr/local/bin/docker"), System.getProperty("simplecli.test.verifier.image"));
             var result = verifier.verify(new CaseDefinition.VerifierInvocation(input.script.getParent(),
                             List.of("python3", "-B", "e1_verify.py", "{workspace}", "{evidence}")),

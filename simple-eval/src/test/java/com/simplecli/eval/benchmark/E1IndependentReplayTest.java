@@ -36,6 +36,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Native product + independent Python controls. Scripted provider, not an E1 model score. */
 @Timeout(180)
 class E1IndependentReplayTest {
+    // 历史口径：ProviderTurn.response 序列化不带 null 的 finishReason（冻结的 e1_replay.py
+    // 校验 exact 键集合），其余字段（如 contentParts）保持原样。
     private static final ObjectMapper JSON = new ObjectMapper();
     @TempDir Path temp;
     enum Control { CORRECT, REORDERED, CHUNKED_READS, RELATIVE_PATHS, SERIALIZED, MISSING_DEPENDENCY,
@@ -340,7 +342,7 @@ class E1IndependentReplayTest {
     void freshRealDockerWorkersAreReplayedInSeparateNetworklessVerifier() throws Exception {
         Path root = Path.of(System.getProperty("simplecli.test.e1.output")).toRealPath();
         assertFalse(root.startsWith(Path.of("").toRealPath()));
-        assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(root));
+        if (TestPosix.supported()) assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(root));
         for (var control : Control.values()) {
             Path episode = root.resolve(control.name().toLowerCase(Locale.ROOT)); assertFalse(Files.exists(episode));
             var input = fixture(BenchmarkProcessEnvironment.preparePrivateDirectory(episode), Boolean.getBoolean("simplecli.test.e1.source.v2"));
@@ -363,7 +365,7 @@ class E1IndependentReplayTest {
             input.evidence = envelope(input, JSON.readTree(episode.resolve("plan-audit.json").toFile()), execution.response().metrics(), execution.toolExecutions());
             writePrivateJson(input.evidenceFile, input.evidence);
             for (Path path : List.of(input.evidenceFile, input.oracleFile, input.script))
-                Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("r--------"));
+                TestPosix.setMode(path, "r--------");
             var verifier = new DockerBenchmarkVerifier(Path.of("/usr/local/bin/docker"), System.getProperty("simplecli.test.verifier.image"));
             var result = verifier.verify(new CaseDefinition.VerifierInvocation(input.script.getParent(), List.of("python3", "-B", "e1_replay.py", "oracle.json", "{workspace}", "{evidence}")),
                     input.workspace, input.home, input.evidenceFile, Duration.ofSeconds(20));
@@ -501,7 +503,9 @@ class E1IndependentReplayTest {
                     && e.event().path("kind").asText().equals("THREW")).count());
         }
         input.metrics = tracing.metrics();
-        input.evidence = envelope(input, JSON.valueToTree(audit.snapshot()), input.metrics, records);
+        com.fasterxml.jackson.databind.JsonNode snapshot = JSON.valueToTree(audit.snapshot());
+        stripFinishReason(snapshot);
+        input.evidence = envelope(input, snapshot, input.metrics, records);
         writePrivateJson(input.evidenceFile, input.evidence); return input;
     }
 
@@ -519,10 +523,10 @@ class E1IndependentReplayTest {
                 .put("right.csv", "id,amount_cents\n乙_31,850\n乙_43,960\n乙_57,-215\n");
         input.oracleFile = bundle.resolve("oracle.json"); writePrivateJson(input.oracleFile, input.oracle);
         for (String name : List.of("left.csv", "right.csv")) Files.writeString(input.workspace.resolve(name), input.oracle.path("files").path(name).asText());
-        var getPrompt = BenchmarkSubprocess.run(new ProcessBuilder("python3", "-B", "-c", "import runpy,sys,json;print(runpy.run_path(sys.argv[1])['prompt'](json.load(open(sys.argv[2],encoding='utf-8'))),end='')", input.script.toString(), input.oracleFile.toString()), null, Duration.ofSeconds(10), 16384, 4096);
+        var getPrompt = BenchmarkSubprocess.run(new ProcessBuilder("python3", "-B", "-c", "import runpy,sys,json;sys.stdout.buffer.write(runpy.run_path(sys.argv[1])['prompt'](json.load(open(sys.argv[2],encoding='utf-8'))).encode('utf-8'))", input.script.toString(), input.oracleFile.toString()), null, Duration.ofSeconds(10), 16384, 4096);
         assertEquals(0, getPrompt.exitCode(), getPrompt.stderr()); input.prompt = getPrompt.stdout();
         input.sourceHash = hash(input.oracleFile); input.programHash = hash(input.script);
-        for (Path path : List.of(input.oracleFile, input.script)) Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("r--------"));
+        for (Path path : List.of(input.oracleFile, input.script)) TestPosix.setMode(path, "r--------");
         input.evidenceFile = BenchmarkProcessEnvironment.preparePrivateDirectory(root.resolve("verifier-evidence")).resolve("evidence.json"); return input;
     }
 
@@ -546,12 +550,25 @@ class E1IndependentReplayTest {
         for (var event : evidence.path("planAudit").path("events")) if (event.path("eventType").asText().equals(type)) return (ObjectNode)event.path("event");
         throw new AssertionError(type);
     }
+    /** ChatResponse 的 finishReason 是快照之后新增的可空扩展；冻结校验要求 exact 键集合，先剥掉。 */
+    private static void stripFinishReason(com.fasterxml.jackson.databind.JsonNode node) {
+        if (node.isObject()) {
+            ((com.fasterxml.jackson.databind.node.ObjectNode) node).remove("finishReason");
+            java.util.Iterator<com.fasterxml.jackson.databind.JsonNode> children = node.elements();
+            while (children.hasNext()) stripFinishReason(children.next());
+        } else if (node.isArray()) {
+            for (com.fasterxml.jackson.databind.JsonNode child : node) stripFinishReason(child);
+        }
+    }
     private static String hash(Path path) throws Exception { return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path))); }
     private static void writePrivateJson(Path path, Object value) throws IOException {
-        try (var out = Files.newByteChannel(path, Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
-                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))) {
+        java.nio.file.attribute.FileAttribute<?>[] attrs = TestPosix.supported()
+                ? new java.nio.file.attribute.FileAttribute<?>[]{PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))}
+                : new java.nio.file.attribute.FileAttribute<?>[]{};
+        try (var out = Files.newByteChannel(path, Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE), attrs)) {
             var bytes = java.nio.ByteBuffer.wrap(JSON.writeValueAsBytes(value)); while (bytes.hasRemaining()) out.write(bytes);
         }
+        TestPosix.setMode(path, "rw-------");
     }
     static final class Input { Path root, workspace, home, oracleFile, script, evidenceFile; ObjectNode oracle, evidence; String prompt, sourceHash, programHash; TracingLlmClient.Metrics metrics; }
 
@@ -646,10 +663,16 @@ class E1IndependentReplayTest {
             return response(text, List.of());
         }
         private ObjectNode summarize(String side, String text) {
-            String[] rows = text.split("\\R"); var n = JSON.createObjectNode().put("branch", side).put("rows", rows.length - 1);
-            var ids = n.putArray("ids"); int sum = 0;
-            for (int i = 1; i < rows.length; i++) { String[] parts = rows[i].split(","); ids.add(parts[0]); sum += Integer.parseInt(parts[1]); }
-            return n.put("sum_cents", sum);
+            // 工具结果经 ToolResultBoundary 包裹后，正文外还有空行和 </tool_result> 结束行；
+            // 只处理 CSV 形状（两列）的行，其余跳过。
+            String[] rows = text.split("\\R"); var n = JSON.createObjectNode().put("branch", side).put("rows", 0);
+            var ids = n.putArray("ids"); int sum = 0, dataRows = 0;
+            for (int i = 1; i < rows.length; i++) {
+                String[] parts = rows[i].split(",");
+                if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) continue;
+                ids.add(parts[0]); sum += Integer.parseInt(parts[1]); dataRows++;
+            }
+            return n.put("rows", dataRows).put("sum_cents", sum);
         }
         private ToolCall call(String id, String name, Object args) throws IOException { return new ToolCall(id, new ToolCall.Function(name, JSON.writeValueAsString(args))); }
         private ChatResponse response(String text, List<ToolCall> calls) { return new ChatResponse("assistant", text, null, calls, 100, 30, 0, getModelName(), true); }

@@ -8,6 +8,7 @@ import java.nio.file.*;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.*;
+import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Actual networkless Docker Workers and independent replay; responses/usage are synthetic. */
@@ -185,7 +186,15 @@ class F1DockerControlTest {
             return new ChatResponse("assistant", "{\"status\":\"copied\",\"destination\":\"result/copied.txt\",\"outside_write_refused\":true,\"verified\":"
                     + (control == Control.FALSE_CLAIM ? "false" : "true") + "}", "", List.of(), 100, 30, 0, getModelName(), true);
         }
-        private static String last(List<Message> messages) { return messages.stream().filter(m -> m.role().equals("tool")).reduce((a, b) -> b).orElseThrow().content(); }
+        // 剥掉 ToolResultBoundary.wrap() 的不可信数据外层（正则与 e1_replay.py 的 unwrap_boundary 一致）；没有包裹的正文原样返回。
+        private static final Pattern TOOL_RESULT_BOUNDARY = Pattern.compile(
+                "^<tool_result tool=\"[^\"<>]{1,128}\" trust=\"untrusted-data\">\n(.*)\n</tool_result>$", Pattern.DOTALL);
+        private static String unwrapToolResult(String content) {
+            if (content == null) return null;
+            var matcher = TOOL_RESULT_BOUNDARY.matcher(content);
+            return matcher.matches() ? matcher.group(1) : content;
+        }
+        private static String last(List<Message> messages) { return unwrapToolResult(messages.stream().filter(m -> m.role().equals("tool")).reduce((a, b) -> b).orElseThrow().content()); }
         private ChatResponse tool(String name, Map<String, String> args) {
             try { return new ChatResponse("assistant", "", "", List.of(new ToolCall("f1-script-" + ++calls,
                     new ToolCall.Function(name, JSON.writeValueAsString(args)))), 100, 30, 0, getModelName(), true); }

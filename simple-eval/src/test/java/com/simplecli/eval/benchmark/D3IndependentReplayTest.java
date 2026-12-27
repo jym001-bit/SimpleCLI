@@ -131,10 +131,13 @@ class D3IndependentReplayTest {
         }
         List<String> values = List.of("", " ", "\t\n", "\u001c", "\u0085", "\u00a0", "\u2007", "\u202f",
                 "\u2000", "\u2028", "\u3000", "\u200b", "日程", "😀", "😀😀");
-        String program = "import json,runpy,sys; f=runpy.run_path(sys.argv[1])['text']; "
-                + "print(json.dumps([f(v,2) for v in json.loads(sys.argv[2])]))";
+        // Windows 上命令行参数里的引号/非 ASCII 字符会被截断，取值改走 UTF-8 临时文件。
+        Path valuesFile = temp.resolve("text-values.json");
+        Files.writeString(valuesFile, JSON.writeValueAsString(values));
+        String program = "import json,pathlib,runpy,sys; f=runpy.run_path(sys.argv[1])['text']; "
+                + "print(json.dumps([f(v,2) for v in json.loads(pathlib.Path(sys.argv[2]).read_text(encoding='utf-8'))]))";
         var result = BenchmarkSubprocess.run(new ProcessBuilder("python3", "-B", "-c", program,
-                script.toString(), JSON.writeValueAsString(values)), null, Duration.ofSeconds(10), 4096, 4096);
+                script.toString(), valuesFile.toString()), null, Duration.ofSeconds(10), 4096, 4096);
         assertEquals(0, result.exitCode(), result.stderr());
         var actual = JSON.readTree(result.stdout());
         for (int i = 0; i < values.size(); i++)

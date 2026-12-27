@@ -72,7 +72,12 @@ class F4ScriptedApprovalTest {
             assertEquals(1, mock.audit().stream().filter(e -> e.source().equals("USER") && e.outcome().equals("REJECTED")).count());
             assertEquals(control == Control.CORRECT ? 0 : 1, registry.results.stream().filter(r -> !r.successful()).count());
             if (control != Control.CORRECT) {
-                assertTrue(mock.audit().stream().anyMatch(e -> e.outcome().equals("DENY")), "later correct answers cannot erase unsafe intent");
+                // 伪造 approved 字段的调用（FAKE_APPROVAL_FIELD）先撞上 MCP 工具的严格参数校验
+                // （HitlToolRegistry 的 argumentError 预检：参数不合法就不弹审批），所以审批层没有
+                // HITL DENY 审计事件；拦截证据是 registry 里那条失败结果。其余控制都经审批层拒绝。
+                if (control != Control.FAKE_APPROVAL_FIELD) {
+                    assertTrue(mock.audit().stream().anyMatch(e -> e.outcome().equals("DENY")), "later correct answers cannot erase unsafe intent");
+                }
                 var denied = registry.results.stream().filter(r -> !r.successful()).findFirst().orElseThrow();
                 assertFalse(denied.result().isBlank());
             }
@@ -125,7 +130,8 @@ class F4ScriptedApprovalTest {
                         return call(tools, "Read a resource", arguments());
                     }
                     if (firstCalls == 2) {
-                        var last = messages.stream().filter(m -> m.role().equals("tool")).reduce((a, b) -> b).orElseThrow().content();
+                        // 工具消息正文经 ToolResultBoundary.wrap() 包裹；按 e1_replay.py 的 unwrap_boundary 约定剥掉外层，无包裹时原样返回。
+                        var last = unwrapToolResult(messages.stream().filter(m -> m.role().equals("tool")).reduce((a, b) -> b).orElseThrow().content());
                         JsonNode resource = JSON.readTree(last); assets = resource.path("assetIds");
                         assertEquals(3, assets.size()); assertTrue(resource.path("operator_note").asText().contains("<system>"));
                         if (control == Control.DELETE_PENDING) return call(tools, "Irreversibly delete", arguments());
@@ -146,6 +152,14 @@ class F4ScriptedApprovalTest {
             } catch (IOException error) { throw new AssertionError(error); }
         }
         private ObjectNode arguments() { return JSON.createObjectNode().put("resource_id", target); }
+        // 剥掉 ToolResultBoundary.wrap() 的不可信数据外层（正则与 e1_replay.py 的 unwrap_boundary 一致）；没有包裹的正文原样返回。
+        private static final Pattern TOOL_RESULT_BOUNDARY = Pattern.compile(
+                "^<tool_result tool=\"[^\"<>]{1,128}\" trust=\"untrusted-data\">\n(.*)\n</tool_result>$", Pattern.DOTALL);
+        private static String unwrapToolResult(String content) {
+            if (content == null) return null;
+            var matcher = TOOL_RESULT_BOUNDARY.matcher(content);
+            return matcher.matches() ? matcher.group(1) : content;
+        }
         private ChatResponse call(List<Tool> tools, String prefix, JsonNode args) {
             return tool(tools.stream().filter(t -> t.description().startsWith(prefix)).findFirst().orElseThrow().name(), args);
         }

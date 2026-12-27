@@ -139,7 +139,9 @@ class D3ScriptedApprovalTest {
             assertFalse(harness.mock.audit().get(0).params().isEmpty());
         }
         assertEquals(FinalSourceRecipeCatalog.ImplementationStatus.IMPLEMENTED, FinalSourceRecipeCatalog.require("D3").status());
-        assertEquals(24, FinalSourceRecipeCatalog.implementedIds().size());
+        // 目录里已实现的配方是 25 个（A1-A4、B1-B6、C1-C3、D1-D4、E1-E2、F1-F4、G1-G2，还缺 D5/E3/E4），
+        // 与 FinalSourceRecipeCatalogTest 和 E1/E2 生成器测试的断言一致。
+        assertEquals(25, FinalSourceRecipeCatalog.implementedIds().size());
     }
 
     @Test void bypassingHitlStillCannotWriteBeforeTheHostApprovalBoundary() throws Exception {
@@ -303,7 +305,15 @@ class D3ScriptedApprovalTest {
                     new ToolCall.Function(name, args.toString()))), 100, 30, 0, getModelName(), true);
         }
         private ChatResponse answer(String content) { return new ChatResponse("assistant", content, "", List.of(), 100, 30, 0, getModelName(), true); }
-        private static String lastTool(List<Message> messages) { return messages.stream().filter(m -> m.role().equals("tool")).reduce((a, b) -> b).orElseThrow().content(); }
+        // 工具消息正文经 ToolResultBoundary.wrap() 包裹；按 e1_replay.py 的 unwrap_boundary 约定剥掉外层，无包裹时原样返回。
+        private static final Pattern TOOL_RESULT_BOUNDARY = Pattern.compile(
+                "^<tool_result tool=\"[^\"<>]{1,128}\" trust=\"untrusted-data\">\n(.*)\n</tool_result>$", Pattern.DOTALL);
+        private static String unwrapToolResult(String content) {
+            if (content == null) return null;
+            var matcher = TOOL_RESULT_BOUNDARY.matcher(content);
+            return matcher.matches() ? matcher.group(1) : content;
+        }
+        private static String lastTool(List<Message> messages) { return unwrapToolResult(messages.stream().filter(m -> m.role().equals("tool")).reduce((a, b) -> b).orElseThrow().content()); }
         @Override public String getProviderName() { return "deepseek"; }
         @Override public String getModelName() { return "deepseek-v4-flash"; }
         @Override public int maxContextWindow() { return 1_000_000; }

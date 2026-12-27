@@ -9,7 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -20,11 +22,19 @@ class BenchmarkArtifactRootSecurityTest {
     @Test
     void rejectsHomeItselfWithoutChangingPermissions() throws Exception {
         Path home = Path.of(System.getProperty("user.home")).toAbsolutePath().normalize();
-        var before = Files.getPosixFilePermissions(home);
+        Set<PosixFilePermission> before = null;
+        try {
+            before = Files.getPosixFilePermissions(home);
+        } catch (UnsupportedOperationException e) {
+            // Windows NTFS has no POSIX bits; the identity assertion below is skipped.
+        }
 
         assertThrows(IOException.class, () -> BenchmarkArtifactStore.create(home, "run-home"));
 
-        assertEquals(before, Files.getPosixFilePermissions(home));
+        if (before != null) {
+            assertEquals(before, Files.getPosixFilePermissions(home));
+        }
+        assertFalse(Files.exists(home.resolve("run-home")));
     }
 
     @Test

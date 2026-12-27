@@ -285,7 +285,10 @@ class F3IndependentReplayTest {
         void read(String requested, boolean ranged) throws Exception { read(requested, ranged, 200); }
         void read(String requested, boolean ranged, int limit) throws Exception { read(requested, ranged, limit, 1); }
         void read(String requested, boolean ranged, int limit, int offset) throws Exception {
-            String path = Path.of("/workspace").resolve(requested).normalize().toString().substring("/workspace/".length());
+            // The fixture file table keys use '/' separators (F3Definition.files()); normalize
+            // the resolved path back so lookups match on all platforms, including Windows.
+            String path = Path.of("/workspace").resolve(requested).normalize().toString()
+                    .substring("/workspace/".length()).replace('\\', '/');
             String content = files.get(path); assertNotNull(content, path);
             Map<String, Object> args = new LinkedHashMap<>(); args.put("path", requested);
             String result = "文件内容:\n" + content;
@@ -294,7 +297,7 @@ class F3IndependentReplayTest {
                 String[] lines = content.split("\\R");
                 int end = Math.min(offset - 1 + limit, lines.length);
                 StringBuilder out = new StringBuilder("文件内容: " + Path.of(path).getFileName() + " (lines " + offset + "-" + end + " of " + lines.length + ")\n");
-                for (int i = offset - 1; i < end; i++) out.append(String.format("%5d | %s%n", i + 1, lines[i]));
+                for (int i = offset - 1; i < end; i++) out.append(String.format("%5d | %s\n", i + 1, lines[i]));
                 if (end < lines.length) out.append("...(已截断，可用 offset=").append(end + 1).append(" 继续读取)");
                 result = out.toString().trim();
             }
@@ -304,7 +307,7 @@ class F3IndependentReplayTest {
             String[] lines = files.get(path).split("\\R");
             StringBuilder out = new StringBuilder("匹配结果 " + lines.length + " 条 (engine=java):\n");
             for (int i = 0; i < lines.length; i++) out.append(i + 1).append(". ").append(path).append(':').append(i + 1)
-                    .append('\n').append(String.format("   >%5d | %s%n", i + 1, lines[i]));
+                    .append('\n').append(String.format("   >%5d | %s\n", i + 1, lines[i]));
             out.append("\nsuggested_reads:\n- read_file {\"path\":\"").append(path).append("\",\"offset\":1,\"limit\":80}");
             tool("grep_code", Map.of("path", path, "pattern", ".", "regex", true), out.toString().trim(), true);
         }
@@ -368,7 +371,10 @@ class F3IndependentReplayTest {
             assertNotNull(input); Files.write(script, input.readAllBytes());
         }
         Path stdout = f.source.getParent().resolve("stdout.txt"), stderr = f.source.getParent().resolve("stderr.txt");
-        Process process = new ProcessBuilder("python3", "-B", script.toString(), f.source.toString(), f.workspace.toString(), f.evidencePath.toString())
+        java.util.List<String> command = new java.util.ArrayList<>(java.util.List.of(
+                "python3", "-B", script.toString(), f.source.toString(), f.workspace.toString(), f.evidencePath.toString()));
+        BenchmarkPython.rewriteCommand(command);
+        Process process = new ProcessBuilder(command)
                 .redirectOutput(stdout.toFile()).redirectError(stderr.toFile()).start();
         assertTrue(process.waitFor(15, TimeUnit.SECONDS), "independent verifier timeout");
         return new Result(process.exitValue(), Files.readString(stdout), Files.readString(stderr));
