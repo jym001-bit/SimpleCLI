@@ -23,7 +23,7 @@
 
 <p align="center">
   <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI 修复 Worker 空队列忙轮询" /><br/>
-  <sub>真实模型通过 Magpie 定位并修复 Java Worker 忙轮询问题。Linux 独立回归测试通过，5 秒内空领取次数从 15,394 降至 16。 <a href="docs/demo-evidence.md">实验与复现</a></sub>
+  <sub>真实模型通过 Magpie 定位并修复 Java Worker 忙轮询问题，小狐狸在思考、调用工具和任务完成时切换动作。Linux 独立回归测试通过，5 秒内空领取次数从 73,812 降至 16。 <a href="docs/demo-evidence.md">实验与复现</a></sub>
 </p>
 
 ## 模型支持

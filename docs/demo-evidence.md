@@ -10,13 +10,13 @@ The demo reproduces the historical bug in an isolated copy of the current Worker
 
 | Linux regression check | Before | After |
 | --- | ---: | ---: |
-| Empty claims in 5 seconds | 15,394 | 16 |
+| Empty claims in 5 seconds | 73,812 | 16 |
 | Enqueue-to-run check | PASS | PASS |
 | Idle regression (limit: 25 claims) | FAIL | PASS |
 
-小狐狸来自 Linux 伪终端实录的彩色字符。动图按实际工具调用、代码差异和独立回归结果重新排版，逐字输入与等待时间经过剪辑。回归测试由外部实验脚本执行，验收文件在模型修改前后保持一致。以上计数来自本次实验的两个采样窗口。
+小狐狸来自 Linux 伪终端实录，在模型思考、调用工具和任务完成时分别做眨眼歪耳、交替抬爪和跳一下的动作。动图整段使用同一套大字号终端排版，按实际工具调用、代码差异和独立回归结果重新排版，逐字输入与等待时间经过剪辑。回归测试由外部实验脚本执行，验收文件在模型修改前后保持一致。以上计数来自本次实验的两个采样窗口；空领取的绝对次数会随机器负载波动，修复后都远低于 25 的阈值。
 
-The GIF uses the recorded terminal mascot and a reformatted, condensed replay of the recorded terminal output, actual diff and independent test results, with animated typing. The figures describe the isolated reproduction, using the same unmodified check and one five-second measurement before and after.
+The GIF uses the Simi mascot recorded from the Linux pseudo-terminal: it blinks and tilts its ears while thinking, alternates its paws while running tools, and hops when the response completes. One large-font terminal layout replays the recorded tool calls, actual diff and independent test results, with animated typing and condensed waits. The figures describe the isolated reproduction, using the same unmodified check and one five-second measurement before and after; the absolute busy-loop count varies with machine load.
 
 ```diff
  if (claim == null) {
