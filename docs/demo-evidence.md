@@ -63,6 +63,50 @@ Run this related offline regression for bidirectional restore and conflict prote
 mvn -pl simple-coding-agent -am test "-DskipTests=false" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=TreeCommandHandlerTest#demoTempProjectTreeABidirectionalSwitchAndConflictRejection"
 ```
 
+<a id="tool-scheduling"></a>
+
+## 工具并发调度 / Tool scheduling
+
+两支英文动图根据 2026-12-27 本地测试结果制作。输入、进度条和 Simi 动作是回放标注。时长以测试报告为准。以下命令在仓库根目录执行。
+
+Both GIFs visualize local test results. Typing, indicators and Simi's movements are illustrative. Run the commands from the repository root.
+
+| Windows local I/O · 5 warm-ups + 30 samples each | Median | P95 | Peak concurrent writes | Errors |
+| --- | ---: | ---: | ---: | ---: |
+| 20 independent files | 111 ms | 128 ms | 4 | 0 |
+| 20 ordered edits to one file | 142 ms | 172 ms | 1 | 0 |
+
+[基准测试](../simple-coding-agent/src/test/java/com/simplecli/tool/ToolConcurrencyBenchmarkTest.java) 在真实文件写入临界区记录峰值，每批结束后核对内容。两行工作负载不同。首页的 179 → 62 ms 来自[此前同一工作负载的版本对照](architecture/tool-concurrency-report.md)。本轮调度与顺序检查 14 项、写入基准 2 项均通过。
+
+The two rows measure different workloads on the current implementation. The earlier 179 → 62 ms comparison measured the same workload across versions. Timing varies with system load.
+
+```sh
+mvn -pl simple-coding-agent -am test "-DskipTests=false" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=WriteBatchConcurrencyTest,ToolParallelCorrectnessTest,ToolConcurrencyBenchmarkTest#scenario1TwentyIndependentFileWrites+scenario2SameFileTwentySequentialEdits" "-Dsimplecli.tool.benchmark=true" "-Dsimplecli.tool.benchmark.impl=demo"
+```
+
+<a id="context-compaction"></a>
+
+## 上下文压缩 / Context compaction
+
+[离线测试](../simple-eval/src/test/java/com/simplecli/eval/context/ContextCompactionOfflineEvalTest.java) 使用固定模型响应和本地 Token 估算。5 组样例的工具调用关系及关键事实检查均通过，重复工具执行为 0。三个重试场景中，两个恢复成功，一个故意让模型重试失败，确认系统停止重试并报告错误。
+
+The test uses a deterministic model stub and estimated tokens. Two of three recovery cases succeeded. The last deliberately returned a model error on retry to verify bounded recovery.
+
+| Fixture | Before | After |
+| --- | ---: | ---: |
+| Threshold compaction | 17,816 | 5,367 |
+| Long single turn | 17,871 | 7,925 |
+| Overflow recovery | 5,311 | 4,905 |
+| Truncated response | 5,311 | 4,905 |
+| Forced retry failure | 5,311 | 4,905 |
+| **Total** | **51,620** | **28,007 (−45.7%)** |
+
+```sh
+mvn -pl simple-eval -am test "-DskipTests=false" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=ContextCompactionOfflineEvalTest"
+```
+
+See `simple-eval/target/context-compaction-offline-eval.json` for the full output.
+
 ## 此前演示归档 / Previous demo
 
 
@@ -72,6 +116,8 @@ mvn -pl simple-coding-agent -am test "-DskipTests=false" "-Dsurefire.failIfNoSpe
 - **会话树、分支摘要及压缩**：在最新开发版本上运行离线测试，用实际节点 ID、文件恢复结果和报告指标制作动画。摘要模型使用固定测试响应，无新增真实模型调用。
 
 ## Reproduce the offline checks
+
+Archived run for the previous demo. The current GIF uses the [newer five-fixture run](#context-compaction).
 
 From the repository root (JDK 17+ and Maven):
 

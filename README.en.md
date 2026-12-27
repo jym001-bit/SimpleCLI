@@ -76,14 +76,24 @@ In a local inline ReAct session, run `/tree` and copy a node ID. Use `/switch <i
 
 Up to four independent file writes can run together. Edits to the same file run in order, and the model receives results in the original call order. [Scheduling tests](simple-coding-agent/src/test/java/com/simplecli/tool/ToolParallelCorrectnessTest.java)
 
+<p align="center">
+  <img src="img/simplecli-tool-scheduling.gif" width="860" alt="Peak concurrent writes reached four for 20 separate files and one for 20 edits to a single file." /><br/>
+  <a href="docs/demo-evidence.md#tool-scheduling">Test data and commands</a>
+</p>
+
 ### Keep long sessions usable
 
 SimpleCLI offloads large tool outputs, clears older results and summarizes earlier turns. If the model reports a context overflow, it can retry once after compaction. [Context recovery](docs/architecture/context-compaction-recovery.md)
 
+<p align="center">
+  <img src="img/simplecli-context-compaction.gif" width="860" alt="Five offline fixtures used 45.7% fewer estimated tokens after compaction. All retained key facts and valid tool calls." /><br/>
+  <a href="docs/demo-evidence.md#context-compaction">Test data and commands</a>
+</p>
+
 | Offline check | Observed result |
 | --- | --- |
-| [20 independent writes, 30 timed batches on Windows](docs/architecture/tool-concurrency-report.md) | Median 179 → 62 ms (65.4% lower) |
-| [Five context fixtures](docs/demo-evidence.md#reproduce-the-offline-checks) | Estimated tokens 53,658 → 30,045 (44.0% lower). All five retained key facts and valid tool calls. |
+| [Earlier version comparison, 20 independent writes](docs/architecture/tool-concurrency-report.md) | Median 179 → 62 ms (65.4% lower) |
+| [Five context fixtures](docs/demo-evidence.md#context-compaction) | Estimated tokens 51,620 → 28,007 (45.7% lower). All five retained key facts and valid tool calls. |
 
 These measurements cover local file operations and estimated context size. End-to-end latency and API costs depend on the model and task.
 

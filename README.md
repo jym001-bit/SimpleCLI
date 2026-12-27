@@ -76,14 +76,24 @@ Redis 和 Caffeine 两个方案从同一轮对话分叉。先切回 Redis 对话
 
 同一批工具调用中，最多可以同时写入 4 个独立文件。同一文件的编辑按调用顺序执行，所有结果按原顺序返回给模型。[调度正确性测试](simple-coding-agent/src/test/java/com/simplecli/tool/ToolParallelCorrectnessTest.java)
 
+<p align="center">
+  <img src="img/simplecli-tool-scheduling.gif" width="860" alt="20 个独立文件写入峰值为 4 路，同一文件连续编辑 20 次时峰值为 1。" /><br/>
+  <a href="docs/demo-evidence.md#tool-scheduling">测试数据与复跑命令</a>
+</p>
+
 ### 长任务如何保留进度
 
 SimpleCLI 把大段工具输出存到磁盘，清理旧结果，再按对话轮次为较早的内容生成摘要。遇到上下文溢出时，压缩后可重试一次当前请求。[上下文恢复机制](docs/architecture/context-compaction-recovery.md)
 
+<p align="center">
+  <img src="img/simplecli-context-compaction.gif" width="860" alt="5 组离线样例的估算 Token 总量缩减 45.7%，关键事实和工具调用关系均保留。" /><br/>
+  <a href="docs/demo-evidence.md#context-compaction">测试数据与复跑命令</a>
+</p>
+
 | 离线实验 | 实测结果 |
 | --- | --- |
-| [20 个独立文件写入，Windows 本机采样 30 轮](docs/architecture/tool-concurrency-report.md) | 中位耗时 179 → 62 ms，降低 65.4% |
-| [5 组上下文压缩样例](docs/demo-evidence.md#reproduce-the-offline-checks) | 估算 Token 总量 53,658 → 30,045，缩减 44.0%。5 组均保留关键事实和工具调用关系。 |
+| [历史版本对照，20 个独立文件写入](docs/architecture/tool-concurrency-report.md) | 中位耗时 179 → 62 ms，降低 65.4% |
+| [5 组上下文压缩样例](docs/demo-evidence.md#context-compaction) | 估算 Token 总量 51,620 → 28,007，缩减 45.7%。5 组均保留关键事实和工具调用关系。 |
 
 以上数据分别衡量本地文件写入和上下文大小。实际任务耗时和 API 费用还取决于模型与任务。
 
