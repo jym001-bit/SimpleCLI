@@ -101,7 +101,10 @@ class TerminalMarkdownRendererTest {
         assertTrue(rendered.contains("| 特性"));
         assertFalse(rendered.contains("https://api.deepseek.com/chat/completions |"));
         for (String line : rendered.split("\\R")) {
-            assertTrue(line.length() <= 72, "line exceeds table width: " + line);
+            // ANSI 颜色控制符不占终端列宽；AnsiStyle 是否着色取决于它首次加载时的环境，
+            // 同 JVM 里别的测试先触发加载时这里会带颜色，量宽度前先剥掉控制符。
+            String plain = line.replaceAll("\u001B\\[[;\\d]*m", "");
+            assertTrue(plain.length() <= 72, "line exceeds table width: " + line);
         }
     }
 }
