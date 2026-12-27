@@ -23,7 +23,7 @@
 
 <p align="center">
   <img src="img/simplecli-demo.gif" width="860" alt="SimpleCLI fixes an idle Worker busy-polling bug" /><br/>
-  <sub>A real model via Magpie fixes a Java Worker busy-polling bug. An independent Linux regression check passes, reducing empty claims from 50,936 to 16 in five seconds. <a href="docs/demo-evidence.md">Evidence and reproduction</a></sub>
+  <sub>A real model via Magpie fixes a Java Worker busy-polling bug. An independent Linux regression check passes, reducing empty claims from 15,394 to 16 in five seconds. <a href="docs/demo-evidence.md">Evidence and reproduction</a></sub>
 </p>
 
 ## Model providers

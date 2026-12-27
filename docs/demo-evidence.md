@@ -4,24 +4,23 @@
 
 ## Worker 空队列忙轮询修复 / Idle Worker busy-polling fix
 
-2026-12-26，在 Linux 服务器的隔离 Docker 容器中运行 SimpleCLI，使用 Magpie 的 `auto/glm-5.3` 路由进行真实模型调用。实验从当前 Worker 源码重现之前的缺陷，将空领取分支恢复为提前 `continue` 的行为。模型自行读取源码并定位到该分支跳过了空闲等待，随后用工具将其改为 `round.idle = true`，让循环正常进入释放许可后的等待逻辑。
+2026-12-27，在 Linux 服务器的隔离 Docker 容器中运行 SimpleCLI，使用 Magpie 的 `auto/gpt-6.2-sol` 路由进行真实模型调用。实验从当前 Worker 源码重现之前的缺陷，将空领取分支恢复为提前 `continue` 的行为。模型自行读取源码并定位到该分支跳过了空闲等待，随后用工具将其改为 `round.idle = true`，让循环正常进入释放许可后的等待逻辑。
 
 The demo reproduces the historical bug in an isolated copy of the current Worker source. SimpleCLI runs with a real model through Magpie and edits the faulty branch. An independent Java check compiled against the existing application JAR verifies the modified source with the same SQLite-backed task manager before and after the edit.
 
 | Linux regression check | Before | After |
 | --- | ---: | ---: |
-| Empty claims in 5 seconds | 50,936 | 16 |
+| Empty claims in 5 seconds | 15,394 | 16 |
 | Enqueue-to-run check | PASS | PASS |
 | Idle regression (limit: 25 claims) | FAIL | PASS |
 
-动画依据实际模型工具调用、代码差异和独立回归测试输出制作，逐字输入及等待时间经过剪辑。回归测试由外部实验脚本执行，验收文件在模型修改前后保持一致。以上计数来自本次实验的两个采样窗口。
+小狐狸来自 Linux 伪终端实录的彩色字符。动图按实际工具调用、代码差异和独立回归结果重新排版，逐字输入与等待时间经过剪辑。回归测试由外部实验脚本执行，验收文件在模型修改前后保持一致。以上计数来自本次实验的两个采样窗口。
 
-The GIF is a condensed replay of the recorded terminal output, actual diff and independent test results, with animated typing. The figures describe the isolated reproduction, using the same unmodified check and one five-second measurement before and after.
+The GIF uses the recorded terminal mascot and a reformatted, condensed replay of the recorded terminal output, actual diff and independent test results, with animated typing. The figures describe the isolated reproduction, using the same unmodified check and one five-second measurement before and after.
 
 ```diff
  if (claim == null) {
 -    continue;
-+    // 空领取：标记本轮进入空闲等待，走到循环末尾统一释放许可并 awaitIdle。
 +    round.idle = true;
  }
 ```
