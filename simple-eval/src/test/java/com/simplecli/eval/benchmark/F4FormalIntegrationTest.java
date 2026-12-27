@@ -120,7 +120,7 @@ class F4FormalIntegrationTest {
 
     private FormalBatchPreparation.ReadyBatch ready() throws Exception {
         var source = new FinalSourceGenerator().generateIncompleteSource(new FinalSourceGenerator.GenerationRequest(root.resolve("source"), "a765489bef0123cd".repeat(4)));
-        assertEquals(24, source.manifest().implementedRecipeCount()); assertFalse(source.manifest().finalReady());
+        assertEquals(25, source.manifest().implementedRecipeCount()); assertFalse(source.manifest().finalReady());
         var admission = FormalTestAdmission.createWithGeneratedMock(root.resolve("admission"), source.sourceRoot(), "F4");
         return FormalBatchPreparation.prepare(admission, provider -> new FormalEpisodeRequestFactory.HostCredential(provider, null, "private-scripted-credential"));
     }

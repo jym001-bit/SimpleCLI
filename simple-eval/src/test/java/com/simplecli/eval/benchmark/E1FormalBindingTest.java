@@ -38,7 +38,7 @@ class E1FormalBindingTest {
         assertThrows(IOException.class, () -> a.begin(request, dirs.workspace, dirs.home));
         a.finish(null); assertThrows(IOException.class, a::evidence); assertThrows(IOException.class, a::audit);
         assertThrows(IOException.class, () -> a.begin(request, dirs.workspace, dirs.home));
-        assertEquals(24, FinalSourceRecipeCatalog.implementedIds().size()); assertFalse(FinalSourceRecipeCatalog.missingIds().contains("E1"));
+        assertEquals(25, FinalSourceRecipeCatalog.implementedIds().size()); assertFalse(FinalSourceRecipeCatalog.missingIds().contains("E1"));
     }
     @Test void rejectsPromptModeToolAndInputDriftBeforeClaimingSession() throws Exception {
         var plan = E1BindingTestSource.generate(temp.resolve("source")); var binding = FormalPlanBinding.capture(plan);
@@ -144,7 +144,7 @@ class E1FormalBindingTest {
             snapshot.verifyUnchanged(); bundle.verifyUnchanged(); binding.verifyUnchanged();
             System.out.println("E1 bound generated Docker control " + control + ": expected score verified; formalAdmission=false; realProviderCalls=0");
         }
-        assertEquals(24, FinalSourceRecipeCatalog.implementedIds().size());
+        assertEquals(25, FinalSourceRecipeCatalog.implementedIds().size());
     }
     private static Dirs dirs(Path episode, FormalExecutionPlan.CasePlan plan) throws Exception {
         BenchmarkProcessEnvironment.preparePrivateDirectory(episode);

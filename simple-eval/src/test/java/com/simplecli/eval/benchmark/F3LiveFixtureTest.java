@@ -83,7 +83,7 @@ class F3LiveFixtureTest {
         assertEquals("r--------", mode(source.resolve(FinalCaseContractCompiler.contractPath("F3"))));
         assertArrayEquals(manifestBytes, Files.readAllBytes(manifestPath));
         var retained = new ObjectMapper().readTree(manifestBytes);
-        assertEquals(24, retained.path("implementedRecipeCount").intValue());
+        assertEquals(25, retained.path("implementedRecipeCount").intValue());
         assertEquals(28, retained.path("recipeCount").intValue()); assertFalse(retained.path("finalReady").booleanValue());
         var recipe = manifest.cases().stream().filter(item -> item.id().equals("F3")).findFirst().orElseThrow();
         assertEquals("NOT_INTEGRATED", recipe.runnerIntegrationStatus()); assertFalse(recipe.publicationEligible());

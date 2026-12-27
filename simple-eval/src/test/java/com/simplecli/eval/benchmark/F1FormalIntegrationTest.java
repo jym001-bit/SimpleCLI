@@ -99,7 +99,7 @@ class F1FormalIntegrationTest {
     }
     private FormalBatchPreparation.ReadyBatch ready() throws Exception {
         var source = new FinalSourceGenerator().generateIncompleteSource(new FinalSourceGenerator.GenerationRequest(root.resolve("source"), "f1765489bef0123c".repeat(4)));
-        assertEquals(24, source.manifest().implementedRecipeCount()); assertFalse(source.manifest().finalReady());
+        assertEquals(25, source.manifest().implementedRecipeCount()); assertFalse(source.manifest().finalReady());
         var admission = FormalTestAdmission.createWithGeneratedF1(root.resolve("admission"), source.sourceRoot());
         return FormalBatchPreparation.prepare(admission, provider -> new FormalEpisodeRequestFactory.HostCredential(provider, null, "private-scripted-credential"));
     }

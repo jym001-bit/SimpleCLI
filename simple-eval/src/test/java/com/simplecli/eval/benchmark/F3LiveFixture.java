@@ -2,6 +2,7 @@ package com.simplecli.eval.benchmark;
 
 import com.simplecli.eval.benchmark.finalset.generator.FinalCaseContractCompiler;
 import com.simplecli.eval.benchmark.finalset.generator.FinalSourceGenerator;
+import com.simplecli.eval.benchmark.finalset.generator.FinalSourceRecipeCatalog;
 import com.simplecli.eval.benchmark.formal.FinalExecutableSuiteContract;
 import com.simplecli.eval.benchmark.formal.FormalBenchmarkPreflight;
 import com.simplecli.eval.benchmark.formal.FormalExecutionPlan;
@@ -60,9 +61,11 @@ public final class F3LiveFixture {
         Capture manifestBytes = read(source, FinalSourceGenerator.GENERATION_MANIFEST, false);
         Capture incomplete = read(source, FinalSourceGenerator.INCOMPLETE_MARKER, false);
         var manifest = new FinalSourceGenerator().inspect(source);
-        if (manifest.finalReady() || manifest.recipeCount() != 28 || manifest.implementedRecipeCount() != 24
-                || manifest.missingCaseIds().size() != 4 || Files.exists(source.resolve("suite.json"), LinkOption.NOFOLLOW_LINKS))
-            throw new IOException("F3 diagnostic requires the 24/28 NOT_READY prototype source");
+        if (manifest.finalReady() || manifest.recipeCount() != FinalSourceRecipeCatalog.REQUIRED_CASE_COUNT
+                || manifest.implementedRecipeCount() != FinalSourceRecipeCatalog.implementedIds().size()
+                || manifest.missingCaseIds().size() != FinalSourceRecipeCatalog.missingIds().size()
+                || Files.exists(source.resolve("suite.json"), LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("F3 diagnostic requires the 25/28 NOT_READY prototype source");
         var recipe = manifest.cases().stream().filter(item -> "F3".equals(item.id())).findFirst()
                 .orElseThrow(() -> new IOException("F3 recipe is missing"));
         String contractPath = FinalCaseContractCompiler.contractPath("F3");
