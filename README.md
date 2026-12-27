@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="img/simplecli-mark.svg" width="54" valign="middle" alt="" /> SimpleCLI
+  <img src="img/simplecli-simi.png" width="72" valign="middle" alt="Simi" /> SimpleCLI
 </h1>
 
 <p align="center">

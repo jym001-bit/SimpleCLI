@@ -744,11 +744,28 @@ final class CliStatusDisplay {
                 : info.skillsEnabled() + "/" + info.skillsTotal() + " skills";
         int width = Math.max(20, columns);
         List<String> lines = new ArrayList<>();
-        lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.emphasis("SimpleCLI")
-                + "  " + AnsiStyle.subtle("v" + VERSION), width).split("\n")));
-        lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.section("READY")
-                + "  Model " + model + " (" + provider + ")", width).split("\n")));
-        lines.addAll(List.of(TerminalTable.wrap("  " + AnsiStyle.subtle(mcp + "  ·  " + skills), width).split("\n")));
+        List<String> header = List.of(
+                AnsiStyle.emphasis("SimpleCLI") + "  " + AnsiStyle.subtle("v" + VERSION),
+                AnsiStyle.section("READY") + "  Model " + model + " (" + provider + ")",
+                AnsiStyle.subtle(mcp + "  ·  " + skills));
+        if (width >= 64 && AnsiStyle.isEnabled()) {
+            List<String> mascot = startupMascotLines();
+            List<String> details = new ArrayList<>();
+            for (String line : header) {
+                details.addAll(List.of(TerminalTable.wrap(line, width - 22).split("\n")));
+            }
+            for (int i = 0; i < Math.max(mascot.size(), details.size()); i++) {
+                String sprite = i < mascot.size() ? mascot.get(i) : " ".repeat(18);
+                String detail = i < details.size() ? details.get(i) : "";
+                lines.add("  " + sprite + "  " + detail);
+            }
+        } else {
+            for (String line : header) {
+                lines.addAll(List.of(TerminalTable.wrap("  " + line, width).split("\n")));
+            }
+            lines.add("  /\\_/\\");
+            lines.add("  (o.o) >");
+        }
         lines.add("");
         String shortcut = width < 45
                 ? "  / 命令 · @path 文件"
@@ -766,6 +783,55 @@ final class CliStatusDisplay {
             }
         }
         return lines;
+    }
+
+    /** Simi 的 18×12 像素图，每个半块字符显示两个垂直像素。 */
+    private static List<String> startupMascotLines() {
+        String[] pixels = {
+                "  M      MM       ",
+                " MMM    MMM       ",
+                " MDDM  MDDMMCCC   ",
+                " MDMMMMMMMDMMCCC  ",
+                " MMMMMMMMMM MMCMMM",
+                " MMMDMMMDMM  MMMMM",
+                "MCCMDMMMDMCM  MMM ",
+                " CCCMMMMMCCCMMMM  ",
+                "   CMMMMCC MMMM   ",
+                "  DMMMMMMMDMMM    ",
+                "  DDMMMMMDDM      ",
+                "   DMD DMD        "
+        };
+        List<String> lines = new ArrayList<>();
+        for (int row = 0; row < pixels.length; row += 2) {
+            StringBuilder line = new StringBuilder();
+            for (int col = 0; col < pixels[row].length(); col++) {
+                char top = pixels[row].charAt(col);
+                char bottom = pixels[row + 1].charAt(col);
+                if (top == ' ' && bottom == ' ') {
+                    line.append(' ');
+                } else if (top == ' ') {
+                    line.append(mascotColor(bottom, false)).append('▄').append("\u001b[0m");
+                } else {
+                    line.append(mascotColor(top, false));
+                    if (bottom != ' ') {
+                        line.append(mascotColor(bottom, true));
+                    }
+                    line.append('▀').append("\u001b[0m");
+                }
+            }
+            lines.add(line.toString());
+        }
+        return lines;
+    }
+
+    private static String mascotColor(char pixel, boolean background) {
+        String rgb = switch (pixel) {
+            case 'M' -> "31;215;162";
+            case 'D' -> "0;70;77";
+            case 'C' -> "250;235;200";
+            default -> throw new IllegalArgumentException("Unknown mascot pixel: " + pixel);
+        };
+        return "\u001b[" + (background ? "48" : "38") + ";2;" + rgb + "m";
     }
 
 

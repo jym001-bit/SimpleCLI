@@ -1,5 +1,7 @@
 # SimpleCLI 演示说明 / Demo evidence
 
+<p align="center"><img src="../img/simplecli-simi.png" width="80" alt="Simi, SimpleCLI mascot" /></p>
+
 ## Worker 空队列忙轮询修复 / Idle Worker busy-polling fix
 
 2026-12-26，在 Linux 服务器的隔离 Docker 容器中运行 SimpleCLI，使用 Magpie 的 `auto/glm-5.3` 路由进行真实模型调用。实验从当前 Worker 源码重现之前的缺陷，将空领取分支恢复为提前 `continue` 的行为。模型自行读取源码并定位到该分支跳过了空闲等待，随后用工具将其改为 `round.idle = true`，让循环正常进入释放许可后的等待逻辑。
