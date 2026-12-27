@@ -73,6 +73,15 @@ In a local inline ReAct session, run `/tree` and copy a node ID. Use `/switch <i
 
 [How the demo was recorded](docs/demo-evidence.md#cache-demo) · [Session tree and recovery](docs/phase-24-session-tree-workspace-restore.md)
 
+<details>
+<summary>What if a restore fails or the process exits?</summary>
+
+SimpleCLI rechecks the preview before writing. A conflict stops the whole plan. If a write fails midway, SimpleCLI tries to undo its changes without overwriting later edits. After a crash, use `/recovery` to list pending operations and `/recovery inspect <id>` to check one before taking action.
+
+[Restore logic](simple-coding-agent/src/main/java/com/simplecli/snapshot/WorkspaceRestoreService.java) · [Failure tests](simple-coding-agent/src/test/java/com/simplecli/snapshot/WorkspaceRestoreFailureTest.java)
+
+</details>
+
 ### Edit independent files in parallel
 
 Up to four independent file writes can run together. Edits to the same file run in order, and the model receives results in the original call order. [Scheduling tests](simple-coding-agent/src/test/java/com/simplecli/tool/ToolParallelCorrectnessTest.java)
@@ -117,9 +126,19 @@ SimpleCLI offloads large tool outputs, clears older results and summarizes earli
 
 </details>
 
+### Background tasks and restart recovery
+
+The [task manager](simple-coding-agent/src/main/java/com/simplecli/runtime/task/DurableTaskManager.java) stores tasks in SQLite. Workers renew leases while running. At startup, the manager requeues tasks with expired leases. It checks task state, owner and execution number before accepting results, so a late worker cannot overwrite a newer run. [Reliability tests](.github/workflows/ci.yml)
+
 ## Architecture
 
-ReAct, individual plan tasks and team workers share an [execution loop](simple-agent-core/src/main/java/com/simplecli/core/AgentExecutionKernel.java). Each turn checks budgets and cancellation before calling the model. When the model requests tools, the runtime checks permissions, schedules calls and returns results in order.
+| Mode | How it runs | Example |
+| --- | --- | --- |
+| [ReAct](simple-coding-agent/src/main/java/com/simplecli/agent/Agent.java) | Choose the next action from tool results | Debug a failing test |
+| [Plan](simple-coding-agent/src/main/java/com/simplecli/agent/PlanExecuteAgent.java) | `/plan` checks dependencies and runs independent steps in parallel | Refactor across modules |
+| [Team](simple-coding-agent/src/main/java/com/simplecli/agent/AgentOrchestrator.java) | `/team` coordinates a planner, workers and a reviewer | Implement and review a change |
+
+ReAct, individual Plan tasks and Team workers share an [execution loop](simple-agent-core/src/main/java/com/simplecli/core/AgentExecutionKernel.java) that checks request budgets and cancellation before model calls.
 
 <p align="center">
   <img src="img/simplecli-architecture.svg" width="860" alt="ReAct, plan tasks and team workers share AgentExecutionKernel, which calls the model and dispatches tools. Local ReAct sessions support branching and workspace recovery." />
@@ -144,8 +163,6 @@ ReAct, individual plan tasks and team workers share an [execution loop](simple-a
 
 | Command | Action |
 | --- | --- |
-| `/plan <task>` | Break a task into steps and check dependencies |
-| `/team <task>` | Coordinate planning, execution and review |
 | `/mode ask` · `/cancel` | Request approvals or cancel the current task |
 | `/context` · `/compact` · `/resume` | Inspect context settings or resume a project session |
 | `/tree` · `/switch <id>` | Navigate, summarize or switch conversation branches |

@@ -73,6 +73,15 @@ Redis 和 Caffeine 两个方案从同一轮对话分叉。先切回 Redis 对话
 
 [演示记录](docs/demo-evidence.md#cache-demo) · [会话树与恢复机制](docs/phase-24-session-tree-workspace-restore.md)
 
+<details>
+<summary>恢复中途失败或进程退出怎么办？</summary>
+
+写入前重新核对预览，发现冲突就停止整批操作。中途写入失败时，SimpleCLI 会尝试撤销已做的改动，保留用户后续的编辑。进程异常退出后，可用 `/recovery` 列出待处理记录，再用 `/recovery inspect <id>` 查看详情。
+
+[恢复逻辑](simple-coding-agent/src/main/java/com/simplecli/snapshot/WorkspaceRestoreService.java) · [故障注入测试](simple-coding-agent/src/test/java/com/simplecli/snapshot/WorkspaceRestoreFailureTest.java)
+
+</details>
+
 ### 独立文件并行写，同一文件按顺序改
 
 同一批工具调用中，最多可以同时写入 4 个独立文件。同一文件的编辑按调用顺序执行，所有结果按原顺序返回给模型。[调度正确性测试](simple-coding-agent/src/test/java/com/simplecli/tool/ToolParallelCorrectnessTest.java)
@@ -117,9 +126,19 @@ SimpleCLI 把大段工具输出存到磁盘，清理旧结果，再按对话轮�
 
 </details>
 
+### 后台任务与重启恢复
+
+[任务管理器](simple-coding-agent/src/main/java/com/simplecli/runtime/task/DurableTaskManager.java)把任务写入 SQLite。Worker 执行任务时定期续租。管理器启动时，只把租约已过期的运行中任务重新入队。提交结果时校验任务状态、持有者和执行代次，防止旧 Worker 覆盖新结果。[可靠性测试](.github/workflows/ci.yml)
+
 ## 架构
 
-ReAct、Plan 的单个任务和 Team 的 Worker 共用[执行循环](simple-agent-core/src/main/java/com/simplecli/core/AgentExecutionKernel.java)。每轮先检查预算和取消信号，再请求模型。需要调用工具时，执行层检查权限、调度工具并按原顺序返回结果。
+| 模式 | 执行方式 | 适用场景 |
+| --- | --- | --- |
+| [ReAct](simple-coding-agent/src/main/java/com/simplecli/agent/Agent.java) | 根据工具结果决定下一步 | 排查失败测试 |
+| [Plan](simple-coding-agent/src/main/java/com/simplecli/agent/PlanExecuteAgent.java) | `/plan` 校验依赖，并行调度独立步骤 | 跨模块重构 |
+| [Team](simple-coding-agent/src/main/java/com/simplecli/agent/AgentOrchestrator.java) | `/team` 由 Planner 拆解、Worker 执行、Reviewer 审查 | 分工实现并交叉审查 |
+
+ReAct、Plan 的单个任务和 Team 的 Worker 共用[执行循环](simple-agent-core/src/main/java/com/simplecli/core/AgentExecutionKernel.java)，每次请求模型前检查预算和取消信号。
 
 <p align="center">
   <img src="img/simplecli-architecture.svg" width="860" alt="三种执行路径共享 AgentExecutionKernel，连接模型与工具。本地 ReAct 会话支持分支和工作区恢复。" />
@@ -144,8 +163,6 @@ ReAct、Plan 的单个任务和 Team 的 Worker 共用[执行循环](simple-agen
 
 | 场景 | 命令 | 用途 |
 | --- | --- | --- |
-| 先审阅再执行 | `/plan 为登录接口补充边界测试` | 拆解步骤并检查依赖 |
-| 分工协作 | `/team 排查并修复测试失败` | 由规划、执行和审查角色协作 |
 | 控制执行 | `/mode ask` · `/cancel` | 切换审批模式或请求取消当前任务 |
 | 管理上下文 | `/context` · `/compact` · `/resume` | 查看预算、压缩历史或恢复历史对话 |
 | 会话树 | `/tree` · `/switch <id>` | 查看历史节点、可选摘要并切换对话 |
