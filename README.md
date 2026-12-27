@@ -12,6 +12,7 @@
   <a href="https://github.com/jym001-bit/SimpleCLI/releases"><img src="https://img.shields.io/github/v/release/jym001-bit/SimpleCLI?include_prereleases&amp;style=flat-square" alt="Release" /></a>
   <a href="pom.xml"><img src="https://img.shields.io/badge/Java-17%2B-3572a5?style=flat-square" alt="Java 17+" /></a>
   <a href="simple-coding-agent/pom.xml"><img src="https://img.shields.io/badge/Build-Maven-b34936?style=flat-square" alt="Maven" /></a>
+  <a href="https://github.com/jym001-bit/SimpleCLI/actions/workflows/ci.yml"><img src="https://github.com/jym001-bit/SimpleCLI/actions/workflows/ci.yml/badge.svg?branch=master" alt="Java CI (Ubuntu + Windows)" /></a>
 </p>
 
 <p align="center">
@@ -76,12 +77,14 @@ Redis 和 Caffeine 两个方案从同一轮对话分叉。先切回 Redis 对话
 
 同一批工具调用中，最多可以同时写入 4 个独立文件。同一文件的编辑按调用顺序执行，所有结果按原顺序返回给模型。[调度正确性测试](simple-coding-agent/src/test/java/com/simplecli/tool/ToolParallelCorrectnessTest.java)
 
-| Windows 本机，每组 30 轮 | 并发峰值 | 中位耗时 | 写入错误 |
-| --- | ---: | ---: | ---: |
-| 20 个独立文件写入 | 4 | 111 ms | 0 |
-| 同一文件连续编辑 20 次 | 1 | 142 ms | 0 |
+**并发验证** · [Windows 本机，每组 30 轮](docs/demo-evidence.md#tool-scheduling)
 
-[历史版本对照](docs/architecture/tool-concurrency-report.md)中，同一组独立写入的中位耗时从 179 ms 降至 62 ms，降低 65.4%。
+| 写入场景 | 并发峰值 | 写入错误 |
+| --- | ---: | ---: |
+| 20 个独立文件 | 4 | 0 |
+| 同一文件编辑 20 次 | 1 | 0 |
+
+**历史性能对照** · 在[另一组本机基准测试](docs/architecture/tool-concurrency-report.md)中，写入 20 个独立文件的批次中位耗时从基线版的 **179 ms 降至 V2 的 62 ms，降低 65.4%**。该数据不含模型请求耗时。
 
 <details>
 <summary>观看工具并发调度演示 · 22 秒</summary>
@@ -99,8 +102,9 @@ SimpleCLI 把大段工具输出存到磁盘，清理旧结果，再按对话轮�
 
 | 5 组离线样例 | 结果 |
 | --- | --- |
-| 估算输入 Token 总量 | 51,620 → 28,007，缩减 45.7% |
-| 关键事实保留 / 工具调用关系完整 | 各 5/5 |
+| 估算输入 Token 总量 | 51,620 → 28,007（**−45.7%**） |
+| 关键事实保留 | 5/5 |
+| 工具调用与结果配对完整 | 5/5 |
 | 重复执行工具 | 0 |
 
 <details>

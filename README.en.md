@@ -12,6 +12,7 @@
   <a href="https://github.com/jym001-bit/SimpleCLI/releases"><img src="https://img.shields.io/github/v/release/jym001-bit/SimpleCLI?include_prereleases&amp;style=flat-square" alt="Release" /></a>
   <a href="pom.xml"><img src="https://img.shields.io/badge/Java-17%2B-3572a5?style=flat-square" alt="Java 17+" /></a>
   <a href="simple-coding-agent/pom.xml"><img src="https://img.shields.io/badge/Build-Maven-b34936?style=flat-square" alt="Maven" /></a>
+  <a href="https://github.com/jym001-bit/SimpleCLI/actions/workflows/ci.yml"><img src="https://github.com/jym001-bit/SimpleCLI/actions/workflows/ci.yml/badge.svg?branch=master" alt="Java CI (Ubuntu + Windows)" /></a>
 </p>
 
 <p align="center">
@@ -76,12 +77,14 @@ In a local inline ReAct session, run `/tree` and copy a node ID. Use `/switch <i
 
 Up to four independent file writes can run together. Edits to the same file run in order, and the model receives results in the original call order. [Scheduling tests](simple-coding-agent/src/test/java/com/simplecli/tool/ToolParallelCorrectnessTest.java)
 
-| Windows, 30 batches per case | Peak writes | Median | Errors |
-| --- | ---: | ---: | ---: |
-| Write 20 independent files | 4 | 111 ms | 0 |
-| Edit one file 20 times | 1 | 142 ms | 0 |
+**Concurrency check** · [30 local Windows batches per case](docs/demo-evidence.md#tool-scheduling)
 
-An [earlier version comparison](docs/architecture/tool-concurrency-report.md) measured the same independent-write workload at 179 ms and 62 ms, a 65.4% drop in median time.
+| Write workload | Peak writes | Errors |
+| --- | ---: | ---: |
+| 20 separate files | 4 | 0 |
+| 20 edits to one file | 1 | 0 |
+
+**Historical benchmark** · For 20 independent writes, median batch time fell from **179 ms to 62 ms (65.4%)** between the baseline and V2. This [separate local benchmark](docs/architecture/tool-concurrency-report.md) excludes model latency.
 
 <details>
 <summary>Watch tool scheduling · 22 seconds</summary>
@@ -99,8 +102,9 @@ SimpleCLI offloads large tool outputs, clears older results and summarizes earli
 
 | Five offline fixtures | Result |
 | --- | --- |
-| Estimated input tokens | 51,620 → 28,007 (45.7% lower) |
-| Key facts retained / valid tool calls | 5/5 each |
+| Estimated input tokens | 51,620 → 28,007 (**−45.7%**) |
+| Key facts retained | 5/5 |
+| Tool calls paired with results | 5/5 |
 | Duplicate tool executions | 0 |
 
 <details>
