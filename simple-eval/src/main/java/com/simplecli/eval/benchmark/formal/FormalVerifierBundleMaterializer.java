@@ -1,6 +1,7 @@
 package com.simplecli.eval.benchmark.formal;
 
 import com.simplecli.eval.benchmark.BenchmarkArtifactStore;
+import com.simplecli.eval.benchmark.BenchmarkPosix;
 import com.simplecli.eval.benchmark.CaseDefinition;
 
 import java.io.IOException;
@@ -268,6 +269,9 @@ public final class FormalVerifierBundleMaterializer {
         directories.sort(Comparator.comparingInt(Path::getNameCount).reversed());
         for (Path directory : directories) {
             setPermissions(directory, FROZEN_DIRECTORY);
+            if (!BenchmarkPosix.supported()) {
+                BenchmarkPosix.setNonWritable(directory);
+            }
             requireDirectoryMode(directory, FROZEN_DIRECTORY);
         }
     }
@@ -282,6 +286,15 @@ public final class FormalVerifierBundleMaterializer {
 
     private static void requireFileMode(Path path, Set<PosixFilePermission> expected)
             throws IOException {
+        if (!BenchmarkPosix.supported()) {
+            // Windows 没有 POSIX 权限位；0400/0500 的差别只剩执行位，由 deny-execute ACE /
+            // 布尔开关表达（见 BenchmarkPosix）。逐位断言由 Linux Docker 内的正式评测承担。
+            boolean expectedExecutable = expected.contains(PosixFilePermission.OWNER_EXECUTE);
+            if (expectedExecutable != BenchmarkPosix.isExecutable(path)) {
+                throw new IOException("verifier dependency mode differs after copy");
+            }
+            return;
+        }
         Set<PosixFilePermission> actual = Files.getPosixFilePermissions(
                 path, LinkOption.NOFOLLOW_LINKS);
         if (!actual.equals(expected)) {
@@ -291,6 +304,14 @@ public final class FormalVerifierBundleMaterializer {
 
     private static void requireDirectoryMode(Path path, Set<PosixFilePermission> expected)
             throws IOException {
+        if (!BenchmarkPosix.supported()) {
+            // Windows 目录没有 POSIX 位，setWritable(false) 在本机 ACL 下也无效（探针证实）；
+            // 冻结意图由 setNonWritable 的 DENY-write ACE 表达，逐位断言由正式评测环境承担。
+            if (Files.isWritable(path)) {
+                throw new IOException("verifier bundle directory mode differs after freeze");
+            }
+            return;
+        }
         Set<PosixFilePermission> actual = Files.getPosixFilePermissions(
                 path, LinkOption.NOFOLLOW_LINKS);
         if (!actual.equals(expected)) {
@@ -300,6 +321,17 @@ public final class FormalVerifierBundleMaterializer {
 
     private static void setPermissions(Path path, Set<PosixFilePermission> permissions)
             throws IOException {
+        if (!BenchmarkPosix.supported()) {
+            // Windows 退化：0500 保持可执行；0400 必须补 deny-execute ACE——copyNoFollow
+            // 只复制内容不带 ACL，新文件默认继承可执行，缺这步 requireFileMode 必判篡改。
+            if (permissions.contains(PosixFilePermission.OWNER_EXECUTE)) {
+                BenchmarkPosix.setMode(path, "r-x------");
+            } else {
+                BenchmarkPosix.setNonExecutable(path);
+                BenchmarkPosix.setMode(path, "r--------");
+            }
+            return;
+        }
         PosixFileAttributeView view = Files.getFileAttributeView(
                 path, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         if (view == null) {
@@ -394,6 +426,7 @@ public final class FormalVerifierBundleMaterializer {
             }
             Set<Path> seen = new java.util.HashSet<>();
             Set<Object> fileKeys = new java.util.HashSet<>();
+            boolean posix = BenchmarkPosix.supported();
             try (var walk = Files.walk(root)) {
                 var iterator = walk.iterator();
                 int count = 0;
@@ -411,8 +444,11 @@ public final class FormalVerifierBundleMaterializer {
                     var dependency = expected.get(node);
                     if (dependency == null) throw failure(FailureKind.SECURITY, "BUNDLE_EXTRA_FILE");
                     var bytes = StableFile.capture(node);
-                    if (!fileKeys.add(bytes.fileKey())
-                            || ((Number) Files.getAttribute(node, "unix:nlink", LinkOption.NOFOLLOW_LINKS)).longValue() != 1
+                    // NTFS 没有 fileKey；null 身份不参与硬链接/复用检查（快照来自一次性
+                    // episode 私有目录），硬链接检查只在 POSIX 文件系统上执行。
+                    if ((posix && !fileKeys.add(bytes.fileKey()))
+                            || (posix
+                            && ((Number) Files.getAttribute(node, "unix:nlink", LinkOption.NOFOLLOW_LINKS)).longValue() != 1)
                             || bytes.size() != dependency.size()
                             || !bytes.sha256().equals(dependency.sha256()))
                         throw failure(FailureKind.SECURITY, "BUNDLE_CONTENT_CHANGED");
@@ -511,7 +547,11 @@ public final class FormalVerifierBundleMaterializer {
         private static StableFile capture(Path file) throws IOException {
             BasicFileAttributes before = Files.readAttributes(
                     file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!before.isRegularFile() || before.isSymbolicLink() || before.fileKey() == null) {
+            // NTFS 没有 fileKey；身份稳定性由 before/after 属性对比保证，硬链接检查
+            // （unix:nlink）只在 POSIX 文件系统上执行，正式评测在 Linux Docker 内。
+            boolean posix = BenchmarkPosix.supported();
+            if (!before.isRegularFile() || before.isSymbolicLink()
+                    || posix && before.fileKey() == null) {
                 throw new IOException("verifier dependency lacks stable regular-file identity");
             }
             MessageDigest digest = newSha256();
@@ -542,7 +582,7 @@ public final class FormalVerifierBundleMaterializer {
         }
 
         private boolean sameIdentity(StableFile other) {
-            return fileKey.equals(other.fileKey)
+            return Objects.equals(fileKey, other.fileKey)
                     && size == other.size
                     && modified.equals(other.modified)
                     && sha256.equals(other.sha256);

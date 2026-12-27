@@ -1,5 +1,6 @@
 package com.simplecli.eval.benchmark.finalset.generator;
 
+import com.simplecli.eval.benchmark.BenchmarkPosix;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -10,9 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermission;
-import java.nio.file.attribute.PosixFilePermissions;
-import java.util.Set;
 
 /** CREATE_NEW-only writer bound to one newly-created private generation root. */
 final class PrivateSourceWriter {
@@ -20,13 +18,6 @@ final class PrivateSourceWriter {
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
             .enable(SerializationFeature.INDENT_OUTPUT);
-    private static final Set<PosixFilePermission> DIRECTORY_MODE =
-            PosixFilePermissions.fromString("rwx------");
-    private static final Set<PosixFilePermission> FILE_MODE =
-            PosixFilePermissions.fromString("rw-------");
-    private static final Set<PosixFilePermission> EXECUTABLE_MODE =
-            PosixFilePermissions.fromString("rwx------");
-
     private final Path root;
 
     PrivateSourceWriter(Path root) {
@@ -48,11 +39,13 @@ final class PrivateSourceWriter {
                         || !Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) {
                     throw new IOException("private source directory path is unsafe: " + current);
                 }
+            } else if (BenchmarkPosix.attribute("rwx------") != null) {
+                Files.createDirectory(current, BenchmarkPosix.attribute("rwx------"));
             } else {
-                Files.createDirectory(current,
-                        PosixFilePermissions.asFileAttribute(DIRECTORY_MODE));
+                Files.createDirectory(current);
+                BenchmarkPosix.setMode(current, "rwx------");
             }
-            Files.setPosixFilePermissions(current, DIRECTORY_MODE);
+            BenchmarkPosix.setMode(current, "rwx------");
         }
         return target;
     }
@@ -90,12 +83,17 @@ final class PrivateSourceWriter {
             throw new IOException("private source file has no parent: " + target);
         }
         if (!parent.equals(root)) {
-            directory(root.relativize(parent).toString());
+            // Windows 的 relativize 返回反斜杠分隔，先转成 portable 的 / 分隔再交给 resolve()。
+            directory(root.relativize(parent).toString()
+                    .replace(root.getFileSystem().getSeparator(), "/"));
         }
-        Files.createFile(target, PosixFilePermissions.asFileAttribute(
-                executable ? EXECUTABLE_MODE : FILE_MODE));
+        if (BenchmarkPosix.attribute(executable ? "rwx------" : "rw-------") != null) {
+            Files.createFile(target, BenchmarkPosix.attribute(executable ? "rwx------" : "rw-------"));
+        } else {
+            Files.createFile(target);
+        }
         Files.write(target, content, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
-        Files.setPosixFilePermissions(target, executable ? EXECUTABLE_MODE : FILE_MODE);
+        BenchmarkPosix.setMode(target, executable ? "rwx------" : "rw-------");
         return target;
     }
 

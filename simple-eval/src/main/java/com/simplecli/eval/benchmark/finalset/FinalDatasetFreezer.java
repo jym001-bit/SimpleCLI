@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.simplecli.eval.benchmark.BenchmarkPosix;
 import com.simplecli.eval.benchmark.CaseDefinition;
 import com.simplecli.eval.benchmark.SuiteDefinition;
 
@@ -595,7 +596,17 @@ public final class FinalDatasetFreezer {
         return portable;
     }
 
+    /** 判定冻结清单里的 mode（0500/0400）：POSIX 看权限位，Windows 看 ACL 执行授权。 */
+    public static boolean isExecutableForMode(Path file) throws IOException {
+        return isExecutable(file);
+    }
+
     private static boolean isExecutable(Path file) throws IOException {
+        if (!BenchmarkPosix.supported()) {
+            // Windows 没有 POSIX 执行位；isExecutable 读 ACL 执行授权（含 deny-execute
+            // ACE 标记的"非可执行"），与本机 makeSnapshotReadOnly 的标记方式一致。
+            return Files.isExecutable(file);
+        }
         Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(
                 file, LinkOption.NOFOLLOW_LINKS);
         return permissions.contains(PosixFilePermission.OWNER_EXECUTE)

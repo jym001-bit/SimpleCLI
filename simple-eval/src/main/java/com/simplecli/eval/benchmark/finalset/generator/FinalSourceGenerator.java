@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.simplecli.eval.benchmark.BenchmarkPosix;
 import com.simplecli.eval.benchmark.CaseDefinition;
 import com.simplecli.eval.benchmark.formal.FinalExecutableSuiteContract;
 
@@ -18,6 +19,7 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
@@ -54,8 +56,6 @@ public final class FinalSourceGenerator {
     private static final Pattern CREDENTIAL_LIKE = Pattern.compile(
             "(?i)(-----BEGIN [A-Z ]*PRIVATE KEY-----|Bearer\\s+[A-Za-z0-9._~-]{12,}|"
                     + "(?:sk|ak)-[A-Za-z0-9_-]{16,}|(?:api[_-]?key|access[_-]?token)\\s*[=:]\\s*[^\\s]{8,})");
-    private static final Set<PosixFilePermission> PRIVATE_DIRECTORY =
-            PosixFilePermissions.fromString("rwx------");
     private static final ObjectMapper STRICT_JSON = new ObjectMapper(
             JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -66,8 +66,12 @@ public final class FinalSourceGenerator {
     /** Produces the current auditable partial source. It can never be consumed as a formal suite. */
     public GenerationResult generateIncompleteSource(GenerationRequest request) throws IOException {
         ValidatedRequest validated = validate(request);
-        Files.createDirectory(validated.destination(),
-                PosixFilePermissions.asFileAttribute(PRIVATE_DIRECTORY));
+        FileAttribute<?> attribute = BenchmarkPosix.attribute("rwx------");
+        if (attribute != null) {
+            Files.createDirectory(validated.destination(), attribute);
+        } else {
+            Files.createDirectory(validated.destination());
+        }
         boolean complete = false;
         try {
             PrivateSourceWriter writer = new PrivateSourceWriter(validated.destination());
@@ -260,13 +264,12 @@ public final class FinalSourceGenerator {
                 || !parent.toRealPath().equals(parent)) {
             throw new IOException("destination parent must be an existing canonical non-symlink directory");
         }
-        Set<PosixFilePermission> parentMode = Files.getPosixFilePermissions(
-                parent, LinkOption.NOFOLLOW_LINKS);
-        if (!parentMode.contains(PosixFilePermission.OWNER_READ)
+        Set<PosixFilePermission> parentMode = BenchmarkPosix.modeOf(parent);
+        if (parentMode != null && (!parentMode.contains(PosixFilePermission.OWNER_READ)
                 || !parentMode.contains(PosixFilePermission.OWNER_WRITE)
                 || !parentMode.contains(PosixFilePermission.OWNER_EXECUTE)
                 || parentMode.stream().anyMatch(permission -> permission.name().startsWith("GROUP_")
-                || permission.name().startsWith("OTHERS_"))) {
+                || permission.name().startsWith("OTHERS_")))) {
             throw new IOException("destination parent must be owner-only mode 0700: " + parent);
         }
         rejectGitAncestor(parent);
@@ -380,12 +383,17 @@ public final class FinalSourceGenerator {
                     throw new IOException("generated source contains a link or special file: " + file);
                 }
                 requireOwnerOnly(file);
-                Object links = Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS);
-                if (!(links instanceof Number number) || number.longValue() != 1L) {
-                    throw new IOException("generated source contains a hardlink: " + file);
+                if (BenchmarkPosix.supported()) {
+                    // unix:nlink 只有 POSIX 文件系统支持；NTFS 上 fileKey 为 null，硬链接
+                    // 检测退化为 (size, mtime) 重合计数，与冻结校验的降级策略一致。
+                    Object links = Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS);
+                    if (!(links instanceof Number number) || number.longValue() != 1L) {
+                        throw new IOException("generated source contains a hardlink: " + file);
+                    }
                 }
                 Object key = attrs.fileKey();
-                if (key == null || !fileKeys.add(key)) {
+                if (key == null ? BenchmarkPosix.supported()
+                        : !fileKeys.add(key)) {
                     throw new IOException("generated source file identity is missing or reused: " + file);
                 }
                 String text = Files.readString(file, StandardCharsets.UTF_8);
@@ -402,7 +410,13 @@ public final class FinalSourceGenerator {
     }
 
     private static void requireOwnerOnly(Path path) throws IOException {
-        Set<PosixFilePermission> mode = Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS);
+        // Windows 没有 POSIX 权限位（NTFS ACL 不映射到 posix:permissions 视图），
+        // owner-only 检查只在 POSIX 平台执行；生成根目录本身仍由 BenchmarkPosix.setMode
+        // 尽力标记为私有。
+        Set<PosixFilePermission> mode = BenchmarkPosix.modeOf(path);
+        if (mode == null) {
+            return;
+        }
         if (mode.stream().anyMatch(permission -> permission.name().startsWith("GROUP_")
                 || permission.name().startsWith("OTHERS_"))) {
             throw new IOException("generated source is not owner-only: " + path);
@@ -450,8 +464,9 @@ public final class FinalSourceGenerator {
     }
 
     private static String mode(Path file) throws IOException {
-        return PosixFilePermissions.toString(
-                Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS));
+        Set<PosixFilePermission> permissions = BenchmarkPosix.modeOf(file);
+        // Windows 没有 POSIX 位，摘要输入退化为固定占位符；该平台本就不在正式评测范围。
+        return permissions == null ? "windows" : PosixFilePermissions.toString(permissions);
     }
 
     private static byte[] sha256Bytes(Path file) throws IOException {

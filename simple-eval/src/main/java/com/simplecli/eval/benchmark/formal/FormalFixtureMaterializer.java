@@ -32,11 +32,17 @@ public final class FormalFixtureMaterializer {
             throw failure("FIXTURE_BUDGET_EXCEEDED");
         }
         Path workspace = canonical(emptyWorkspace);
-        if (!Files.isDirectory(workspace, LinkOption.NOFOLLOW_LINKS)
-                || !Files.getPosixFilePermissions(workspace).equals(
-                        PosixFilePermissions.fromString("rwx------"))) {
+        if (!Files.isDirectory(workspace, LinkOption.NOFOLLOW_LINKS)) {
             throw failure("WORKSPACE_NOT_PRIVATE");
         }
+        if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+            if (!Files.getPosixFilePermissions(workspace).equals(
+                    PosixFilePermissions.fromString("rwx------"))) {
+                throw failure("WORKSPACE_NOT_PRIVATE");
+            }
+        }
+        // Windows 没有 POSIX 权限位；workspace 由 episode 私有目录（NTFS 用户目录）隔离，
+        // 正式的 0700 断言由 Linux Docker 内的正式评测承担。
         try (var entries = Files.list(workspace)) {
             if (entries.findAny().isPresent()) throw failure("WORKSPACE_NOT_EMPTY");
         }
@@ -61,9 +67,13 @@ public final class FormalFixtureMaterializer {
                 throw failure("FIXTURE_PATH_ESCAPE");
             }
             createParents(workspace, output.getParent());
-            Files.createFile(output, PosixFilePermissions.asFileAttribute(
-                    PosixFilePermissions.fromString("0500".equals(file.mode())
-                            ? "rwx------" : "rw-------")));
+            if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+                Files.createFile(output, PosixFilePermissions.asFileAttribute(
+                        PosixFilePermissions.fromString("0500".equals(file.mode())
+                                ? "rwx------" : "rw-------")));
+            } else {
+                Files.createFile(output);
+            }
             MessageDigest digest = sha256();
             long size = 0;
             try (InputStream in = Files.newInputStream(input, LinkOption.NOFOLLOW_LINKS);
@@ -106,15 +116,16 @@ public final class FormalFixtureMaterializer {
                                                    boolean frozen) throws IOException {
         if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS))
             throw failure("FIXTURE_KIND_DRIFT");
-        var directoryMode = PosixFilePermissions.fromString(frozen ? "r-x------" : "rwx------");
-        if (!Files.getPosixFilePermissions(source).equals(directoryMode))
-            throw failure("DIRECTORY_MODE_DRIFT");
         Set<Path> seen = new HashSet<>();
         Set<Path> directories = new HashSet<>();
         for (Path path : expected) {
             for (Path parent = path.getParent(); parent != null; parent = parent.getParent())
                 directories.add(parent);
         }
+        boolean posix = com.simplecli.eval.benchmark.BenchmarkPosix.supported();
+        var directoryMode = PosixFilePermissions.fromString(frozen ? "r-x------" : "rwx------");
+        if (posix && !Files.getPosixFilePermissions(source).equals(directoryMode))
+            throw failure("DIRECTORY_MODE_DRIFT");
         try (var walk = Files.walk(source)) {
             var iterator = walk.iterator();
             int count = 0;
@@ -127,7 +138,7 @@ public final class FormalFixtureMaterializer {
                 if (Files.isSymbolicLink(node)) throw failure("FIXTURE_LINK");
                 if (Files.isDirectory(node, LinkOption.NOFOLLOW_LINKS)) {
                     if (!directories.contains(relative)) throw failure("FIXTURE_EXTRA_DIRECTORY");
-                    if (!Files.getPosixFilePermissions(node).equals(directoryMode))
+                    if (posix && !Files.getPosixFilePermissions(node).equals(directoryMode))
                         throw failure("DIRECTORY_MODE_DRIFT");
                 } else if (Files.isRegularFile(node, LinkOption.NOFOLLOW_LINKS)
                         && expected.contains(relative)) {
@@ -142,16 +153,19 @@ public final class FormalFixtureMaterializer {
             FormalExecutionPlan.FixtureFile expected, Set<Object> identities) throws IOException {
         var attributes = Files.readAttributes(path, BasicFileAttributes.class,
                 LinkOption.NOFOLLOW_LINKS);
+        boolean posix = com.simplecli.eval.benchmark.BenchmarkPosix.supported();
         if (!attributes.isRegularFile() || attributes.isSymbolicLink()
-                || attributes.fileKey() == null
+                || (posix && (attributes.fileKey() == null
                 || ((Number) Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS))
                         .longValue() != 1
-                || identities != null && !identities.add(attributes.fileKey()))
+                || identities != null && !identities.add(attributes.fileKey()))))
             throw failure("FIXTURE_UNSAFE_FILE");
         if (attributes.size() != expected.size()) throw failure("FIXTURE_SIZE_DRIFT");
-        String mode = expected.mode().equals("0500") ? "r-x------" : "r--------";
-        if (!Files.getPosixFilePermissions(path).equals(PosixFilePermissions.fromString(mode)))
-            throw failure("FIXTURE_MODE_DRIFT");
+        if (posix) {
+            String mode = expected.mode().equals("0500") ? "r-x------" : "r--------";
+            if (!Files.getPosixFilePermissions(path).equals(PosixFilePermissions.fromString(mode)))
+                throw failure("FIXTURE_MODE_DRIFT");
+        }
         return attributes;
     }
 
@@ -175,9 +189,14 @@ public final class FormalFixtureMaterializer {
         Path current = root;
         for (Path part : root.relativize(parent)) {
             current = current.resolve(part);
-            if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS))
-                Files.createDirectory(current, PosixFilePermissions.asFileAttribute(
-                        PosixFilePermissions.fromString("rwx------")));
+            if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
+                if (com.simplecli.eval.benchmark.BenchmarkPosix.supported()) {
+                    Files.createDirectory(current, PosixFilePermissions.asFileAttribute(
+                            PosixFilePermissions.fromString("rwx------")));
+                } else {
+                    Files.createDirectory(current);
+                }
+            }
             canonical(current);
             if (!Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS))
                 throw failure("WORKSPACE_UNSAFE_PARENT");
@@ -213,9 +232,10 @@ public final class FormalFixtureMaterializer {
                 Path relative = relative(admitted, file);
                 expected.add(relative);
                 Path target = canonical(workspace.resolve(relative));
+                boolean posix = com.simplecli.eval.benchmark.BenchmarkPosix.supported();
                 if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
                         || Files.size(target) != file.size()
-                        || ((Number) Files.getAttribute(target, "unix:nlink")).longValue() != 1)
+                        || (posix && ((Number) Files.getAttribute(target, "unix:nlink")).longValue() != 1))
                     throw failure("WORKSPACE_CONTENT_DRIFT");
                 MessageDigest digest = sha256();
                 try (var in = Files.newInputStream(target, LinkOption.NOFOLLOW_LINKS)) {
@@ -230,9 +250,11 @@ public final class FormalFixtureMaterializer {
                 }
                 if (!HexFormat.of().formatHex(digest.digest()).equals(file.sha256()))
                     throw failure("WORKSPACE_CONTENT_DRIFT");
-                String mode = file.mode().equals("0500") ? "rwx------" : "rw-------";
-                if (!Files.getPosixFilePermissions(target).equals(PosixFilePermissions.fromString(mode)))
-                    throw failure("WORKSPACE_MODE_DRIFT");
+                if (posix) {
+                    String mode = file.mode().equals("0500") ? "rwx------" : "rw-------";
+                    if (!Files.getPosixFilePermissions(target).equals(PosixFilePermissions.fromString(mode)))
+                        throw failure("WORKSPACE_MODE_DRIFT");
+                }
             }
             // Directory inventory is checked separately because a FILE fixture becomes a
             // single file inside a workspace, not the workspace itself.

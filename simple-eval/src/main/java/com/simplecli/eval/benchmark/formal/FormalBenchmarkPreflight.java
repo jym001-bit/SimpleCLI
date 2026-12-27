@@ -1,5 +1,7 @@
 package com.simplecli.eval.benchmark.formal;
 
+import com.simplecli.eval.benchmark.BenchmarkPaths;
+import com.simplecli.eval.benchmark.BenchmarkPosix;
 import com.simplecli.eval.benchmark.BenchmarkRunnerArtifactPolicy;
 import com.simplecli.eval.benchmark.CaseDefinition;
 import com.simplecli.eval.benchmark.SuiteDefinition;
@@ -40,6 +42,11 @@ import java.util.stream.Stream;
  */
 public final class FormalBenchmarkPreflight {
     private static final int MAX_SCORING_CONTRACT_BYTES = 1024 * 1024;
+    /**
+     * Windows NTFS 没有 fileKey；降级为 (size, mtime, SHA-256) 校验。替换文件即使恢复
+     * mtime 也会被重读 SHA-256 发现（stableFileGuardRehashesEvenWhenSizeAndMtimeAreRestored 钉住）。
+     */
+    private static final boolean FILE_KEY_FALLBACK = !BenchmarkPosix.supported();
     private static final Set<String> FREEZE_METADATA_FILES = Set.of(
             FinalDatasetFreezer.MANIFEST_FILE,
             FinalDatasetFreezer.COMPLETE_MARKER);
@@ -230,7 +237,9 @@ public final class FormalBenchmarkPreflight {
                 }
                 Path canonical = requireCanonicalRegularFile(node, "frozen file " + relative, false);
                 StableFile bytes = StableFile.capture(canonical, "frozen file " + relative);
-                String actualMode = Files.isExecutable(canonical) ? "0500" : "0400";
+                // POSIX 平台按权限位、Windows 按 ACL（deny-execute ACE 标记 0400）判定，
+                // 与 FinalDatasetFreezer.isExecutable 的平台分支一致。
+                String actualMode = FinalDatasetFreezer.isExecutableForMode(canonical) ? "0500" : "0400";
                 requireEqual(expected.sha256(), bytes.sha256(),
                         "frozen file digest for " + relative);
                 if (expected.size() != bytes.size()) {
@@ -601,7 +610,8 @@ public final class FormalBenchmarkPreflight {
         if (path == null) {
             throw new IllegalArgumentException(label + " must not be null");
         }
-        if (!path.isAbsolute() || !path.normalize().equals(path)) {
+        // 有根路径（含 Windows 上 POSIX 风格的 /x/y）即视为绝对，normalize 后必须保持原样。
+        if (!BenchmarkPaths.isRootedAbsolute(path) || !path.normalize().equals(path)) {
             throw new IllegalArgumentException(label + " must be an absolute normalized path");
         }
         return path;
@@ -785,7 +795,8 @@ public final class FormalBenchmarkPreflight {
             }
             BasicFileAttributes before = Files.readAttributes(
                     path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!before.isRegularFile() || before.fileKey() == null
+            if (!before.isRegularFile()
+                    || (before.fileKey() == null && !FILE_KEY_FALLBACK)
                     || before.size() <= 0 || before.size() > maxBytes) {
                 throw new IOException(label + " size or identity is outside the accepted bound");
             }
@@ -845,7 +856,8 @@ public final class FormalBenchmarkPreflight {
         private static StableFile capture(Path path, String label) throws IOException {
             BasicFileAttributes before = Files.readAttributes(
                     path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!before.isRegularFile() || before.fileKey() == null) {
+            // Windows NTFS 无 fileKey；降级用 (size, mtime, SHA-256) 组合校验，替换仍会被重读 SHA 发现。
+            if (!before.isRegularFile() || (before.fileKey() == null && !FILE_KEY_FALLBACK)) {
                 throw new IOException("cannot capture stable identity for " + label);
             }
             String digest = FormalBenchmarkPreflight.sha256(path);
@@ -869,7 +881,8 @@ public final class FormalBenchmarkPreflight {
             BasicFileAttributes after = Files.readAttributes(
                     path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!same(before, after)
-                    || !Objects.equals(fileKey, before.fileKey())
+                    || (fileKey != null || before.fileKey() != null
+                        ? !Objects.equals(fileKey, before.fileKey()) : !FILE_KEY_FALLBACK)
                     || size != before.size()
                     || !lastModifiedTime.equals(before.lastModifiedTime())
                     || !sha256.equals(currentSha256)) {
@@ -878,7 +891,10 @@ public final class FormalBenchmarkPreflight {
         }
 
         private static boolean same(BasicFileAttributes first, BasicFileAttributes second) {
-            return Objects.equals(first.fileKey(), second.fileKey())
+            return second.isRegularFile()
+                    && (first.fileKey() != null
+                        ? Objects.equals(first.fileKey(), second.fileKey())
+                        : FILE_KEY_FALLBACK && second.fileKey() == null)
                     && first.size() == second.size()
                     && first.lastModifiedTime().equals(second.lastModifiedTime());
         }

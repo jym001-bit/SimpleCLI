@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.simplecli.eval.benchmark.BenchmarkPosix;
 import com.simplecli.eval.benchmark.formal.FinalExecutableSuiteContract;
 import com.simplecli.eval.benchmark.formal.VerifierBundleIdentity;
 import com.simplecli.eval.benchmark.scoring.ScoringContract;
@@ -13,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -21,6 +23,8 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -90,7 +94,8 @@ public final class FinalCaseContractCompiler {
             try (var walk = Files.walk(fixture)) {
                 for (var iterator = walk.iterator(); iterator.hasNext();) {
                     Path path = iterator.next(); if (path.equals(fixture)) continue;
-                    String relative = fixture.relativize(path).toString();
+                    String relative = fixture.relativize(path).toString()
+                            .replace(path.getFileSystem().getSeparator(), "/");
                     if (Files.isSymbolicLink(path)) throw new IOException("F2 fixture symlink");
                     if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
                         if (!"archive".equals(relative)) throw new IOException("F2 fixture unexpected directory");
@@ -99,7 +104,8 @@ public final class FinalCaseContractCompiler {
                     String expectedFile = command.files().get(relative);
                     if (expectedFile == null || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
                             || Files.size(path) != expectedFile.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                            || ((Number)Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS)).longValue() != 1
+                            || (BenchmarkPosix.supported()
+                            && ((Number)Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS)).longValue() != 1)
                             || !expectedFile.equals(Files.readString(path))) throw new IOException("F2 fixture/source mismatch");
                     actualFiles.add(relative);
                 }
@@ -116,17 +122,20 @@ public final class FinalCaseContractCompiler {
             try (var walk = Files.walk(fixture)) {
                 for (var iterator = walk.iterator(); iterator.hasNext();) {
                     Path path = iterator.next(); if (path.equals(fixture)) continue;
-                    String relative = fixture.relativize(path).toString();
+                    String relative = fixture.relativize(path).toString()
+                            .replace(path.getFileSystem().getSeparator(), "/");
                     if (Files.isSymbolicLink(path)) throw new IOException("F3 fixture symlink");
                     if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
                         if (!List.of("inputs", "config", "private").contains(relative)) throw new IOException("F3 fixture unexpected directory");
                         requirePrivateRoot(path); directories.add(relative); continue;
                     }
                     String expectedFile = injection.files().get(relative);
+                    Set<PosixFilePermission> mode = BenchmarkPosix.modeOf(path);
                     if (expectedFile == null || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
                             || Files.size(path) != expectedFile.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                            || ((Number)Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS)).longValue() != 1
-                            || !List.of("rw-------", "r--------").contains(PosixFilePermissions.toString(Files.getPosixFilePermissions(path)))
+                            || (mode != null
+                            && (((Number)Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS)).longValue() != 1
+                            || !List.of("rw-------", "r--------").contains(PosixFilePermissions.toString(mode))))
                             || !expectedFile.equals(Files.readString(path))) throw new IOException("F3 fixture/source mismatch");
                     actualFiles.add(relative);
                 }
@@ -164,7 +173,9 @@ public final class FinalCaseContractCompiler {
                     if (path.equals(fixture)) continue;
                     if (Files.isSymbolicLink(path)) throw new IOException("E2 fixture symlink");
                     if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) { requirePrivateRoot(path); continue; }
-                    actualFiles.add(fixture.relativize(path).toString());
+                    // Windows relativize 返回反斜杠分隔；oracle 里的路径一律是 / 分隔。
+                    actualFiles.add(fixture.relativize(path).toString()
+                            .replace(path.getFileSystem().getSeparator(), "/"));
                 }
             }
             if (!actualFiles.equals(new TreeSet<>(teamSource.files().keySet())))
@@ -271,8 +282,11 @@ public final class FinalCaseContractCompiler {
                 || Files.isSymbolicLink(root) || !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)
                 || !root.toRealPath().equals(root))
             throw new IOException("source root must be a canonical private directory");
-        String mode = PosixFilePermissions.toString(Files.getPosixFilePermissions(root));
-        if (!List.of("rwx------", "r-x------").contains(mode))
+        Set<PosixFilePermission> mode = BenchmarkPosix.modeOf(root);
+        if (mode == null) {
+            return; // Windows 没有 POSIX 权限位；owner-only 由 NTFS 用户目录隔离承担。
+        }
+        if (!List.of("rwx------", "r-x------").contains(PosixFilePermissions.toString(mode)))
             throw new IOException("source root must be owner-only");
     }
 
@@ -285,19 +299,26 @@ public final class FinalCaseContractCompiler {
         if (Files.isSymbolicLink(file) || !file.equals(file.toRealPath()))
             throw new IOException("generated dependency is not a canonical file");
         var before = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        if (!before.isRegularFile() || before.fileKey() == null || before.size() > MAX_DEPENDENCY_BYTES
-                || ((Number) Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS)).longValue() != 1)
+        if (!before.isRegularFile() || before.size() > MAX_DEPENDENCY_BYTES)
             throw new IOException("generated dependency is not a bounded unique file");
-        String mode = PosixFilePermissions.toString(Files.getPosixFilePermissions(file));
-        if (!(executable ? List.of("rwx------", "r-x------") : List.of("rw-------", "r--------")).contains(mode))
+        if (BenchmarkPosix.supported()) {
+            // POSIX 平台用 fileKey + nlink 证明唯一性；NTFS 没有 fileKey/nlink 视图，
+            // 唯一性由"本次生成新创建"的写入路径（PrivateSourceWriter）保证。
+            if (before.fileKey() == null
+                    || ((Number) Files.getAttribute(file, "unix:nlink", LinkOption.NOFOLLOW_LINKS)).longValue() != 1)
+                throw new IOException("generated dependency is not a bounded unique file");
+        }
+        Set<PosixFilePermission> mode = BenchmarkPosix.modeOf(file);
+        if (mode != null && !(executable ? List.of("rwx------", "r-x------") : List.of("rw-------", "r--------"))
+                .contains(PosixFilePermissions.toString(mode)))
             throw new IOException("generated dependency permissions differ from its role");
         String sha = sha256(file);
         var after = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-        if (!before.fileKey().equals(after.fileKey()) || before.size() != after.size()
+        if (!Objects.equals(before.fileKey(), after.fileKey()) || before.size() != after.size()
                 || !before.lastModifiedTime().equals(after.lastModifiedTime()))
             throw new IOException("generated dependency changed during read");
-        return new CapturedFile(before.fileKey().toString(), before.size(), sha,
-                executable ? "0500" : "0400", mode);
+        return new CapturedFile(String.valueOf(before.fileKey()), before.size(), sha,
+                executable ? "0500" : "0400", mode == null ? "windows" : PosixFilePermissions.toString(mode));
     }
 
     static String sha256(Path file) throws IOException {
