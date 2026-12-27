@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="#install"><strong>Get started</strong></a> · <a href="#session-tree-and-workspace-restore">Watch a branch switch</a> · <a href="#commands">Commands</a> · <a href="#architecture">Architecture</a> · <a href="README.md">简体中文</a>
+  <a href="#quick-start"><strong>Quick start</strong></a> · <a href="#session-tree-and-workspace-restore">Watch a branch switch</a> · <a href="#commands">Commands</a> · <a href="#architecture">Architecture</a> · <a href="README.md">简体中文</a>
 </p>
 
 <p align="center">
@@ -23,40 +23,40 @@
   SimpleCLI fixes a busy loop in a Java Worker. Empty claims in five seconds fell from <strong>73,812 to 16</strong>. <a href="docs/demo-evidence.md">Replay the check</a>
 </p>
 
-## Install
+## Quick start
 
-### Prerelease
-
-[Download v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1), extract the archive, configure `.env` and run `java -jar simplecli-16.2.0-rc.1.jar`. For the Simi animation, build the default branch and use a color terminal with the inline renderer at 76 columns by 22 rows or larger.
-
-### Build from source
-
-You need JDK 17 or later, Maven and an API key from a supported provider.
+Use JDK 17+ and Maven. Set a provider key in [`.env`](.env.example) at the repository root, for example `DEEPSEEK_API_KEY=your_api_key_here`.
 
 ```bash
 git clone https://github.com/jym001-bit/SimpleCLI.git
 cd SimpleCLI
 mvn -pl simple-coding-agent -am package -DskipTests
-```
-
-Create `.env` in the repository root. For DeepSeek, replace the placeholder below with your own key. Keep existing settings if the file already exists.
-
-```dotenv
-DEEPSEEK_API_KEY=your_api_key_here
-```
-
-```bash
+# Set your key in .env before starting
 java -jar target/simplecli-1.0-SNAPSHOT.jar
 ```
 
-Try a read-only task first.
+<p>
+  <a href="https://www.deepseek.com/"><kbd><img src="img/providers/deepseek.png" width="19" height="19" valign="middle" alt="" /> DeepSeek</kbd></a> &nbsp;
+  <a href="https://open.bigmodel.cn/"><kbd><img src="img/providers/glm.png" width="19" height="19" valign="middle" alt="" /> GLM</kbd></a> &nbsp;
+  <a href="https://www.kimi.com/"><kbd><img src="img/providers/kimi.png" width="19" height="19" valign="middle" alt="" /> Kimi</kbd></a> &nbsp;
+  <a href="https://hunyuan.tencent.com/"><kbd><img src="img/providers/hunyuan.png" width="19" height="19" valign="middle" alt="" /> Hunyuan</kbd></a> &nbsp;
+  <a href="https://www.stepfun.com/"><kbd><img src="img/providers/stepfun.svg" width="19" height="19" valign="middle" alt="" /> StepFun</kbd></a>
+</p>
+
+<details>
+<summary>Prerelease, model selection and semantic search</summary>
+
+[Download v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1), extract the archive, configure `.env` and run `java -jar simplecli-16.2.0-rc.1.jar`. For the Simi animation, build the default branch and use a color terminal with the inline renderer at 76 columns by 22 rows or larger.
+
+Switch models with `/model`. File and text search work out of the box. For semantic search, start Ollama and run `ollama pull nomic-embed-text`. [Configuration](docs/reference-archive.md#快速开始)
+
+Try this read-only first task.
 
 ```text
 Read the root pom.xml, explain each module and locate the CLI entry point. Do not modify files.
 ```
 
-> [!TIP]
-> File and text search work without embeddings. For the default semantic search setup, start Ollama and run `ollama pull nomic-embed-text`.
+</details>
 
 ## Inside SimpleCLI
 
@@ -76,38 +76,65 @@ In a local inline ReAct session, run `/tree` and copy a node ID. Use `/switch <i
 
 Up to four independent file writes can run together. Edits to the same file run in order, and the model receives results in the original call order. [Scheduling tests](simple-coding-agent/src/test/java/com/simplecli/tool/ToolParallelCorrectnessTest.java)
 
+| Windows, 30 batches per case | Peak writes | Median | Errors |
+| --- | ---: | ---: | ---: |
+| Write 20 independent files | 4 | 111 ms | 0 |
+| Edit one file 20 times | 1 | 142 ms | 0 |
+
+An [earlier version comparison](docs/architecture/tool-concurrency-report.md) measured the same independent-write workload at 179 ms and 62 ms, a 65.4% drop in median time.
+
+<details>
+<summary>Watch tool scheduling · 22 seconds</summary>
+
 <p align="center">
   <img src="img/simplecli-tool-scheduling.gif" width="860" alt="Peak concurrent writes reached four for 20 separate files and one for 20 edits to a single file." /><br/>
   <a href="docs/demo-evidence.md#tool-scheduling">Test data and commands</a>
 </p>
 
+</details>
+
 ### Keep long sessions usable
 
 SimpleCLI offloads large tool outputs, clears older results and summarizes earlier turns. If the model reports a context overflow, it can retry once after compaction. [Context recovery](docs/architecture/context-compaction-recovery.md)
+
+| Five offline fixtures | Result |
+| --- | --- |
+| Estimated input tokens | 51,620 → 28,007 (45.7% lower) |
+| Key facts retained / valid tool calls | 5/5 each |
+| Duplicate tool executions | 0 |
+
+<details>
+<summary>Watch context compaction · 21 seconds</summary>
 
 <p align="center">
   <img src="img/simplecli-context-compaction.gif" width="860" alt="Five offline fixtures used 45.7% fewer estimated tokens after compaction. All retained key facts and valid tool calls." /><br/>
   <a href="docs/demo-evidence.md#context-compaction">Test data and commands</a>
 </p>
 
-| Offline check | Observed result |
-| --- | --- |
-| [Earlier version comparison, 20 independent writes](docs/architecture/tool-concurrency-report.md) | Median 179 → 62 ms (65.4% lower) |
-| [Five context fixtures](docs/demo-evidence.md#context-compaction) | Estimated tokens 51,620 → 28,007 (45.7% lower). All five retained key facts and valid tool calls. |
+</details>
 
-These measurements cover local file operations and estimated context size. End-to-end latency and API costs depend on the model and task.
+## Architecture
 
-## Model providers
+ReAct, individual plan tasks and team workers share an [execution loop](simple-agent-core/src/main/java/com/simplecli/core/AgentExecutionKernel.java). Each turn checks budgets and cancellation before calling the model. When the model requests tools, the runtime checks permissions, schedules calls and returns results in order.
 
-<p>
-  <a href="https://www.deepseek.com/"><kbd><img src="img/providers/deepseek.png" width="19" height="19" valign="middle" alt="" /> DeepSeek</kbd></a> &nbsp;
-  <a href="https://open.bigmodel.cn/"><kbd><img src="img/providers/glm.png" width="19" height="19" valign="middle" alt="" /> GLM</kbd></a> &nbsp;
-  <a href="https://www.kimi.com/"><kbd><img src="img/providers/kimi.png" width="19" height="19" valign="middle" alt="" /> Kimi</kbd></a> &nbsp;
-  <a href="https://hunyuan.tencent.com/"><kbd><img src="img/providers/hunyuan.png" width="19" height="19" valign="middle" alt="" /> Hunyuan</kbd></a> &nbsp;
-  <a href="https://www.stepfun.com/"><kbd><img src="img/providers/stepfun.svg" width="19" height="19" valign="middle" alt="" /> StepFun</kbd></a>
+<p align="center">
+  <img src="img/simplecli-architecture.svg" width="860" alt="ReAct, plan tasks and team workers share AgentExecutionKernel, which calls the model and dispatches tools. Local ReAct sessions support branching and workspace recovery." />
 </p>
 
-Configure a provider in [`.env`](.env.example). Use `/model` to switch models during a session.
+<details>
+<summary>Explore the five Maven modules</summary>
+
+| Module | Responsibility |
+| --- | --- |
+| [simple-ai](simple-ai) | Model clients, streaming and tool calls |
+| [simple-agent-core](simple-agent-core) | Agent execution loop |
+| [simple-coding-agent](simple-coding-agent) | Tools, project memory, permissions and orchestration |
+| [simple-tui](simple-tui) | Terminal input and rendering |
+| [simple-eval](simple-eval) | Evaluation runs and results |
+
+</details>
+
+[Detailed architecture](docs/architecture/simplecli-architecture.svg) · [Snapshots](docs/phase-18-side-history-snapshot.md) · [Evaluation](benchmarks/simplecli-native-agentbench-v0.1/DEV-PILOT-REPORT-2026-09-04.md)
 
 ## Commands
 
@@ -122,19 +149,12 @@ Configure a provider in [`.env`](.env.example). Use `/model` to switch models du
 | `/model` | Select a model |
 | `/mcp` · `/mcp logs <name>` | Inspect MCP servers and logs |
 
-## Architecture
-
-The ReAct loop alternates between model requests and tool execution. The Java runtime checks permissions, schedules tools and returns results in call order.
-
-| Module | Responsibility |
-| --- | --- |
-| [simple-ai](simple-ai) | Model clients, streaming and tool calls |
-| [simple-agent-core](simple-agent-core) | Agent execution loop |
-| [simple-coding-agent](simple-coding-agent) | Tools, project memory, permissions and orchestration |
-| [simple-tui](simple-tui) | Terminal input and rendering |
-| [simple-eval](simple-eval) | Evaluation runs and results |
+[Command reference](docs/reference-archive.md) · [MCP](docs/phase-10-mcp-core.md) · [Skills](docs/phase-15-skill-system.md)
 
 ## Development
+
+<details>
+<summary>Run the tool ordering test and quick regression suite</summary>
 
 Run the [tool ordering test](simple-coding-agent/src/test/java/com/simplecli/tool/ToolRegistryTest.java) from the repository root. It uses simulated tools and needs no API key.
 
@@ -145,7 +165,7 @@ mvn -pl simple-coding-agent -am test "-DskipTests=false" "-Dtest=ToolRegistryTes
 mvn test -Pquick
 ```
 
-Further reading (Chinese) · [Command reference](docs/reference-archive.md) · [Snapshots](docs/phase-18-side-history-snapshot.md) · [Evaluation](benchmarks/simplecli-native-agentbench-v0.1/DEV-PILOT-REPORT-2026-09-04.md)
+</details>
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY.md)
 

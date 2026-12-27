@@ -25,38 +25,38 @@
 
 ## 快速开始
 
-### 发布版
-
-[下载预发布版 v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1)，解压后配置 `.env`，运行 `java -jar simplecli-16.2.0-rc.1.jar`。预发布版包含会话树与动态压缩。要体验动图里的 Simi 动画，请从默认分支构建，在支持彩色显示的行内终端运行，窗口至少 76 列、22 行。
-
-### 从源码构建
-
-准备 **JDK 17 或更高版本**、**Maven** 和一个模型服务的 API Key。已有源码可跳过克隆。
+准备 JDK 17+ 和 Maven。在项目根目录的 [`.env`](.env.example) 里配置一个模型密钥，例如 `DEEPSEEK_API_KEY=your_api_key_here`。
 
 ```bash
 git clone https://github.com/jym001-bit/SimpleCLI.git
 cd SimpleCLI
 mvn -pl simple-coding-agent -am package -DskipTests
-```
-
-在项目根目录新建 `.env`。以 DeepSeek 为例，将占位符换成自己的密钥。已有配置时只需补充缺少的字段，其他供应商见 [配置模板](.env.example)。
-
-```dotenv
-DEEPSEEK_API_KEY=your_api_key_here
-```
-
-```bash
+# 在 .env 中填好密钥后启动
 java -jar target/simplecli-1.0-SNAPSHOT.jar
 ```
 
-首次运行可以从一个只读任务开始。
+<p>
+  <a href="https://www.deepseek.com/"><kbd><img src="img/providers/deepseek.png" width="19" height="19" valign="middle" alt="" /> DeepSeek</kbd></a> &nbsp;
+  <a href="https://open.bigmodel.cn/"><kbd><img src="img/providers/glm.png" width="19" height="19" valign="middle" alt="" /> GLM</kbd></a> &nbsp;
+  <a href="https://www.kimi.com/"><kbd><img src="img/providers/kimi.png" width="19" height="19" valign="middle" alt="" /> Kimi</kbd></a> &nbsp;
+  <a href="https://hunyuan.tencent.com/"><kbd><img src="img/providers/hunyuan.png" width="19" height="19" valign="middle" alt="" /> Hunyuan</kbd></a> &nbsp;
+  <a href="https://www.stepfun.com/"><kbd><img src="img/providers/stepfun.svg" width="19" height="19" valign="middle" alt="" /> StepFun</kbd></a>
+</p>
+
+<details>
+<summary>下载预发布版、切换模型与配置语义搜索</summary>
+
+[下载预发布版 v16.2.0-rc.1](https://github.com/jym001-bit/SimpleCLI/releases/tag/v16.2.0-rc.1)，解压后配置 `.env`，运行 `java -jar simplecli-16.2.0-rc.1.jar`。预发布版包含会话树与动态压缩。要体验动图里的 Simi 动画，请从默认分支构建，在支持彩色显示的行内终端运行，窗口至少 76 列、22 行。
+
+用 `/model` 切换模型。普通文件搜索可直接使用。要启用默认语义搜索，启动 Ollama 并运行 `ollama pull nomic-embed-text`。[配置参考](docs/reference-archive.md#快速开始)
+
+首次运行可以试试这个只读任务。
 
 ```text
 请阅读根目录的 pom.xml，列出各个模块的职责，找到 CLI 入口。只读文件，不修改代码。
 ```
 
-> [!TIP]
-> 普通文件搜索无需本地向量模型。使用默认的 `search_code` 语义检索时，启动 Ollama 并运行 `ollama pull nomic-embed-text`。模型服务、嵌入模型和日志配置见 [配置参考](docs/reference-archive.md#快速开始)。
+</details>
 
 ## 核心能力
 
@@ -76,38 +76,65 @@ Redis 和 Caffeine 两个方案从同一轮对话分叉。先切回 Redis 对话
 
 同一批工具调用中，最多可以同时写入 4 个独立文件。同一文件的编辑按调用顺序执行，所有结果按原顺序返回给模型。[调度正确性测试](simple-coding-agent/src/test/java/com/simplecli/tool/ToolParallelCorrectnessTest.java)
 
+| Windows 本机，每组 30 轮 | 并发峰值 | 中位耗时 | 写入错误 |
+| --- | ---: | ---: | ---: |
+| 20 个独立文件写入 | 4 | 111 ms | 0 |
+| 同一文件连续编辑 20 次 | 1 | 142 ms | 0 |
+
+[历史版本对照](docs/architecture/tool-concurrency-report.md)中，同一组独立写入的中位耗时从 179 ms 降至 62 ms，降低 65.4%。
+
+<details>
+<summary>观看工具并发调度演示 · 22 秒</summary>
+
 <p align="center">
   <img src="img/simplecli-tool-scheduling.gif" width="860" alt="20 个独立文件写入峰值为 4 路，同一文件连续编辑 20 次时峰值为 1。" /><br/>
   <a href="docs/demo-evidence.md#tool-scheduling">测试数据与复跑命令</a>
 </p>
 
+</details>
+
 ### 长任务如何保留进度
 
 SimpleCLI 把大段工具输出存到磁盘，清理旧结果，再按对话轮次为较早的内容生成摘要。遇到上下文溢出时，压缩后可重试一次当前请求。[上下文恢复机制](docs/architecture/context-compaction-recovery.md)
+
+| 5 组离线样例 | 结果 |
+| --- | --- |
+| 估算输入 Token 总量 | 51,620 → 28,007，缩减 45.7% |
+| 关键事实保留 / 工具调用关系完整 | 各 5/5 |
+| 重复执行工具 | 0 |
+
+<details>
+<summary>观看上下文压缩演示 · 21 秒</summary>
 
 <p align="center">
   <img src="img/simplecli-context-compaction.gif" width="860" alt="5 组离线样例的估算 Token 总量缩减 45.7%，关键事实和工具调用关系均保留。" /><br/>
   <a href="docs/demo-evidence.md#context-compaction">测试数据与复跑命令</a>
 </p>
 
-| 离线实验 | 实测结果 |
-| --- | --- |
-| [历史版本对照，20 个独立文件写入](docs/architecture/tool-concurrency-report.md) | 中位耗时 179 → 62 ms，降低 65.4% |
-| [5 组上下文压缩样例](docs/demo-evidence.md#context-compaction) | 估算 Token 总量 51,620 → 28,007，缩减 45.7%。5 组均保留关键事实和工具调用关系。 |
+</details>
 
-以上数据分别衡量本地文件写入和上下文大小。实际任务耗时和 API 费用还取决于模型与任务。
+## 架构
 
-## 模型支持
+ReAct、Plan 的单个任务和 Team 的 Worker 共用[执行循环](simple-agent-core/src/main/java/com/simplecli/core/AgentExecutionKernel.java)。每轮先检查预算和取消信号，再请求模型。需要调用工具时，执行层检查权限、调度工具并按原顺序返回结果。
 
-<p>
-  <a href="https://www.deepseek.com/"><kbd><img src="img/providers/deepseek.png" width="19" height="19" valign="middle" alt="" /> DeepSeek</kbd></a> &nbsp;
-  <a href="https://open.bigmodel.cn/"><kbd><img src="img/providers/glm.png" width="19" height="19" valign="middle" alt="" /> GLM</kbd></a> &nbsp;
-  <a href="https://www.kimi.com/"><kbd><img src="img/providers/kimi.png" width="19" height="19" valign="middle" alt="" /> Kimi</kbd></a> &nbsp;
-  <a href="https://hunyuan.tencent.com/"><kbd><img src="img/providers/hunyuan.png" width="19" height="19" valign="middle" alt="" /> Hunyuan</kbd></a> &nbsp;
-  <a href="https://www.stepfun.com/"><kbd><img src="img/providers/stepfun.svg" width="19" height="19" valign="middle" alt="" /> StepFun</kbd></a>
+<p align="center">
+  <img src="img/simplecli-architecture.svg" width="860" alt="三种执行路径共享 AgentExecutionKernel，连接模型与工具。本地 ReAct 会话支持分支和工作区恢复。" />
 </p>
 
-在 [`.env`](.env.example) 中配置任一供应商，运行时用 `/model` 切换模型。
+<details>
+<summary>查看五个 Maven 模块的职责</summary>
+
+| 模块 | 职责 |
+| --- | --- |
+| [simple-ai](simple-ai) | 对接模型服务，处理流式响应和工具调用 |
+| [simple-agent-core](simple-agent-core/src/main/java/com/simplecli/core/AgentExecutionKernel.java) | 驱动模型与工具之间的执行循环 |
+| [simple-coding-agent](simple-coding-agent) | 管理工具、项目记忆、权限和任务编排 |
+| [simple-tui](simple-tui) | 处理终端输入、状态和流式输出 |
+| [simple-eval](simple-eval) | 运行评测并记录任务结果 |
+
+</details>
+
+[完整架构图](docs/architecture/simplecli-architecture.svg) · [文件快照与恢复](docs/phase-18-side-history-snapshot.md) · [开发评测报告](benchmarks/simplecli-native-agentbench-v0.1/DEV-PILOT-REPORT-2026-09-04.md)
 
 ## 常用命令
 
@@ -124,21 +151,10 @@ SimpleCLI 把大段工具输出存到磁盘，清理旧结果，再按对话轮�
 
 [完整命令表](docs/reference-archive.md#命令) · [MCP 配置](docs/phase-10-mcp-core.md) · [Skills](docs/phase-15-skill-system.md) · [Langfuse 追踪](docs/reference-archive.md#langfuse-观测可选)
 
-## 架构
-
-直接输入任务时，SimpleCLI 运行 ReAct 循环。模型决定下一步需要哪些信息，Java 执行层负责权限检查、工具调度和结果回填。
-
-| 模块 | 职责 |
-| --- | --- |
-| [simple-ai](simple-ai) | 对接模型服务，处理流式响应和工具调用 |
-| [simple-agent-core](simple-agent-core/src/main/java/com/simplecli/core/AgentExecutionKernel.java) | 驱动模型与工具之间的执行循环 |
-| [simple-coding-agent](simple-coding-agent) | 管理工具、项目记忆、权限和任务编排 |
-| [simple-tui](simple-tui) | 处理终端输入、状态和流式输出 |
-| [simple-eval](simple-eval) | 运行评测并记录任务结果 |
-
-[完整架构图](docs/architecture/simplecli-architecture.svg) · [文件快照与恢复](docs/phase-18-side-history-snapshot.md) · [开发评测报告](benchmarks/simplecli-native-agentbench-v0.1/DEV-PILOT-REPORT-2026-09-04.md)
-
 ## 开发指南
+
+<details>
+<summary>运行工具顺序测试与快速回归</summary>
 
 想验证并行工具的结果回填顺序，可以先读 [ToolRegistryTest](simple-coding-agent/src/test/java/com/simplecli/tool/ToolRegistryTest.java)，再从根目录单独运行并行顺序测试。测试使用模拟工具，无需模型密钥。
 
@@ -148,6 +164,8 @@ mvn -pl simple-coding-agent -am test "-DskipTests=false" "-Dtest=ToolRegistryTes
 # 快速回归
 mvn test -Pquick
 ```
+
+</details>
 
 [开发指南](CONTRIBUTING.md) · [安全反馈](SECURITY.md) · [社区准则](CODE_OF_CONDUCT.md) · [更新日志](CHANGELOG.md) · [MIT 许可证](LICENSE) · [第三方说明](THIRD_PARTY.md)
 

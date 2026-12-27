@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="654" viewBox="0 0 1000 654" font-family="Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">SimpleCLI execution architecture</title>
+  <desc id="desc">ReAct, plan tasks and team workers share the execution kernel. It calls model clients and dispatches tools. Local ReAct sessions support branching and workspace recovery.</desc>
+  <rect width="1000" height="654" rx="22" fill="#10151f"/>
+  <g transform="translate(34 22) scale(4)" shape-rendering="crispEdges">
+    <path fill="#1fd7a2" d="M2 0h1v1H2Z M9 0h2v1H9Z M1 1h3v1H1Z M8 1h3v1H8Z M1 2h1v1H1Z M4 2h1v1H4Z M7 2h1v1H7Z M10 2h2v1H10Z M1 3h1v1H1Z M3 3h7v1H3Z M11 3h2v1H11Z M1 4h10v1H1Z M12 4h2v1H12Z M15 4h3v1H15Z M1 5h3v1H1Z M5 5h3v1H5Z M9 5h2v1H9Z M13 5h5v1H13Z M0 6h1v1H0Z M3 6h1v1H3Z M5 6h3v1H5Z M9 6h1v1H9Z M11 6h1v1H11Z M14 6h3v1H14Z M4 7h5v1H4Z M12 7h4v1H12Z M4 8h4v1H4Z M11 8h4v1H11Z M3 9h7v1H3Z M11 9h3v1H11Z M4 10h5v1H4Z M11 10h1v1H11Z M4 11h1v1H4Z M8 11h1v1H8Z"/>
+    <path fill="#00464d" d="  M2 2h2v1H2Z M8 2h2v1H8Z M2 3h1v1H2Z M10 3h1v1H10Z  M4 5h1v1H4Z M8 5h1v1H8Z M4 6h1v1H4Z M8 6h1v1H8Z   M2 9h1v1H2Z M10 9h1v1H10Z M2 10h2v1H2Z M9 10h2v1H9Z M3 11h1v1H3Z M5 11h1v1H5Z M7 11h1v1H7Z M9 11h1v1H9Z"/>
+    <path fill="#faebc8" d="  M12 2h3v1H12Z M13 3h3v1H13Z M14 4h1v1H14Z  M1 6h2v1H1Z M10 6h1v1H10Z M1 7h3v1H1Z M9 7h3v1H9Z M3 8h1v1H3Z M8 8h2v1H8Z   "/>
+  </g>
+  <text x="126" y="55" text-anchor="start" font-size="26" fill="#ecf3f9" font-weight="bold">SimpleCLI</text>
+  <text x="278" y="54" text-anchor="start" font-size="20" fill="#60e3c0">InteractiveCliSession</text>
+  <text x="964" y="54" text-anchor="end" font-size="18" fill="#bbcada">Terminal input and output · simple-tui</text>
+  <path d="M32 90H968" stroke="#334a5f"/>
+  <path d="M180 200V224H338V246 M500 200V246 M820 200V224H662V246 M338 353V371H260V393 M662 353V371H740V393" fill="none" stroke="#59dcb9" stroke-width="2"/>
+  <g fill="#59dcb9">
+    <path d="M338 250l-7 -11h14Z"/>
+    <path d="M500 250l-7 -11h14Z"/>
+    <path d="M662 250l-7 -11h14Z"/>
+    <path d="M260 399l-7 -11h14Z"/>
+    <path d="M740 399l-7 -11h14Z"/>
+    <path d="M338 348l-7 11h14Z"/>
+    <path d="M662 348l-7 11h14Z"/>
+  </g>
+  <rect x="32" y="111" width="296" height="89" rx="14" fill="#182432" stroke="#334a5f" stroke-width="2"/>
+  <text x="180" y="149" text-anchor="middle" font-size="25" fill="#ecf3f9" font-weight="bold">ReAct</text>
+  <text x="180" y="180" text-anchor="middle" font-size="19" fill="#60e3c0">Agent</text>
+  <rect x="352" y="111" width="296" height="89" rx="14" fill="#182432" stroke="#334a5f" stroke-width="2"/>
+  <text x="500" y="149" text-anchor="middle" font-size="25" fill="#ecf3f9" font-weight="bold">Plan task</text>
+  <text x="500" y="180" text-anchor="middle" font-size="19" fill="#60e3c0">PlanExecuteAgent</text>
+  <rect x="672" y="111" width="296" height="89" rx="14" fill="#182432" stroke="#334a5f" stroke-width="2"/>
+  <text x="820" y="149" text-anchor="middle" font-size="25" fill="#ecf3f9" font-weight="bold">Team worker</text>
+  <text x="820" y="180" text-anchor="middle" font-size="19" fill="#60e3c0">SubAgent</text>
+  <rect x="191" y="251" width="618" height="96" rx="14" fill="#103933" stroke="#1fd7a2" stroke-width="2"/>
+  <text x="500" y="289" text-anchor="middle" font-size="27" fill="#7af3ce" font-weight="bold">AgentExecutionKernel.runLoop</text>
+  <text x="500" y="320" text-anchor="middle" font-size="19" fill="#d8f5ed">Request budget · cancellation · model and tool turns</text>
+  <rect x="32" y="400" width="456" height="118" rx="14" fill="#182432" stroke="#334a5f" stroke-width="2"/>
+  <text x="260" y="438" text-anchor="middle" font-size="25" fill="#ecf3f9" font-weight="bold">Model requests</text>
+  <text x="260" y="469" text-anchor="middle" font-size="19" fill="#60e3c0">LlmClient · simple-ai</text>
+  <text x="260" y="498" text-anchor="middle" font-size="18" fill="#bbcada">Streaming responses and tool calls</text>
+  <rect x="512" y="400" width="456" height="118" rx="14" fill="#182432" stroke="#334a5f" stroke-width="2"/>
+  <text x="740" y="438" text-anchor="middle" font-size="25" fill="#ecf3f9" font-weight="bold">Tool execution</text>
+  <text x="740" y="469" text-anchor="middle" font-size="19" fill="#60e3c0">ToolRegistry · ToolExecutionScheduler</text>
+  <text x="740" y="498" text-anchor="middle" font-size="18" fill="#bbcada">Policy checks · scheduling · ordered results</text>
+  <rect x="32" y="544" width="936" height="84" rx="13" fill="#23272b" stroke="#524b3c"/>
+  <path d="M55 568v36m0-19h17" stroke="#faebc8" stroke-width="3"/>
+  <g fill="#faebc8"><circle cx="55" cy="568" r="5"/><circle cx="55" cy="604" r="5"/><circle cx="72" cy="585" r="5"/></g>
+  <text x="200" y="580" text-anchor="middle" font-size="20" fill="#faebc8" font-weight="bold">Local ReAct session</text>
+  <text x="200" y="608" text-anchor="middle" font-size="18" fill="#bbcada">Context compaction</text>
+  <text x="500" y="580" text-anchor="middle" font-size="20" fill="#faebc8" font-weight="bold">ConversationLedger</text>
+  <text x="500" y="608" text-anchor="middle" font-size="18" fill="#bbcada">Turn history and branches</text>
+  <text x="807" y="580" text-anchor="middle" font-size="20" fill="#faebc8" font-weight="bold">WorkspaceRestoreService</text>
+  <text x="807" y="608" text-anchor="middle" font-size="18" fill="#bbcada">JGit snapshots and restore</text>
+</svg>
