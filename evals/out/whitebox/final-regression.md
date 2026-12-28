@@ -89,7 +89,7 @@ java -Dfile.encoding=UTF-8 -cp target/simplecli-1.0-SNAPSHOT.jar \
   --tasks evals/tasks/hard.v5.json \
   --out evals/out/final/final-v5.json \
   --csv evals/out/final/final-v5.csv \
-  --env-file D:\pailcli\simplecli-main\.env \
+  --env-file .\.env \
   --provider opencode-go \
   --eval-rules-commit 470b113 \
   --modes react --runs 3 --telemetry-detail

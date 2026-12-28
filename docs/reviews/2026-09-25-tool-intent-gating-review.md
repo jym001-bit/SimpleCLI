@@ -1,7 +1,7 @@
 # SimpleCLI 工具意图误判事故与升级方案：独立评审材料
 
 记录日期：2026-09-25（Asia/Shanghai）  
-项目：`/Users/itwanger/Documents/GitHub/simplecli`  
+项目：`/Users/itwanger/Documents/GitHub/simplecli`
 材料编写者：本次参与排查、修改代码并提出方案的 Codex 助手。
 
 这份材料同时记录事故、助手的处理过程和待评审方案。编写者不是独立裁判，文中的方案和归因应接受质疑。请裁判依据证据评审，可以否决方案，也可以认为局部修复比结构调整更合适。

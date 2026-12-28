@@ -49,7 +49,7 @@
 mvn test "-Dtest=WriteBatchConcurrencyTest,WriteBatchSafetyTest,WriteBatchProcessLockTest" "-DskipTests=false" "-Dsurefire.failIfNoSpecifiedTests=false"
 mvn test "-Dtest=ToolRegistryTest,CodeSearchGoldenSetTest,ApprovalPolicyTest,ConcurrentEditRegressionTest,TurnToolPolicyTest,PlanExecuteAgentTest,AgentOrchestratorTest" "-DskipTests=false" "-Dsurefire.failIfNoSpecifiedTests=false"
 mvn test -Pquick "-DskipTests=false"
-mvn test "-Dtest=ToolConcurrencyBenchmarkTest" "-DskipTests=false" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dsimplecli.tool.benchmark=true" "-Dsimplecli.tool.benchmark.impl=v2" "-Dsimplecli.tool.benchmark.out=D:/pailcli/simplecli-main/output/tool-concurrency/samples"
+mvn test "-Dtest=ToolConcurrencyBenchmarkTest" "-DskipTests=false" "-Dsurefire.failIfNoSpecifiedTests=false" "-Dsimplecli.tool.benchmark=true" "-Dsimplecli.tool.benchmark.impl=v2" "-Dsimplecli.tool.benchmark.out=./output/tool-concurrency/samples"
 git diff --check
 ```
 
