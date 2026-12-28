@@ -26,6 +26,22 @@ public final class RootTaskScope implements AutoCloseable {
     private final AtomicBoolean started = new AtomicBoolean();
     private volatile Thread executionThread;
 
+    private volatile InteractiveInput interactiveInput;
+    private volatile boolean steeringEnabled;
+
+    public void attachInteractiveInput(InteractiveInput input) { interactiveInput = input; }
+    public InteractiveInput interactiveInput() { return interactiveInput; }
+    public void enableSteering() { steeringEnabled = true; }
+    public boolean steeringEnabled() { return steeringEnabled && !token.isCancelled(); }
+    public boolean hasSteering() {
+        InteractiveInput input = interactiveInput;
+        return input != null && steeringEnabled() && input.hasSteering(taskId);
+    }
+    public java.util.List<String> drainSteering() {
+        InteractiveInput input = interactiveInput;
+        return input == null || !steeringEnabled() ? java.util.List.of() : input.drainSteering(taskId);
+    }
+
     public String taskId() { return taskId; }
     public static RootTaskScope current() {
         CancellationToken current = CancellationContext.current();

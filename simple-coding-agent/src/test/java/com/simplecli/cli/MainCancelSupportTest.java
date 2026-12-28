@@ -41,6 +41,50 @@ class MainCancelSupportTest {
         else System.setProperty("user.home", originalHome);
     }
 
+    @Test void busyInputReaderRetainsTextAndRespectsApprovalLock() throws Exception {
+        try (var reader = new org.jline.utils.NonBlockingPumpReader()) {
+            var terminal = (org.jline.terminal.Terminal) java.lang.reflect.Proxy.newProxyInstance(
+                    getClass().getClassLoader(), new Class<?>[]{org.jline.terminal.Terminal.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "enterRawMode" -> new org.jline.terminal.Attributes();
+                        case "reader" -> reader;
+                        case "setAttributes" -> null;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+            reader.getWriter().write("ab\r");
+            reader.getWriter().flush();
+            var input = new com.simplecli.runtime.InteractiveInput();
+            try (var root = new RootTaskScope()) {
+                root.attachInteractiveInput(input);
+                try (var watch = new CliTerminalInput.EscCancelWatch(terminal, null, root)) {
+                    CountDownLatch locked = new CountDownLatch(1);
+                    CountDownLatch done = new CountDownLatch(1);
+                    Thread approval = new Thread(() -> com.simplecli.tui.TerminalInputLock.exclusive(() -> {
+                        locked.countDown();
+                        try { done.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                        return null;
+                    }));
+                    approval.start();
+                    try {
+                        assertTrue(locked.await(5, TimeUnit.SECONDS));
+                        assertFalse(watch.poll());
+                        assertNull(input.next());
+                        assertEquals(3, reader.available());
+                    } finally {
+                        done.countDown();
+                        approval.join(5000);
+                    }
+                    String queued = null;
+                    for (int i = 0; i < 20 && queued == null; i++) {
+                        assertFalse(watch.poll());
+                        queued = input.next();
+                    }
+                    assertEquals("ab", queued);
+                }
+            }
+        }
+    }
+
     @Test void taskOutcomePassesThroughUnchanged() throws Exception {
         ExecutionOutcome completed = ExecutionOutcome.completed("done");
         assertEquals(completed, run(null, () -> completed));

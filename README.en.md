@@ -161,6 +161,10 @@ ReAct, individual Plan tasks and Team workers share an [execution loop](simple-a
 
 ## Commands
 
+While a task is running, type a message or `/next <question>` and press Enter to queue the next turn. In ReAct, `/steer <instruction>` adds a supplement before the next model request. An already-running tool batch finishes first; a pending batch can be skipped. In Plan / Team, steering is queued for the next turn. Esc cancels the current task. Approval and plan-review prompts own input while active.
+
+
+
 | Command | Action |
 | --- | --- |
 | `/mode ask` · `/cancel` | Request approvals or cancel the current task |

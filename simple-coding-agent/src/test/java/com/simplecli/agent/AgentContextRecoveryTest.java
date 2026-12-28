@@ -55,6 +55,51 @@ class AgentContextRecoveryTest {
     private static final String SECOND_INPUT = "second question";
 
     @Test
+    void steeringBeforeToolDispatchPreservesProtocolAndSkipsOldBatch(@TempDir Path tempDir) throws Exception {
+        Environment env = environment(tempDir, "steering");
+        var input = new com.simplecli.runtime.InteractiveInput();
+        try (var root = new com.simplecli.runtime.RootTaskScope(); var binding = root.bind()) {
+            root.attachInteractiveInput(input);
+            root.enableSteering();
+            env.client.enqueue((messages, tools, listener) -> {
+                "/steer only analyze".chars().forEach(c -> input.accept(c, root.taskId(), true));
+                input.accept(13, root.taskId(), true);
+                return toolCallResponse("old", "read_file", "{\"path\":\"a.txt\"}", 30, 10);
+            });
+            env.client.enqueue((messages, tools, listener) -> {
+                assertProtocolValid(messages.subList(1, messages.size()));
+                assertTrue(messages.stream().anyMatch(m -> "user".equals(m.role())
+                        && "only analyze".equals(m.content())));
+                return textResponse("analysis complete", 40, 10, 0);
+            });
+            assertEquals(ExecutionOutcome.Reason.COMPLETED, env.agent.runWithOutcome("inspect").reason());
+            assertTrue(env.registry.executions.isEmpty());
+            assertEquals(null, input.next());
+        }
+    }
+
+    @Test
+    void steeringDuringFinalAnswerContinuesAtNextModelBoundary(@TempDir Path tempDir) throws Exception {
+        Environment env = environment(tempDir, "steering-final");
+        var input = new com.simplecli.runtime.InteractiveInput();
+        try (var root = new com.simplecli.runtime.RootTaskScope(); var binding = root.bind()) {
+            root.attachInteractiveInput(input);
+            root.enableSteering();
+            env.client.enqueue((messages, tools, listener) -> {
+                "/steer add detail".chars().forEach(c -> input.accept(c, root.taskId(), true));
+                input.accept(13, root.taskId(), true);
+                return textResponse("first answer", 30, 10, 0);
+            });
+            env.client.enqueue((messages, tools, listener) -> {
+                assertTrue(messages.stream().anyMatch(m -> "add detail".equals(m.content())));
+                return textResponse("detailed answer", 40, 10, 0);
+            });
+            assertEquals("detailed answer", env.agent.runWithOutcome("inspect").content());
+            assertEquals(null, input.next());
+        }
+    }
+
+    @Test
     void overflowRecoveryCompactsOnceRetriesAndKeepsToolAndUserMessagesUnique(@TempDir Path tempDir) throws Exception {
         Environment env = environment(tempDir, "recovery-success");
         seedConversation(env);

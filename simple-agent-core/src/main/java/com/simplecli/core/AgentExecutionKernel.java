@@ -164,6 +164,7 @@ public final class AgentExecutionKernel {
                 body.afterToolExecution(iteration, executeToolCalls(response.toolCalls(), preparation.gateway()));
                 continue;
             }
+            if (body.continueAfterResponse(iteration, response)) continue;
             return body.finalResponse(iteration, response);
         }
     }
@@ -310,6 +311,9 @@ public final class AgentExecutionKernel {
      * 还是原样抛出由调用方的 catch 决定，不设钩子。
      */
     public interface LoopBody<T> {
+        /** A mode may retain a completed response and continue for newly arrived user input. */
+        default boolean continueAfterResponse(int iteration, LlmClient.ChatResponse response) { return false; }
+
         /** ① 本轮上下文维护（LSP 诊断注入、历史压缩）与工具清单。 */
         IterationPreparation prepareIteration(int iteration);
 

@@ -42,6 +42,7 @@ import com.simplecli.rag.SearchResultFormatter;
 import com.simplecli.ai.runtime.CancellationContext;
 import com.simplecli.runtime.ModeAgents;
 import com.simplecli.runtime.RootTaskScope;
+import com.simplecli.runtime.InteractiveInput;
 import com.simplecli.runtime.RootTaskLlmClient;
 import com.simplecli.observability.LangfuseTelemetry;
 import com.simplecli.runtime.task.DurableTaskManager;
@@ -297,6 +298,7 @@ final class InteractiveCliSession {
             bindCtrlVToClipboardImage(lineReader);
             bindEscToClearInput(lineReader);
 
+            InteractiveInput busyInput = new InteractiveInput();
             while (true) {
                 refreshTerminalColumns(terminal);
                 List<String> mcpNotices = mcpServerManager.drainNotices();
@@ -307,8 +309,16 @@ final class InteractiveCliSession {
                 }
                 PromptInput promptInput;
                 try {
-                    promptInput = readPromptInput(terminal, lineReader, renderer,
-                            nextTaskUsePlanMode || nextTaskUseTeamMode, spaciousPrompt);
+                    String queued = busyInput.next();
+                    if (queued != null) {
+                        promptInput = PromptInput.submitted(queued);
+                    } else if (busyInput.hasDraft()) {
+                        promptInput = PromptInput.submitted(lineReader.readLine(renderer.inputPrompt(),
+                                renderer.inputRightPrompt(), (org.jline.reader.MaskingCallback) null, busyInput.takeDraft()));
+                    } else {
+                        promptInput = readPromptInput(terminal, lineReader, renderer,
+                                nextTaskUsePlanMode || nextTaskUseTeamMode, spaciousPrompt);
+                    }
                 } catch (UserInterruptException e) {
                     continue;  // Ctrl+C 跳过
                 } catch (EndOfFileException e) {
@@ -969,6 +979,7 @@ final class InteractiveCliSession {
                 try (RootTaskScope root = new RootTaskScope();
                      CancellationContext.Scope rootBinding = root.bind();
                      LangfuseTelemetry.RootTrace trace = LangfuseTelemetry.openRootTask(root.taskId())) {
+                root.attachInteractiveInput(busyInput);
                 String submittedInput = input;
                 final String understandingInput = submittedInput;
                 final LlmClient understandingClient = llmClient;
@@ -1045,6 +1056,7 @@ final class InteractiveCliSession {
                     };
                 } else {
                     snapshotMode = "react";
+                    root.enableSteering();
                     runTask = () -> reactAgent.runWithOutcome(taskInput, confirmedContract);
                 }
                 SnapshotService snapshotService = reactAgent.getToolRegistry().getSnapshotService();

@@ -445,6 +445,12 @@ public class Agent {
         public AgentExecutionKernel.IterationPreparation prepareIteration(int iteration) {
             // 调 LLM 前只评估真正发送的 conversationHistory。会话记忆快速路径和完整摘要
             // 回退路径都由同一个协调器管理，不再复制一份影子短期记忆。
+            RootTaskScope root = RootTaskScope.current();
+            if (root != null) {
+                for (String supplement : root.drainSteering()) {
+                    appendConversationMessage(LlmClient.Message.user(supplement), "user_steering");
+                }
+            }
             injectPendingLspDiagnostics();
             LangfuseTelemetry.observeStage("context maintenance", () -> {
                 maybeCompactHistory(budget::recordTokens);//检查上下文压缩
@@ -459,7 +465,16 @@ public class Agent {
             streamRenderer.beginThinking();
             return new AgentExecutionKernel.IterationPreparation(
                     exposure.definitions(),
-                    invocations -> turnToolPolicy.execute(toolRegistry, invocations, exposure));
+                    invocations -> {
+                        RootTaskScope active = RootTaskScope.current();
+                        if (active != null && active.hasSteering()) {
+                            return invocations.stream().map(call -> new ToolExecutionResult(
+                                    call.id(), call.name(), call.argumentsJson(),
+                                    "用户补充了要求，此批工具尚未执行，请根据新要求重新决定。",
+                                    0, false, List.of(), false, List.of())).toList();
+                        }
+                        return turnToolPolicy.execute(toolRegistry, invocations, exposure);
+                    });
         }
 
         @Override
@@ -485,6 +500,20 @@ public class Agent {
             pushStatus(budget, startNanos, "idle");
             return incompleteOutcome(ExecutionOutcome.Reason.CANCELLED, "⏹️ 已取消当前任务。",
                     partialToolResults, streamRenderer);
+        }
+
+        @Override
+        public boolean continueAfterResponse(int iteration, LlmClient.ChatResponse response) {
+            RootTaskScope root = RootTaskScope.current();
+            if (root == null || !root.hasSteering() || root.exhausted()
+                    || budget.check() != AgentBudget.ExitReason.WITHIN_BUDGET) return false;
+            appendReasoning(reasoningTranscript, response.reasoningContent());
+            conversationHistory.add(LlmClient.Message.assistant(response.content()));
+            usageTracker.record(conversationHistory, response, modelKey());
+            conversationLedger.appendMessage("react", "agent", "llm_response",
+                    LlmClient.Message.assistant(response.reasoningContent(), response.content()));
+            streamRenderer.resetBetweenIterations();
+            return true;
         }
 
         @Override

@@ -109,7 +109,7 @@ final class CliTerminalInput {
     static ExecutionOutcome runOutcomeWithCancelSupport(Terminal terminal, PrintStream out,
                                                                  RootTaskScope root,
                                                                  Callable<ExecutionOutcome> task) {
-        return ExecutionService.runInteractive(terminal == null ? null : new EscCancelWatch(terminal), root, task);
+        return ExecutionService.runInteractive(terminal == null ? null : new EscCancelWatch(terminal, out, root), root, task);
     }
 
 
@@ -117,12 +117,24 @@ final class CliTerminalInput {
      * CLI 的 ESC 取消监听：进入 raw mode 监听孤立 ESC，结束监听时恢复终端属性。
      * raw mode 关 ICANON / ECHO / IEXTEN 但保留 ISIG，所以 Ctrl+C 仍能终止 SimpleCLI。
      */
-    static final class EscCancelWatch implements ExecutionService.CancelWatch {
+    static final class EscCancelWatch implements ExecutionService.CancelWatch, AutoCloseable {
         private final Terminal terminal;
         private Attributes original;
+        private final PrintStream out;
+        private final RootTaskScope root;
+        private boolean ownsInput;
+        private boolean inPaste;
+        private final StringBuilder pasteBuffer = new StringBuilder();
+
 
         EscCancelWatch(Terminal terminal) {
+            this(terminal, null, null);
+        }
+
+        EscCancelWatch(Terminal terminal, PrintStream out, RootTaskScope root) {
             this.terminal = terminal;
+            this.out = out;
+            this.root = root;
             try {
                 original = terminal.enterRawMode();
             } catch (Exception ignored) {
@@ -138,17 +150,80 @@ final class CliTerminalInput {
         /** 计划审阅、工具审批正在读终端时跳过本轮 ESC 监听，否则两边会互相抢按键。 */
         @Override
         public boolean poll() {
-            return pollEscCancel(terminal);
+            if (root == null || root.interactiveInput() == null) return pollEscCancel(terminal);
+            if (!ownsInput && !TerminalInputLock.tryAcquire()) return false;
+            ownsInput = true;
+            var input = root.interactiveInput();
+            try {
+                int key = terminal.reader().read(50);
+                // Consume available input in bounded bursts so pasted text does not wait a polling cycle per character.
+                for (int count = 0; count < 4096 && key >= 0; count++) {
+                    if (inPaste) {
+                        pasteBuffer.append((char) key);
+                        if (pasteBuffer.length() >= BRACKETED_PASTE_END.length()
+                                && pasteBuffer.substring(pasteBuffer.length() - BRACKETED_PASTE_END.length()).equals(BRACKETED_PASTE_END)) {
+                            input.paste(pasteBuffer.substring(0, pasteBuffer.length() - BRACKETED_PASTE_END.length()));
+                            pasteBuffer.setLength(0);
+                            inPaste = false;
+                        }
+                    } else if (key == 27) {
+                        int next = terminal.reader().read(80);
+                        if (next < 0) return true;
+                        if (next == '[' || next == 'O') {
+                            StringBuilder sequence = new StringBuilder().append((char) next);
+                            for (int i = 0; i < 32; i++) {
+                                int part = terminal.reader().read(20);
+                                if (part < 0) break;
+                                sequence.append((char) part);
+                                if (part >= 0x40 && part <= 0x7e) break;
+                            }
+                            inPaste = BRACKETED_PASTE_BEGIN.contentEquals(sequence);
+                        } else {
+                            acceptKey(input, next);
+                        }
+                    } else {
+                        acceptKey(input, key);
+                    }
+                    // Give waiting approvals a chance to acquire the lock at a line boundary.
+                    if (!input.hasDraft() && !inPaste) break;
+                    key = terminal.reader().read(1);
+                }
+                return false;
+            } catch (IOException failure) {
+                return false;
+            } finally {
+                // A partially typed message owns input until Enter or until this watch closes.
+                if (!input.hasDraft() && !inPaste) releaseInput();
+            }
+        }
+
+        private void acceptKey(com.simplecli.runtime.InteractiveInput input, int key) throws IOException {
+            String notice = input.accept(key, root.taskId(), root.steeringEnabled());
+            if (notice != null && out != null) out.println("\n" + notice);
+            if (key == 13 && terminal.reader().peek(1) == 10) {
+                input.accept(terminal.reader().read(1), root.taskId(), root.steeringEnabled());
+            }
+        }
+
+        private void releaseInput() {
+            if (ownsInput) {
+                ownsInput = false;
+                TerminalInputLock.release();
+            }
         }
 
         @Override
         public void close() {
+            if (inPaste && root != null && root.interactiveInput() != null) {
+                root.interactiveInput().paste(pasteBuffer.toString());
+            }
             if (original != null) {
                 try {
                     terminal.setAttributes(original);
                 } catch (Exception ignored) {
                 }
             }
+            releaseInput();
         }
     }
 
