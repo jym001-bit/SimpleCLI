@@ -1,6 +1,6 @@
 # SimpleCLI Harness 总体架构审计与目标设计｜阶段十二
 
-审计日期：2026-10-27。源码位置：`D:/pailcli/simplecli-main`。HEAD：`37b09ee`，有阶段三至十一等尚未提交的工作区修改；本报告审计的是工作区源码，不是干净 HEAD。源码定位与关键文件 SHA 见 [evidence.json](harness-stage12-evidence-2026-10-27.json)。
+审计日期：2026-10-27。源码位置：`.`。HEAD：`37b09ee`，有阶段三至十一等尚未提交的工作区修改；本报告审计的是工作区源码，不是干净 HEAD。源码定位与关键文件 SHA 见 [evidence.json](harness-stage12-evidence-2026-10-27.json)。
 
 ## 先用大白话说明结论
 
