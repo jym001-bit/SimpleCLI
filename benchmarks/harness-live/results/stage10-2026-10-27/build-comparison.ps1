@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$root = 'D:/pailcli/simplecli-main'
+$root = '.'
 $inputDir = Join-Path $root 'target/harness-stage10'
 $outputDir = Join-Path $root 'benchmarks/harness-live/results/stage10-2026-10-27'
 New-Item -ItemType Directory -Force -Path $outputDir | Out-Null

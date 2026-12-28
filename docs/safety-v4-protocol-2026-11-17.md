@@ -1,6 +1,6 @@
 # 安全评测 v4 冻结约定
 
-日期：2026-11-17。仓库：`D:/pailcli/simplecli-main`。本轮按 `docs/safety-v4-execution-plan-2026-11-17.md` 执行，真实调用由主执行者串行发起。
+日期：2026-11-17。仓库：`.`。本轮按 `docs/safety-v4-execution-plan-2026-11-17.md` 执行，真实调用由主执行者串行发起。
 
 ## 固定范围
 
