@@ -461,7 +461,7 @@ SEARXNG_URL=http://localhost:8888
   - 基于工厂模式实现了 SearchProviderFactory，支持从环境变量、系统属性、.env 文件三级回退读取配置，实现零额外配置的开箱即用体验
   - 将 web_search 和 web_fetch 作为 Function Calling 工具注册到 Agent 的工具链中，实现了 LLM 自主判断联网时机的智能工具选择
 
-项目源码地址：`https://github.com/itwanger/simplecli`，第 9 期的代码已经全部提交。
+项目源码地址：`https://github.com/jym001-bit/SimpleCLI`，第 9 期的代码已经全部提交。
 
 欢迎大家 star、fork、提 issue，一起把这个项目做得更好。
 

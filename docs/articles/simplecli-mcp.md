@@ -477,7 +477,7 @@ SimpleCLI 提供了一组 `/mcp` 命令来管理 MCP server：
 
 ## ending
 
-项目源码地址：`https://github.com/itwanger/simplecli`，第 10 期的代码已经全部提交。欢迎大家 star、fork、提 issue。
+项目源码地址：`https://github.com/jym001-bit/SimpleCLI`，第 10 期的代码已经全部提交。欢迎大家 star、fork、提 issue。
 
 
 ![](https://cdn.paicoding.com/paicoding/85f4c661a11a053da53fc47a39942e26.png)

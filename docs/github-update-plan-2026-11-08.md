@@ -15,7 +15,7 @@
 
 ## 当前状态
 
-- 本地仓库：`D:\pailcli\simplecli-main`。
+- 本地仓库：`.`。
 - 当前分支：`master`，起点 `d0b7a85`。
 - 已按用户提供地址配置 `origin`：`https://github.com/jym001-bit/SimpleCLI.git`。
 - 初次连接曾因旧代理失败，现已修复；远端默认分支为 master，历史关系见完成记录。
