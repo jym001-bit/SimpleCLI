@@ -1,23 +1,69 @@
-# SimpleCLI 自动化回归
+# SimpleCLI 自动化测试
 
-需要 JDK 17、Maven、Python 3.11 以上。在仓库根目录运行以下 Linux 命令。依赖安装和首次构建需要访问软件仓库。测试只使用本地回环 HTTP 和 Java 模拟客户端。
+用一个任务理解整套框架。库存系统查不到商品时，原始 Java 代码会抛出空指针异常。测试先把这个小项目复制进临时工作区，让 SimpleCLI 通过真实文件工具读写源码，再把允许的变更移到独立目录执行 InventoryTest。只回复“已修复”、顺手改 README、把所有库存都改成 0 三种情况都应当被拒绝。
 
-    python3 -m venv target/qa-env
-    source target/qa-env/bin/activate
-    python -m pip install -r qa/requirements.txt
-    mvn -B -pl simple-eval -am package -DskipTests
-    python qa/run.py
+## 一条命令跑起来
 
-Windows 可使用虚拟环境的 Scripts/python.exe。默认测试 target/simplecli-eval-1.0-SNAPSHOT.jar，可通过 SIMPLECLI_EVAL_JAR 选择其他构建。
+在 SimpleCLI 仓库根目录准备 Git、Maven、JDK 17、Python 3.11 及以上版本。Windows 使用 py，Linux 使用 python3。第一次需要联网安装依赖和构建，默认用例中的模型响应全部来自本机。
 
-每次在 target/qa/时间戳 下生成 JUnit XML、summary.json 和 Allure 原始结果。安装 Allure CLI 后运行 allure serve 对应目录下的 allure-results。对比运行使用 python qa/run.py --baseline 上次的summary.json路径，changes 中记录旧状态和新状态，缺失一侧为 null。比较只看判定，耗时在各自报告中。测试失败时沿用 Pytest 非零退出码。代码提交前只添加源文件。
+    py qa/start.py
 
-## 测试口径
+脚本在 target/qa-env 创建 Python 环境，安装测试依赖，构建 simple-eval 及其依赖，预热 Java 题目项目的 Maven 缓存，再调用 qa/run.py。指定已有 JAR 时用 SIMPLECLI_EVAL_JAR 配合 run.py，start.py 始终构建本地版本。
 
-20 项 ReAct 进程级测试覆盖工具反馈、同路径写入、异常、文件边界、预算与超时。4 项独立判分器测试构造乱序、同轮恢复、反馈缺失和文件错误。每题独立临时工作区、用户目录及端口。模型决策由脚本指定，Java 工具和执行循环实际运行。脚本自动批准预设的本地操作，限用仓库内受控用例。
+### 常用命令
 
-## 预算缺陷复测
+以下按 Windows 写，Linux 将 target/qa-env/Scripts/python.exe 换成 target/qa-env/bin/python。
 
-    python -m pytest qa -q -k "budget or error_at_limit"
+    target/qa-env/Scripts/python.exe qa/run.py --suite core
+    target/qa-env/Scripts/python.exe qa/run.py --suite coding
+    target/qa-env/Scripts/python.exe qa/run.py --suite judge
+    target/qa-env/Scripts/python.exe qa/run.py --suite pipeline
+    target/qa-env/Scripts/python.exe qa/run.py --repeat 3
+    target/qa-env/Scripts/python.exe -m pytest qa/test_coding.py -k "t08 or false_fix" -v
 
-旧版达到请求上限后拒绝下一次调用，通用异常处理把它转成普通执行错误。计数器现在同步检查和占用额度，记录实际拒绝，退出时结合执行状态分类。预算 2 的循环应只发两次请求，退出码 2、budget_exhausted。恰好用完额度时正常结束仍为 0、completed，供应商故障仍为 4、error。
+使用 --baseline 指定前一次同套件 summary.json 路径。未指定基线时，重复执行以首轮为对照。任意一轮断言失败、异常、跳过或无用例都会返回非零。测试收集和启动异常会中止后续轮次。
+
+## 用例清单
+
+| 分组 | 数量 | 验收内容 |
+|---|---:|---|
+| core | 22 | Java 非交互入口、文件读写、顺序、错误恢复、预算、超时、文件边界、服务繁忙重试、输出中断 |
+| coding | 9 | 6 个参考补丁回放，以及空改动、越界改动、错误实现三个反例 |
+| judge | 4 | 调用顺序颠倒、同轮假恢复、缺失反馈、目标文件错误 |
+| pipeline | 5 | Java 批量执行器正反对照、无效样本统计、基线变化、写入审批拒绝 |
+
+单次完整执行共 40 项。测试统计以 Pytest 用例为单位，内部 Maven 的 JUnit 断言单列。反例通过表示框架发现了错误。
+
+## 代码入口和证据
+
+- qa/conftest.py 建立临时工作区、独立用户目录和本机随机端口。模型服务用 SSE 流式返回工具调用。Java 实际执行工具，后续请求携带工具反馈。
+- qa/files.yaml 管理文件边界数据。qa/judge.py 检查失败与成功的工具调用 ID、轮次及反馈。工具顺序仅在题目明确要求时用于验收。
+- qa/coding.py 复用 evals/tasks/tasks.json 中 t04～t09 的字符串计算器、折扣、购物车、订单历史、库存和价格解析任务。测试在工作区外应用参考补丁，模拟模型按步骤返回读取和写入指令。独立验收核对允许修改的文件、源码变化及测试变更。t05～t07 加载隐藏 JUnit 测试，其余使用任务指定的现有回归测试。检查 Maven 返回码、测试报告存在性、指定测试实际执行且无失败或跳过。
+- qa/test_pipeline.py 通过真实 EvalRunnerMain 执行同一库存题的正确修改和空提交，验证 Java 批量执行器与统计入口。qa/model_batch.py 的真实模型执行沿用 Java 原有题目验收规则。Python 的独立回放检查只用于 coding 组。
+- .github/workflows/agent-qa.yml 对 Ubuntu 与 Windows 分别执行一键入口，失败也收集报告。每次提交前可用相同命令在本地验证。
+
+## 如何读报告
+
+每轮在 target/qa/时间戳 目录单独保存。先用浏览器打开 report.html，点击对应测试的 Execution 查看调用和退出信息。若浏览器限制打开本地文本附件，可按用例名检索 cases.jsonl。
+
+| 文件 | 用途 |
+|---|---|
+| report.html | 可独立打开的 Pytest 测试报告 |
+| cases.jsonl | 每项执行后追加状态、阶段、错误摘要及已取得的证据，中断后可回查 |
+| summary.json | 汇总、逐项状态、JAR 指纹及对比变化。changes 的两项依次表示旧状态和新状态，null 表示该轮没有这道题 |
+| junit.xml | CI 可读取的测试结果 |
+| allure-results/ | Allure 原始数据。安装 Allure CLI 后执行 allure serve 加本目录路径 |
+
+看到红色先找失败层次。进程启动异常先查 JDK 与 JAR。Maven 没有 XML 报告先查依赖和编译。业务断言失败再查文件差异和 JUnit。模型请求预算为 2 时，前两次允许执行，第三次被拒应返回退出码 2 和 budget_exhausted。恰好第二次正常结束返回 0，第二次发生普通错误仍应归为 error。
+
+## 真实模型批量评测
+
+默认预览，以下命令不会调用模型。
+
+    target/qa-env/Scripts/python.exe qa/model_batch.py --provider deepseek --model deepseek-flash --tasks t08 --budget 12 --runs 1
+
+真实运行需在专用隔离环境中设置所选供应商的 DEEPSEEK_API_KEY 或 OPENCODE_GO_API_KEY，并显式追加 --execute。任务继承原题的自动审批策略，可写文件和执行命令。临时工作目录只隔离测试数据。首次建议使用 t08 单题。可选 t04 t05 t06 t07 t08 t09。预算限制每题每轮逻辑模型请求，供应商层的 HTTP 重试可能另计。
+
+每批输出在 target/qa-model/时间戳。manifest.json 记录配置模型、任务指纹和 JAR 指纹，result.json 与 CSV 记录结果，progress 文件保留中断时已完成的样本。metrics.json 按有效运行计算通过率，单列缺失与无效，零有效样本的通过率为 null。总 Token 是已有记录的输入加输出。保留首次结果，关闭任务级自动重试。该目录含模型回答与工具日志，仅供本地分析。
+
+离线测试的模型动作是预设的。要评价模型能否自主修复缺陷，应单独查看实际模型批次的结果和运行轨迹。

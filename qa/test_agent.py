@@ -1,5 +1,5 @@
-from judge import recovered
 from conftest import read, write
+from judge import recovered
 
 
 def test_read(agent):

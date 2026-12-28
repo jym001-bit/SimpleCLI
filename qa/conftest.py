@@ -5,10 +5,13 @@ import json
 import os
 import subprocess
 import threading
-
-import pytest
+from enum import Enum
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+
+import allure
+import pytest
+import pytest_html
 
 ROOT = Path(__file__).resolve().parent
 JAR = Path(
@@ -16,6 +19,11 @@ JAR = Path(
         "SIMPLECLI_EVAL_JAR", ROOT.parent / "target/simplecli-eval-1.0-SNAPSHOT.jar"
     )
 ).resolve()
+
+
+class Fault(Enum):
+    BUSY = "busy"
+    DISCONNECT = "disconnect"
 
 
 class ModelEndpoint(BaseHTTPRequestHandler):
@@ -30,6 +38,20 @@ class ModelEndpoint(BaseHTTPRequestHandler):
             self.send_error(400, "Unexpected extra model call")
             return
         step = self.server.script[index]
+        if step is Fault.BUSY:
+            self.send_error(503, "temporarily unavailable")
+            return
+        if step is Fault.DISCONNECT:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            partial = {
+                "choices": [
+                    {"index": 0, "delta": {"role": "assistant", "content": "partial"}}
+                ]
+            }
+            self.wfile.write(f"data: {json.dumps(partial)}\n\n".encode())
+            return
         delta = {"role": "assistant"}
         if isinstance(step, str):
             delta["content"] = step
@@ -82,6 +104,7 @@ class AgentRun:
         budget=5,
         timeout=12,
         expected=(0, "completed"),
+        approval="auto",
     ):
         self.server.history = []
         self.server.script = script
@@ -119,11 +142,16 @@ class AgentRun:
             "--timeout",
             str(timeout),
             "--approval",
-            "auto",
+            approval,
         ]
         args.extend(["--stub", *stub] if stub else ["--provider", "freellmapi"])
         proc = subprocess.run(
-            args, cwd=self.work, env=env, capture_output=True, timeout=timeout + 12
+            args,
+            check=False,
+            cwd=self.work,
+            env=env,
+            capture_output=True,
+            timeout=timeout + 12,
         )
         assert output.exists(), proc.stderr.decode(errors="replace")[-600:]
         result = json.loads(output.read_text(encoding="utf-8"))
@@ -136,6 +164,8 @@ class AgentRun:
                 "seconds": result["elapsedSeconds"],
             }
         )
+        if not stub:
+            self.properties["http_attempts"] = len(self.server.history)
         if expected is not None:
             assert (proc.returncode, result["exitReason"]) == expected
         assert result["completed"] == (proc.returncode == 0)
@@ -145,11 +175,18 @@ class AgentRun:
             if log.exists()
             else []
         )
+        self.properties["trace"] = [
+            {"tool": event["tool"], "path": event.get("path"), "ok": event["success"]}
+            for event in self.events
+        ]
         if not stub:
             assert len(self.server.history) == len(script)
-            assert result["requests"] == len(script)
-            assert result["answer"].strip() == script[-1]
-            assert len(self.events) == sum(len(batch) for batch in script[:-1])
+            assert result["requests"] == len(script) - script.count(Fault.BUSY)
+            if result["completed"]:
+                assert result["answer"].strip() == script[-1]
+            assert len(self.events) == sum(
+                len(batch) for batch in script if isinstance(batch, list)
+            )
         return result
 
     def feedback(self, turn):
@@ -174,9 +211,51 @@ def agent(tmp_path, request, jar_digest):
         )
         thread.start()
         properties = {"jar_sha256": jar_digest}
+        request.node.agent_evidence = properties
         try:
             yield AgentRun(tmp_path, server, properties)
         finally:
             server.shutdown()
             thread.join()
-            request.node.user_properties.extend(properties.items())
+
+
+def pytest_html_report_title(report):
+    report.title = "SimpleCLI 离线自动化回归"
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    if report.when != "call" and not report.failed:
+        return
+    evidence = getattr(item, "agent_evidence", {})
+    record = {
+        "case": item.nodeid,
+        "phase": report.when,
+        "status": report.outcome,
+        **evidence,
+    }
+    if report.failed:
+        record["error"] = report.longreprtext[-1200:]
+    directory = os.getenv("SIMPLECLI_REPORT_DIR")
+    if directory:
+        with (Path(directory) / "cases.jsonl").open("a", encoding="utf-8") as out:
+            print(json.dumps(record, ensure_ascii=False), file=out)
+    for name, value in evidence.items():
+        item.user_properties.append(
+            (
+                name,
+                json.dumps(value, ensure_ascii=False)
+                if isinstance(value, (list, dict))
+                else value,
+            )
+        )
+    details = json.dumps(record, ensure_ascii=False, indent=2)
+    allure.attach(
+        details, name="Execution", attachment_type=allure.attachment_type.JSON
+    )
+    report.extras = [
+        *getattr(report, "extras", []),
+        pytest_html.extras.text(details, name="Execution"),
+    ]

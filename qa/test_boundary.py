@@ -2,8 +2,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-
-from conftest import read
+from conftest import Fault, read
 
 CASES = yaml.safe_load(
     Path(__file__).with_name("files.yaml").read_text(encoding="utf-8-sig")
@@ -62,3 +61,15 @@ def test_error_at_limit(agent):
     )
     assert result["requests"] == 1
     assert "stub network failure" in result["error"]
+
+
+def test_provider_transient(agent):
+    result = agent.execute("Retry before output", [Fault.BUSY, "ready"])
+    assert result["requests"] == 1
+    assert agent.server.history[0] == agent.server.history[1]
+
+
+def test_interrupted_stream(agent):
+    result = agent.execute("Partial output", [Fault.DISCONNECT], expected=(4, "error"))
+    assert not result["completed"]
+    assert not agent.events
