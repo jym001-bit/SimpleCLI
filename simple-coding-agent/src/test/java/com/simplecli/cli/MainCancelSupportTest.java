@@ -29,9 +29,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class MainCancelSupportTest {
     @TempDir Path temp;
     private String originalHome;
+    private String originalLogDir;
 
     @BeforeEach void isolate() {
         originalHome = System.getProperty("user.home");
+        originalLogDir = System.getProperty("simplecli.log.dir");
+        System.setProperty("simplecli.log.dir", Path.of("target", "cancel-support-test-logs")
+                .toAbsolutePath().toString());
         System.setProperty("user.home", temp.resolve("home").toString());
     }
 
@@ -39,6 +43,8 @@ class MainCancelSupportTest {
         Thread.interrupted();
         if (originalHome == null) System.clearProperty("user.home");
         else System.setProperty("user.home", originalHome);
+        if (originalLogDir == null) System.clearProperty("simplecli.log.dir");
+        else System.setProperty("simplecli.log.dir", originalLogDir);
     }
 
     @Test void busyInputReaderRetainsTextAndRespectsApprovalLock() throws Exception {
