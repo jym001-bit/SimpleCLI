@@ -22,7 +22,7 @@
 | 1 | 帮我看下 https://mp.weixin.qq.com/s/xxxx 这篇文章讲了什么 | web-access | 已知 URL，SPA 站点 |
 | 2 | 搜一下 Java 21 虚拟线程的最新基准测试结果，给我三个来源 | web-access | 需要联网搜索 |
 | 3 | 打开我的小红书收藏夹，列出最近 5 条 | web-access | 需要登录态 |
-| 4 | 帮我把 https://github.com/itwanger/simplecli 的 README 总结成 5 条 | web-access | 已知 URL |
+| 4 | 帮我把 https://github.com/jym001-bit/SimpleCLI 的 README 总结成 5 条 | web-access | 已知 URL |
 | 5 | 知乎专栏这篇 https://zhuanlan.zhihu.com/p/xxxx 的评论区主要观点是什么 | web-access | 懒加载站点 |
 | 6 | 审查一下当前项目的 AI 编码工作流有什么问题 | better-harness | 与 `/better-harness` 同主题 |
 | 7 | 看看这个仓库的 AGENTS.md、SIMPLECLI.md 对 Agent 的约束是否够用 | better-harness | Harness 资产审查 |

@@ -1,5 +1,5 @@
 $ErrorActionPreference='Stop'
-$root='D:/pailcli/simplecli-main'
+$root='.'
 $source=Join-Path $root 'target/harness-stage11'
 $destination=Join-Path $root 'benchmarks/harness-live/results/stage11-2026-10-27'
 function Read-Run($name) { Get-Content -Raw (Join-Path $source ($name+'.json')) | ConvertFrom-Json }
