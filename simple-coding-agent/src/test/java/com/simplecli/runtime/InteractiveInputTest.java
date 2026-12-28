@@ -31,6 +31,24 @@ class InteractiveInputTest {
         assertEquals("second", input.next());
     }
 
+    @Test void steeringObserverRunsOnlyWhenExecutionDrainsTheMessage() {
+        InteractiveInput input = new InteractiveInput();
+        java.util.ArrayList<String> observed = new java.util.ArrayList<>();
+        try (RootTaskScope root = new RootTaskScope()) {
+            root.attachInteractiveInput(input);
+            root.setSteeringObserver(observed::add);
+            root.enableSteering();
+            submit(input, root.taskId(), true, "/steer update");
+            assertTrue(observed.isEmpty());
+            assertEquals(List.of("update"), root.drainSteering());
+            assertEquals(List.of("update"), observed);
+            root.token().cancel();
+            submit(input, root.taskId(), true, "/steer after cancellation");
+            assertTrue(root.drainSteering().isEmpty());
+            assertEquals("after cancellation", input.next());
+        }
+    }
+
     @Test void draftIsPreservedAndSupportsBackspaceAndPaste() {
         InteractiveInput input = new InteractiveInput();
         input.accept('x', "a", true);

@@ -1056,6 +1056,12 @@ final class InteractiveCliSession {
                     };
                 } else {
                     snapshotMode = "react";
+                    StringBuilder approvalRequest = new StringBuilder(submittedInput);
+                    root.setSteeringObserver(supplement -> {
+                        approvalRequest.append("\nUser supplement: ").append(supplement);
+                        approvalClassifier.setCurrentUserRequest(approvalRequest.toString());
+                        hitlToolRegistry.startAutoReviewTurn();
+                    });
                     root.enableSteering();
                     runTask = () -> reactAgent.runWithOutcome(taskInput, confirmedContract);
                 }

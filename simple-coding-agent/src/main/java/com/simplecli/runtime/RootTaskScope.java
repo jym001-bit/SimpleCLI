@@ -28,10 +28,14 @@ public final class RootTaskScope implements AutoCloseable {
 
     private volatile InteractiveInput interactiveInput;
     private volatile boolean steeringEnabled;
+    private java.util.function.Consumer<String> steeringObserver = text -> {};
 
     public void attachInteractiveInput(InteractiveInput input) { interactiveInput = input; }
     public InteractiveInput interactiveInput() { return interactiveInput; }
     public void enableSteering() { steeringEnabled = true; }
+    public void setSteeringObserver(java.util.function.Consumer<String> observer) {
+        steeringObserver = Objects.requireNonNull(observer);
+    }
     public boolean steeringEnabled() { return steeringEnabled && !token.isCancelled(); }
     public boolean hasSteering() {
         InteractiveInput input = interactiveInput;
@@ -39,7 +43,10 @@ public final class RootTaskScope implements AutoCloseable {
     }
     public java.util.List<String> drainSteering() {
         InteractiveInput input = interactiveInput;
-        return input == null || !steeringEnabled() ? java.util.List.of() : input.drainSteering(taskId);
+        if (input == null || !steeringEnabled()) return java.util.List.of();
+        java.util.List<String> supplements = input.drainSteering(taskId);
+        supplements.forEach(steeringObserver);
+        return supplements;
     }
 
     public String taskId() { return taskId; }
