@@ -1,0 +1,13 @@
+- id: unicode
+  path: 测试数据.txt
+  value: 数量为九
+- id: spaces
+  path: order details.txt
+  value: ORDER=1001
+- id: empty
+  path: empty.txt
+  value: ""
+- id: missing-replacement
+  path: details.txt
+  value: state=pending
+  reject_replace: state=invalid

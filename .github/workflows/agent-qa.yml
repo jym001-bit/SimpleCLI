@@ -1,0 +1,34 @@
+name: Agent offline regression
+on:
+  pull_request:
+    paths:
+      - 'qa/**'
+      - 'simple-*/src/**'
+      - '**/pom.xml'
+      - '.github/workflows/agent-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r qa/requirements.txt
+      - run: mvn -B -pl simple-eval -am package -DskipTests
+      - run: python qa/run.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-offline-report
+          path: target/qa/
+          if-no-files-found: warn

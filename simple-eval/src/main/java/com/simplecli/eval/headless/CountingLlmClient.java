@@ -4,7 +4,6 @@ import com.simplecli.llm.LlmClient;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -16,7 +15,8 @@ final class CountingLlmClient implements LlmClient {
 
     private final LlmClient delegate;
     private final int maxRequests;
-    private final AtomicInteger requests = new AtomicInteger();
+    private int requests;
+    private boolean requestDenied;
     private final AtomicLong inputTokens = new AtomicLong();
     private final AtomicLong outputTokens = new AtomicLong();
     private final AtomicLong cachedInputTokens = new AtomicLong();
@@ -38,16 +38,16 @@ final class CountingLlmClient implements LlmClient {
         return record(delegate.chat(messages, tools, listener));
     }
 
-    private void beforeRequest() {
-        if (maxRequests <= 0) {
-            requests.incrementAndGet();
-            return;
-        }
-        int used = requests.get();
-        if (used >= maxRequests) {
+    private synchronized void beforeRequest() {
+        if (maxRequests > 0 && requests >= maxRequests) {
+            requestDenied = true;
             throw new BudgetExceededException("请求预算已耗尽: 上限 " + maxRequests);
         }
-        requests.incrementAndGet();
+        requests++;
+    }
+
+    synchronized boolean requestDenied() {
+        return requestDenied;
     }
 
     private ChatResponse record(ChatResponse response) {
@@ -59,8 +59,8 @@ final class CountingLlmClient implements LlmClient {
         return response;
     }
 
-    int requests() {
-        return requests.get();
+    synchronized int requests() {
+        return requests;
     }
 
     long inputTokens() {
