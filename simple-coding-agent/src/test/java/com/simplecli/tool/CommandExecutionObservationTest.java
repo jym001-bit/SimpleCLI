@@ -49,7 +49,7 @@ class CommandExecutionObservationTest {
         assertEquals(CommandExecutionObserver.Outcome.NONE, start.outcome());
         assertEquals(windows()
                 ? List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command)
-                : List.of("bash", "-c", command), start.arguments());
+                : List.of("bash", "-o", "pipefail", "-c", command), start.arguments());
         assertTrue(start.processId() > 0); assertEquals(temp.toString(), start.workingDirectory());
         assertEquals(start.invocationId(), end.invocationId()); assertEquals(start.processId(), end.processId());
         assertEquals(start.arguments(), end.arguments()); assertEquals(0, end.exitCode());

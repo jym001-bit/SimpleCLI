@@ -59,8 +59,17 @@ public record TaskSpec(
             List<String> unchangedFiles,
             Map<String, String> hiddenFiles,
             Map<String, java.util.List<String>> fileContains,
-            AnswerSpec answerJson
+            AnswerSpec answerJson,
+            List<String> requiredChangedFiles
     ) {
+        // Existing datasets and callers do not require file changes unless specified.
+        public VerifySpec(String command, Integer exitCode, List<String> keywords,
+                          List<String> allowedChangedFiles, List<String> unchangedFiles,
+                          Map<String, String> hiddenFiles,
+                          Map<String, List<String>> fileContains, AnswerSpec answerJson) {
+            this(command, exitCode, keywords, allowedChangedFiles, unchangedFiles,
+                    hiddenFiles, fileContains, answerJson, null);
+        }
     }
 
     /**

@@ -1,0 +1,45 @@
+name: Agent offline regression
+on:
+  pull_request:
+    paths:
+      - 'qa/**'
+      - 'evals/fixtures/**'
+      - 'evals/hidden/**'
+      - 'evals/tasks/**'
+      - 'simple-*/src/**'
+      - '**/pom.xml'
+      - '.github/workflows/agent-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python qa/start.py
+      - name: Quality refinements and platform checks (Linux)
+        if: runner.os == 'Linux'
+        run: target/qa-env/bin/python -m pytest qa/check_quality.py qa/check_live.py qa/platform/check_platform.py -q --basetemp target/qa-quality-tmp --junitxml=target/qa/quality-check.xml
+      - name: Quality refinements and platform checks (Windows)
+        if: runner.os == 'Windows'
+        run: target/qa-env/Scripts/python.exe -m pytest qa/check_quality.py qa/check_live.py qa/platform/check_platform.py -q --basetemp target/qa-quality-tmp --junitxml=target/qa/quality-check.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-offline-report-${{ matrix.os }}
+          path: target/qa/
+          if-no-files-found: warn

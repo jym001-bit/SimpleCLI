@@ -1,0 +1,14 @@
+--- a/src/main/java/scenario/RetryDelay.java
++++ b/src/main/java/scenario/RetryDelay.java
+@@ -4,3 +4,3 @@
+     public static int delay(int attempt, int base, int cap) {
+-        throw new UnsupportedOperationException();
++        if(attempt<0 || base<=0 || cap<base) throw new IllegalArgumentException(); long value=base; for(int i=0;i<attempt && value<cap;i++) value=Math.min((long)cap,value*2); return (int)value;
+     }
+--- a/src/test/java/scenario/RetryDelayTest.java
++++ b/src/test/java/scenario/RetryDelayTest.java
+@@ -7,3 +7,3 @@
+     @Test void behavior() {
+-        assertNotNull(RetryDelay.class);
++        assertEquals(2, RetryDelay.delay(0,2,10)); assertEquals(8, RetryDelay.delay(2,2,10));
+     }

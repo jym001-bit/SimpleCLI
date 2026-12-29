@@ -1,0 +1,7 @@
+--- a/src/main/java/scenario/TimeRange.java
++++ b/src/main/java/scenario/TimeRange.java
+@@ -4,3 +4,3 @@
+     public static boolean overlaps(int start, int end, int otherStart, int otherEnd) {
+-        return start <= otherEnd && otherStart <= end;
++        if(start>=end || otherStart>=otherEnd) throw new IllegalArgumentException(); return start<otherEnd && otherStart<end;
+     }

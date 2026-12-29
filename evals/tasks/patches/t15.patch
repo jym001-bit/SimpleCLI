@@ -1,0 +1,7 @@
+--- a/src/main/java/scenario/DeliveryFee.java
++++ b/src/main/java/scenario/DeliveryFee.java
+@@ -4,3 +4,3 @@
+     public static int fee(int amount) {
+-        return amount > 100 ? 0 : 8;
++        if(amount<0) throw new IllegalArgumentException(); return amount>=100 ? 0 : 8;
+     }

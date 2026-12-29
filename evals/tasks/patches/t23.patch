@@ -1,0 +1,14 @@
+--- a/src/main/java/scenario/SearchFilter.java
++++ b/src/main/java/scenario/SearchFilter.java
+@@ -4,3 +4,3 @@
+     public static java.util.List<String> prefix(java.util.List<String> items, String query) {
+-        throw new UnsupportedOperationException();
++        if(query==null) throw new IllegalArgumentException(); String q=query.trim().toLowerCase(java.util.Locale.ROOT); return items.stream().filter(java.util.Objects::nonNull).filter(s->s.toLowerCase(java.util.Locale.ROOT).startsWith(q)).toList();
+     }
+--- a/src/test/java/scenario/SearchFilterTest.java
++++ b/src/test/java/scenario/SearchFilterTest.java
+@@ -7,3 +7,3 @@
+     @Test void behavior() {
+-        assertNotNull(SearchFilter.class);
++        assertEquals(java.util.List.of("Apple"), SearchFilter.prefix(java.util.List.of("Apple","pear"),"a")); assertEquals(java.util.List.of("AB","ab"), SearchFilter.prefix(java.util.List.of("AB","ab","b")," A "));
+     }

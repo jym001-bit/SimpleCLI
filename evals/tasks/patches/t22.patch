@@ -1,0 +1,14 @@
+--- a/src/main/java/scenario/LogRedactor.java
++++ b/src/main/java/scenario/LogRedactor.java
+@@ -4,3 +4,3 @@
+     public static String redact(String value) {
+-        throw new UnsupportedOperationException();
++        if(value==null) return null; if(value.length()<=4) return "****"; return "****"+value.substring(value.length()-4);
+     }
+--- a/src/test/java/scenario/LogRedactorTest.java
++++ b/src/test/java/scenario/LogRedactorTest.java
+@@ -7,3 +7,3 @@
+     @Test void behavior() {
+-        assertNotNull(LogRedactor.class);
++        assertEquals("****3456", LogRedactor.redact("123456")); assertEquals("****", LogRedactor.redact("abc"));
+     }

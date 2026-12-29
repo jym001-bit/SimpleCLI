@@ -92,6 +92,14 @@ public final class Verifier {
             }
         }
 
+        if (spec.requiredChangedFiles() != null) {
+            List<String> missingChanges = spec.requiredChangedFiles().stream()
+                    .filter(file -> !changed.contains(file)).toList();
+            if (!missingChanges.isEmpty()) {
+                problems.add("必需修改的文件未修改: " + summarize(missingChanges));
+            }
+        }
+
         if (spec.unchangedFiles() != null) {
             List<String> touched = new ArrayList<>();
             for (String file : spec.unchangedFiles()) {

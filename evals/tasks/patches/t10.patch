@@ -1,0 +1,7 @@
+--- a/src/main/java/scenario/CouponPolicy.java
++++ b/src/main/java/scenario/CouponPolicy.java
+@@ -4,3 +4,3 @@
+     public static int discount(int total, int rate) {
+-        return total * rate / 100;
++        if (total < 0 || rate < 0 || rate > 100) throw new IllegalArgumentException(); return (int)((long)total * rate / 100);
+     }

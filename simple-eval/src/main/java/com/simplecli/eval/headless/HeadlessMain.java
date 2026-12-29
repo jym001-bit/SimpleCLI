@@ -140,6 +140,11 @@ public final class HeadlessMain {
             });
             ExecutionOutcome outcome = future.get(options.timeoutSeconds, TimeUnit.SECONDS);
             exitReason = exitReasonFor(outcome.reason());
+            // ReAct 会把评测客户端抛出的运行时异常转成 EXECUTION_ERROR。
+            // 只有实际拒绝了后续请求才算超预算，最后一次请求正常完成仍算成功。
+            if (outcome.reason() == ExecutionOutcome.Reason.EXECUTION_ERROR && client.requestDenied()) {
+                exitReason = "budget_exhausted";
+            }
             answer = outcome.content() == null ? "" : outcome.content();
             if (!"completed".equals(exitReason)) {
                 error = answer.isBlank() ? "终止原因: " + outcome.reason() : answer;

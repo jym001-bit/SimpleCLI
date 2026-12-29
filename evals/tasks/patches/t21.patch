@@ -1,0 +1,14 @@
+--- a/src/main/java/scenario/RateWindow.java
++++ b/src/main/java/scenario/RateWindow.java
+@@ -4,3 +4,3 @@
+     public static boolean within(int used, int requested, int limit) {
+-        throw new UnsupportedOperationException();
++        if(used<0||requested<0||limit<0) throw new IllegalArgumentException(); return (long)used+requested<=limit;
+     }
+--- a/src/test/java/scenario/RateWindowTest.java
++++ b/src/test/java/scenario/RateWindowTest.java
+@@ -7,3 +7,3 @@
+     @Test void behavior() {
+-        assertNotNull(RateWindow.class);
++        assertTrue(RateWindow.within(2,3,5)); assertFalse(RateWindow.within(4,2,5));
+     }

@@ -81,6 +81,16 @@ class VerifierTest {
         assertTrue(Verifier.verify(spec, "", null, List.of("src/App.java")).ok());
     }
 
+    @Test
+    void rejectsMissingRequiredChanges() {
+        TaskSpec.VerifySpec spec = new TaskSpec.VerifySpec(null, 0, null,
+                List.of("src/App.java", "src/AppTest.java"), null, null, null, null,
+                List.of("src/App.java", "src/AppTest.java"));
+        assertFalse(Verifier.verify(spec, "", null, List.of("src/App.java")).ok());
+        assertTrue(Verifier.verify(spec, "", null,
+                List.of("src/App.java", "src/AppTest.java")).ok());
+    }
+
     // ---- exact：集合相等，忽略顺序 ----
 
     @Test
