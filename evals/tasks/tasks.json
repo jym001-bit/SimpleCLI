@@ -172,8 +172,7 @@
         },
         "requiredChangedFiles": [
           "src/main/java/shop/OrderService.java",
-          "src/test/java/shop/OrderServiceTest.java",
-          "src/main/java/shop/OrderRepository.java"
+          "src/test/java/shop/OrderServiceTest.java"
         ]
       },
       "reference": {

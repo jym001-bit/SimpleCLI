@@ -58,11 +58,11 @@ def verify(task, work, before, verification):
     spec = task["verify"]
     allowed = set(spec["allowedChangedFiles"])
     assert not changes - allowed, f"Unexpected changes: {changes - allowed}"
-    if spec.get("requiredChangedFiles"):
-        assert set(spec["requiredChangedFiles"]) <= changes, "Missing required file changes"
     assert any(p.startswith("src/main/") for p in changes), "No production change"
     if task["type"] in {"feature", "add-param"}:
         assert any(p.startswith("src/test/") for p in changes), "Missing test changes"
+    if spec.get("requiredChangedFiles"):
+        assert set(spec["requiredChangedFiles"]) <= changes, "Missing required file changes"
     shutil.copytree(
         ROOT / task["fixture"],
         verification,
