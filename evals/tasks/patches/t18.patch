@@ -1,0 +1,14 @@
+--- a/src/main/java/scenario/OrderDedup.java
++++ b/src/main/java/scenario/OrderDedup.java
+@@ -4,3 +4,3 @@
+     public static java.util.List<String> unique(java.util.List<String> ids) {
+-        throw new UnsupportedOperationException();
++        return java.util.List.copyOf(new java.util.LinkedHashSet<>(ids));
+     }
+--- a/src/test/java/scenario/OrderDedupTest.java
++++ b/src/test/java/scenario/OrderDedupTest.java
+@@ -7,3 +7,3 @@
+     @Test void behavior() {
+-        assertNotNull(OrderDedup.class);
++        assertEquals(java.util.List.of("a"), OrderDedup.unique(java.util.List.of("a"))); assertEquals(java.util.List.of("b","a"), OrderDedup.unique(java.util.List.of("b","a","b")));
+     }

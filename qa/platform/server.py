@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = Path(__file__).resolve().parent
-SUITES = {"all", "core", "coding", "judge", "pipeline"}
+SUITES = {"all", "core", "coding", "judge", "pipeline", "react", "context", "tree"}
 MODELS = {"glm": "glm-5.3-flash", "deepseek": "deepseek-flash"}
 TERMINAL = {"passed", "failed", "error", "interrupted", "cancelled"}
 
@@ -47,9 +47,9 @@ def offline_result(path):
     }
 
 
-def live_result(path, audit=None):
+def live_result(path, audit=None, expanded=False):
     cases = {}
-    for n in range(4, 10):
+    for n in range(4, 24 if expanded else 10):
         key = f"t{n:02d}"
         source = path / key / "batch/result.json"
         if not source.exists():
@@ -74,7 +74,7 @@ def live_result(path, audit=None):
         cases[key] = item
     counts = {s: sum(c["status"] == s for c in cases.values())
               for s in ("passed", "failure", "invalid", "missing")}
-    result = {"cases": cases, "counts": counts, "planned": 6,
+    result = {"cases": cases, "counts": counts, "planned": len(cases),
               "valid": counts["passed"] + counts["failure"], "passed": counts["passed"],
               "requests": sum(c.get("requests", 0) for c in cases.values()),
               "tokens": sum(c.get("tokens", 0) for c in cases.values()),
@@ -247,13 +247,14 @@ def worker(store, enable_live):
                 env["SIMPLECLI_QA_OUTPUT"] = str(folder / "reports")
                 command = [sys.executable, "qa/run.py", "--suite", row["suite"]]
             else:
-                provider = row["suite"]
+                provider = row["suite"].removesuffix("-20")
+                expanded = row["suite"].endswith("-20")
                 key = provider.upper() + "_API_KEY"
                 if not enable_live or not os.getenv(key):
                     raise ValueError("真实模型执行未启用或缺少密钥")
                 env[key] = os.environ[key]
                 command = [sys.executable, "-u", "qa/live_six.py", str(folder / "live"),
-                           "--provider", provider, "--model", row["model"], "--execute"]
+                           "--provider", provider, "--model", row["model"], "--dataset", "expanded" if expanded else "six", "--execute"]
             with (folder / "run.log").open("wb") as log:
                 code = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
             if row["kind"] == "offline":
@@ -261,7 +262,7 @@ def worker(store, enable_live):
                 if files:
                     result = offline_result(files[-1])
             else:
-                result = live_result(folder / "live")
+                result = live_result(folder / "live", expanded=expanded)
             status = "passed" if code == 0 and result and result["passed"] == result["planned"] else "failed" if result else "error"
             store.finish(run_id, status, result, code, version, jar, f"执行结束，退出码 {code}")
         except Exception as exc:
@@ -344,8 +345,9 @@ def handler(store, enable_live):
                     kind, suite = data.get("kind"), data.get("suite")
                     if kind == "offline" and suite in SUITES:
                         rid = store.create("离线回归 · " + suite, kind, suite)
-                    elif kind == "live" and suite in MODELS and enable_live and data.get("confirm") is True and os.getenv(suite.upper() + "_API_KEY"):
-                        rid = store.create("真实六题 · " + MODELS[suite], kind, suite, MODELS[suite])
+                    elif kind == "live" and suite in {"glm-20", "deepseek-20"} and enable_live and data.get("confirm") is True and os.getenv(suite.removesuffix("-20").upper() + "_API_KEY"):
+                        model = MODELS[suite.removesuffix("-20")]
+                        rid = store.create("真实20题 · " + model, kind, suite, model)
                     else:
                         raise ValueError("执行参数不可用")
                     self.send(201, {"id": rid})

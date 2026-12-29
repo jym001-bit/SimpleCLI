@@ -1,0 +1,14 @@
+--- a/src/main/java/scenario/OrderState.java
++++ b/src/main/java/scenario/OrderState.java
+@@ -4,3 +4,3 @@
+     public static boolean allowed(String from, String to) {
+-        throw new UnsupportedOperationException();
++        return ("NEW".equals(from) && ("PAID".equals(to)||"CANCELLED".equals(to))) || ("PAID".equals(from)&&"SHIPPED".equals(to));
+     }
+--- a/src/test/java/scenario/OrderStateTest.java
++++ b/src/test/java/scenario/OrderStateTest.java
+@@ -7,3 +7,3 @@
+     @Test void behavior() {
+-        assertNotNull(OrderState.class);
++        assertTrue(OrderState.allowed("NEW","PAID")); assertFalse(OrderState.allowed("SHIPPED","NEW"));
+     }

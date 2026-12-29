@@ -18,6 +18,9 @@ SUITES = {
     "coding": ["qa/test_coding.py"],
     "judge": ["qa/test_judge.py"],
     "pipeline": ["qa/test_pipeline.py"],
+    "react": ["qa/test_native.py", "-k", "react-"],
+    "context": ["qa/test_native.py", "-k", "context-"],
+    "tree": ["qa/test_native.py", "-k", "tree-"],
 }
 
 
@@ -80,6 +83,10 @@ def run_once(suite, previous):
         TEMP=str(scratch),
         TMP=str(scratch),
     )
+    if suite in {"react", "context", "tree"}:
+        env["SIMPLECLI_NATIVE_GROUP"] = suite
+    else:
+        env.pop("SIMPLECLI_NATIVE_GROUP", None)
     result = subprocess.run(
         [
             sys.executable,

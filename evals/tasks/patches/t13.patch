@@ -1,0 +1,7 @@
+--- a/src/main/java/scenario/PriceParser.java
++++ b/src/main/java/scenario/PriceParser.java
+@@ -4,3 +4,3 @@
+     public static long cents(String text) {
+-        return (long)(Double.parseDouble(text) * 100);
++        try { java.math.BigDecimal value = new java.math.BigDecimal(text.trim()); if(value.signum()<0) throw new IllegalArgumentException(); return value.movePointRight(2).longValueExact(); } catch (ArithmeticException | NumberFormatException e) { throw new IllegalArgumentException(e); }
+     }

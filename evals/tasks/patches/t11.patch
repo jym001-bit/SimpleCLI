@@ -1,0 +1,7 @@
+--- a/src/main/java/scenario/PageCounter.java
++++ b/src/main/java/scenario/PageCounter.java
+@@ -4,3 +4,3 @@
+     public static int pages(int count, int size) {
+-        return count / size;
++        if (count < 0 || size <= 0) throw new IllegalArgumentException(); return count / size + (count % size == 0 ? 0 : 1);
+     }

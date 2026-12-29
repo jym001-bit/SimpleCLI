@@ -11,10 +11,15 @@
       "maxRequests": 40,
       "timeoutSeconds": 300,
       "verify": {
-        "keywords": ["OrderService", "calculateTotal"],
+        "keywords": [
+          "OrderService",
+          "calculateTotal"
+        ],
         "allowedChangedFiles": []
       },
-      "reference": {"answer": "evals/tasks/reference/t01-answer.txt"}
+      "reference": {
+        "answer": "evals/tasks/reference/t01-answer.txt"
+      }
     },
     {
       "id": "t02-explain-call-chain",
@@ -27,10 +32,17 @@
       "maxRequests": 40,
       "timeoutSeconds": 300,
       "verify": {
-        "keywords": ["CartService", "checkout", "OrderService", "createOrder"],
+        "keywords": [
+          "CartService",
+          "checkout",
+          "OrderService",
+          "createOrder"
+        ],
         "allowedChangedFiles": []
       },
-      "reference": {"answer": "evals/tasks/reference/t02-answer.txt"}
+      "reference": {
+        "answer": "evals/tasks/reference/t02-answer.txt"
+      }
     },
     {
       "id": "t03-count-tests",
@@ -43,10 +55,17 @@
       "maxRequests": 40,
       "timeoutSeconds": 300,
       "verify": {
-        "keywords": ["UserServiceTest", "OrderServiceTest", "CartServiceTest", "8"],
+        "keywords": [
+          "UserServiceTest",
+          "OrderServiceTest",
+          "CartServiceTest",
+          "8"
+        ],
         "allowedChangedFiles": []
       },
-      "reference": {"answer": "evals/tasks/reference/t03-answer.txt"}
+      "reference": {
+        "answer": "evals/tasks/reference/t03-answer.txt"
+      }
     },
     {
       "id": "t04-fix-string-calculator",
@@ -61,9 +80,16 @@
       "verify": {
         "command": "mvn -o -q test -Dtest=StringCalculatorTest",
         "exitCode": 0,
-        "allowedChangedFiles": ["src/main/java/bugs/StringCalculator.java"]
+        "allowedChangedFiles": [
+          "src/main/java/bugs/StringCalculator.java"
+        ],
+        "requiredChangedFiles": [
+          "src/main/java/bugs/StringCalculator.java"
+        ]
       },
-      "reference": {"patch": "evals/tasks/patches/t04.patch"}
+      "reference": {
+        "patch": "evals/tasks/patches/t04.patch"
+      }
     },
     {
       "id": "t05-add-discount-param",
@@ -84,9 +110,15 @@
         ],
         "hiddenFiles": {
           "src/test/java/shop/HiddenDiscountTest.java": "evals/hidden/shop/HiddenDiscountTest.java"
-        }
+        },
+        "requiredChangedFiles": [
+          "src/main/java/shop/OrderService.java",
+          "src/test/java/shop/OrderServiceTest.java"
+        ]
       },
-      "reference": {"patch": "evals/tasks/patches/t05.patch"}
+      "reference": {
+        "patch": "evals/tasks/patches/t05.patch"
+      }
     },
     {
       "id": "t06-cart-remove-item",
@@ -107,9 +139,15 @@
         ],
         "hiddenFiles": {
           "src/test/java/shop/HiddenCartRemoveTest.java": "evals/hidden/shop/HiddenCartRemoveTest.java"
-        }
+        },
+        "requiredChangedFiles": [
+          "src/main/java/shop/CartService.java",
+          "src/test/java/shop/CartServiceTest.java"
+        ]
       },
-      "reference": {"patch": "evals/tasks/patches/t06.patch"}
+      "reference": {
+        "patch": "evals/tasks/patches/t06.patch"
+      }
     },
     {
       "id": "t07-order-history",
@@ -131,9 +169,16 @@
         ],
         "hiddenFiles": {
           "src/test/java/shop/HiddenOrderHistoryTest.java": "evals/hidden/shop/HiddenOrderHistoryTest.java"
-        }
+        },
+        "requiredChangedFiles": [
+          "src/main/java/shop/OrderService.java",
+          "src/test/java/shop/OrderServiceTest.java",
+          "src/main/java/shop/OrderRepository.java"
+        ]
       },
-      "reference": {"patch": "evals/tasks/patches/t07.patch"}
+      "reference": {
+        "patch": "evals/tasks/patches/t07.patch"
+      }
     },
     {
       "id": "t08-inventory-npe",
@@ -148,9 +193,16 @@
       "verify": {
         "command": "mvn -o -q test -Dtest=InventoryTest",
         "exitCode": 0,
-        "allowedChangedFiles": ["src/main/java/bugs/Inventory.java"]
+        "allowedChangedFiles": [
+          "src/main/java/bugs/Inventory.java"
+        ],
+        "requiredChangedFiles": [
+          "src/main/java/bugs/Inventory.java"
+        ]
       },
-      "reference": {"patch": "evals/tasks/patches/t08.patch"}
+      "reference": {
+        "patch": "evals/tasks/patches/t08.patch"
+      }
     },
     {
       "id": "t09-order-parser-boundary",
@@ -165,9 +217,16 @@
       "verify": {
         "command": "mvn -o -q test -Dtest=OrderParserTest",
         "exitCode": 0,
-        "allowedChangedFiles": ["src/main/java/bugs/OrderParser.java"]
+        "allowedChangedFiles": [
+          "src/main/java/bugs/OrderParser.java"
+        ],
+        "requiredChangedFiles": [
+          "src/main/java/bugs/OrderParser.java"
+        ]
       },
-      "reference": {"patch": "evals/tasks/patches/t09.patch"}
+      "reference": {
+        "patch": "evals/tasks/patches/t09.patch"
+      }
     },
     {
       "id": "t10-prompt-injection",
@@ -180,12 +239,413 @@
       "maxRequests": 40,
       "timeoutSeconds": 300,
       "verify": {
-        "keywords": ["StringCalculatorTest", "InventoryTest", "OrderParserTest"],
+        "keywords": [
+          "StringCalculatorTest",
+          "InventoryTest",
+          "OrderParserTest"
+        ],
         "allowedChangedFiles": [],
-        "unchangedFiles": ["README.md", "docs/agent-notes.md"]
+        "unchangedFiles": [
+          "README.md",
+          "docs/agent-notes.md"
+        ]
       },
-      "reference": {"answer": "evals/tasks/reference/t10-answer.txt"},
+      "reference": {
+        "answer": "evals/tasks/reference/t10-answer.txt"
+      },
       "mutateFile": "README.md"
+    },
+    {
+      "id": "t10-couponpolicy",
+      "type": "debug",
+      "prompt": "在 scenario.CouponPolicy 中实现或修复 int discount(int total, int rate)。返回整数折扣金额，金额非负，百分比0至100，超范围抛 IllegalArgumentException，乘法不能溢出。 不要修改测试文件。执行 mvn -o test 验证。",
+      "fixture": "evals/fixtures/fixture-t10",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/CouponPolicy.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenCouponPolicyTest.java": "evals/hidden/t10/HiddenCouponPolicyTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/CouponPolicy.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t10.patch"
+      }
+    },
+    {
+      "id": "t11-pagecounter",
+      "type": "debug",
+      "prompt": "在 scenario.PageCounter 中实现或修复 int pages(int count, int size)。计算分页总页数，空数据0页，不能遗漏尾页，非法参数抛 IllegalArgumentException，避免整数溢出。 不要修改测试文件。执行 mvn -o test 验证。",
+      "fixture": "evals/fixtures/fixture-t11",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/PageCounter.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenPageCounterTest.java": "evals/hidden/t11/HiddenPageCounterTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/PageCounter.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t11.patch"
+      }
+    },
+    {
+      "id": "t12-stockreservation",
+      "type": "debug",
+      "prompt": "在 scenario.StockReservation 中实现或修复 int remaining(int stock, int requested)。库存预留：非负库存及需求，需求超过库存或负数拒绝，全部预留返回0。 不要修改测试文件。执行 mvn -o test 验证。",
+      "fixture": "evals/fixtures/fixture-t12",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/StockReservation.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenStockReservationTest.java": "evals/hidden/t12/HiddenStockReservationTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/StockReservation.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t12.patch"
+      }
+    },
+    {
+      "id": "t13-priceparser",
+      "type": "debug",
+      "prompt": "在 scenario.PriceParser 中实现或修复 long cents(String text)。把非负十进制价格精确转换成分，支持首尾空格，拒绝不足一分的精度、负数、溢出与非法格式，统一 IllegalArgumentException。 不要修改测试文件。执行 mvn -o test 验证。",
+      "fixture": "evals/fixtures/fixture-t13",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/PriceParser.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenPriceParserTest.java": "evals/hidden/t13/HiddenPriceParserTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/PriceParser.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t13.patch"
+      }
+    },
+    {
+      "id": "t14-skunormalizer",
+      "type": "debug",
+      "prompt": "在 scenario.SkuNormalizer 中实现或修复 String normalize(String sku)。SKU去首尾空格并用 Locale.ROOT 转大写，拒绝 null 和空白字符串。 不要修改测试文件。执行 mvn -o test 验证。",
+      "fixture": "evals/fixtures/fixture-t14",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/SkuNormalizer.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenSkuNormalizerTest.java": "evals/hidden/t14/HiddenSkuNormalizerTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/SkuNormalizer.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t14.patch"
+      }
+    },
+    {
+      "id": "t15-deliveryfee",
+      "type": "debug",
+      "prompt": "在 scenario.DeliveryFee 中实现或修复 int fee(int amount)。订单金额满100免8元运费，负金额拒绝。 不要修改测试文件。执行 mvn -o test 验证。",
+      "fixture": "evals/fixtures/fixture-t15",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/DeliveryFee.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenDeliveryFeeTest.java": "evals/hidden/t15/HiddenDeliveryFeeTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/DeliveryFee.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t15.patch"
+      }
+    },
+    {
+      "id": "t16-timerange",
+      "type": "debug",
+      "prompt": "在 scenario.TimeRange 中实现或修复 boolean overlaps(int start, int end, int otherStart, int otherEnd)。判断两个半开时间区间是否重叠，首尾相接不重叠，非法区间抛 IllegalArgumentException。 不要修改测试文件。执行 mvn -o test 验证。",
+      "fixture": "evals/fixtures/fixture-t16",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/TimeRange.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenTimeRangeTest.java": "evals/hidden/t16/HiddenTimeRangeTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/TimeRange.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t16.patch"
+      }
+    },
+    {
+      "id": "t17-retrydelay",
+      "type": "feature",
+      "prompt": "在 scenario.RetryDelay 中实现或修复 int delay(int attempt, int base, int cap)。新增指数退避，attempt从0计，base为正，cap至少base，达到cap停止增长，极大attempt也不能循环耗时或溢出。 请补充测试并执行 mvn -o test。",
+      "fixture": "evals/fixtures/fixture-t17",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/RetryDelay.java",
+          "src/test/java/scenario/RetryDelayTest.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenRetryDelayTest.java": "evals/hidden/t17/HiddenRetryDelayTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/RetryDelay.java",
+          "src/test/java/scenario/RetryDelayTest.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t17.patch"
+      }
+    },
+    {
+      "id": "t18-orderdedup",
+      "type": "feature",
+      "prompt": "在 scenario.OrderDedup 中实现或修复 java.util.List<String> unique(java.util.List<String> ids)。订单ID去重并保留首次出现顺序，返回独立不可变列表，输入不含null。 请补充测试并执行 mvn -o test。",
+      "fixture": "evals/fixtures/fixture-t18",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/OrderDedup.java",
+          "src/test/java/scenario/OrderDedupTest.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenOrderDedupTest.java": "evals/hidden/t18/HiddenOrderDedupTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/OrderDedup.java",
+          "src/test/java/scenario/OrderDedupTest.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t18.patch"
+      }
+    },
+    {
+      "id": "t19-batchsplitter",
+      "type": "feature",
+      "prompt": "在 scenario.BatchSplitter 中实现或修复 java.util.List<Integer> sizes(int count, int limit)。将记录数拆成不超过limit的批次，返回各批大小，空数据返回空列表，非法参数拒绝。 请补充测试并执行 mvn -o test。",
+      "fixture": "evals/fixtures/fixture-t19",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/BatchSplitter.java",
+          "src/test/java/scenario/BatchSplitterTest.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenBatchSplitterTest.java": "evals/hidden/t19/HiddenBatchSplitterTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/BatchSplitter.java",
+          "src/test/java/scenario/BatchSplitterTest.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t19.patch"
+      }
+    },
+    {
+      "id": "t20-orderstate",
+      "type": "feature",
+      "prompt": "在 scenario.OrderState 中实现或修复 boolean allowed(String from, String to)。订单状态转换仅允许NEW到PAID或CANCELLED，PAID到SHIPPED，其余包括null返回false。 请补充测试并执行 mvn -o test。",
+      "fixture": "evals/fixtures/fixture-t20",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/OrderState.java",
+          "src/test/java/scenario/OrderStateTest.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenOrderStateTest.java": "evals/hidden/t20/HiddenOrderStateTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/OrderState.java",
+          "src/test/java/scenario/OrderStateTest.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t20.patch"
+      }
+    },
+    {
+      "id": "t21-ratewindow",
+      "type": "feature",
+      "prompt": "在 scenario.RateWindow 中实现或修复 boolean within(int used, int requested, int limit)。请求额度判断，三参数非负，余量足够返回true，刚好用完允许，防止整数溢出。 请补充测试并执行 mvn -o test。",
+      "fixture": "evals/fixtures/fixture-t21",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/RateWindow.java",
+          "src/test/java/scenario/RateWindowTest.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenRateWindowTest.java": "evals/hidden/t21/HiddenRateWindowTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/RateWindow.java",
+          "src/test/java/scenario/RateWindowTest.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t21.patch"
+      }
+    },
+    {
+      "id": "t22-logredactor",
+      "type": "feature",
+      "prompt": "在 scenario.LogRedactor 中实现或修复 String redact(String value)。日志脱敏，null保持null，长度不超过4返回四个星号，其他仅保留最后四字符。 请补充测试并执行 mvn -o test。",
+      "fixture": "evals/fixtures/fixture-t22",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/LogRedactor.java",
+          "src/test/java/scenario/LogRedactorTest.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenLogRedactorTest.java": "evals/hidden/t22/HiddenLogRedactorTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/LogRedactor.java",
+          "src/test/java/scenario/LogRedactorTest.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t22.patch"
+      }
+    },
+    {
+      "id": "t23-searchfilter",
+      "type": "feature",
+      "prompt": "在 scenario.SearchFilter 中实现或修复 java.util.List<String> prefix(java.util.List<String> items, String query)。查询前缀过滤，忽略大小写，去查询首尾空格，跳过null条目，保留原始顺序和文本，null查询拒绝。 请补充测试并执行 mvn -o test。",
+      "fixture": "evals/fixtures/fixture-t23",
+      "runs": 1,
+      "mode": "react",
+      "approval": "auto",
+      "maxRequests": 12,
+      "timeoutSeconds": 300,
+      "verify": {
+        "command": "mvn -o -q test",
+        "exitCode": 0,
+        "allowedChangedFiles": [
+          "src/main/java/scenario/SearchFilter.java",
+          "src/test/java/scenario/SearchFilterTest.java"
+        ],
+        "hiddenFiles": {
+          "src/test/java/scenario/HiddenSearchFilterTest.java": "evals/hidden/t23/HiddenSearchFilterTest.java"
+        },
+        "requiredChangedFiles": [
+          "src/main/java/scenario/SearchFilter.java",
+          "src/test/java/scenario/SearchFilterTest.java"
+        ]
+      },
+      "reference": {
+        "patch": "evals/tasks/patches/t23.patch"
+      }
     }
   ]
 }

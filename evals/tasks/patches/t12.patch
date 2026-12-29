@@ -1,0 +1,7 @@
+--- a/src/main/java/scenario/StockReservation.java
++++ b/src/main/java/scenario/StockReservation.java
+@@ -4,3 +4,3 @@
+     public static int remaining(int stock, int requested) {
+-        return stock - requested;
++        if (stock < 0 || requested < 0 || requested > stock) throw new IllegalArgumentException(); return stock - requested;
+     }

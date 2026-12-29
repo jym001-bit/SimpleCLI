@@ -35,12 +35,17 @@ def diagnose(row):
     return "验收未通过，核对编译和测试报告"
 
 
-def report(root):
+def selected_tasks(dataset):
+    return sorted(CODING) if dataset == "expanded" else sorted(CODING)[:6]
+
+
+def report(root, dataset="six"):
+    numbers = selected_tasks(dataset)
     rows = []
-    lines = ["# 六题首轮原始结果", "", "|题目|初判|请求|工具|输入 Token|输出 Token|秒|",
+    lines = [f"# {len(numbers)} 题首轮原始结果", "", "|题目|初判|请求|工具|输入 Token|输出 Token|秒|",
              "|---|---|---:|---:|---:|---:|---:|"]
     identities = set()
-    for n in sorted(CODING):
+    for n in numbers:
         batch = root / n / "batch"
         path = batch / "result.json"
         if not path.exists():
@@ -58,7 +63,7 @@ def report(root):
                      f"{row['inputTokens']}|{row['outputTokens']}|{row['elapsedSeconds']:.2f}|")
     if len(identities) > 1:
         raise ValueError("Inconsistent model, version or request budget")
-    metrics = summarize(rows, len(CODING))
+    metrics = summarize(rows, len(numbers))
     metrics["tools"] = sum(r["toolCalls"] for r in rows)
     if identities:
         provider, model, commit, jar, budget = identities.pop()
@@ -77,6 +82,7 @@ def report(root):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--dataset", choices=["six", "expanded"], default="six")
     parser.add_argument("--provider", choices=["glm", "deepseek", "opencode-go"], default="glm")
     parser.add_argument("--model", default="glm-5.3-flash")
     mode = parser.add_mutually_exclusive_group()
@@ -84,10 +90,11 @@ def main():
     mode.add_argument("--report", action="store_true")
     args = parser.parse_args()
     root = args.directory.resolve()
+    numbers = selected_tasks(args.dataset)
     if args.report:
-        report(root)
+        report(root, args.dataset)
         return 0
-    print(args.provider, args.model, sorted(CODING), "6 x 12 logical requests maximum")
+    print(args.provider, args.model, numbers, f"{len(numbers)} x 12 logical requests maximum")
     if not args.execute:
         return 0
     key = args.provider.upper().replace("-", "_") + "_API_KEY"
@@ -97,6 +104,12 @@ def main():
     if not jar.is_file():
         parser.error("Run qa/start.py first")
     root.mkdir(parents=True, exist_ok=True)
+    selection = root / "dataset.json"
+    if selection.is_file() and read(selection)["tasks"] != numbers:
+        parser.error("Use a different directory for another dataset")
+    if not selection.exists() and any(root.glob("t*/batch/manifest.json")) and args.dataset != "six":
+        parser.error("Use a fresh directory for the expanded dataset")
+    selection.write_text(json.dumps({"tasks": numbers}), encoding="utf8")
     with jar.open("rb") as stream:
         fingerprint = hashlib.file_digest(stream, "sha256").hexdigest()
     for file in root.glob("t*/batch/manifest.json"):
@@ -106,7 +119,7 @@ def main():
         ):
             parser.error("Use a new directory for a different model or JAR")
     env = runtime_env(key)
-    for n in sorted(CODING):
+    for n in numbers:
         folder = root / n
         if folder.exists():
             print("Preserving prior attempt", n)
@@ -117,11 +130,11 @@ def main():
                    JAVA_TOOL_OPTIONS=f'-Djava.io.tmpdir="{work}"')
         _, rows = launch(folder / "batch", [n], args.provider, args.model, 1, 12,
                          env, jar, keep_temp=True)
-        report(root)
+        report(root, args.dataset)
         if not rows or not rows[0]["valid"]:
             break
-    metrics = report(root)
-    return int(metrics["passed"] != len(CODING))
+    metrics = report(root, args.dataset)
+    return int(metrics["passed"] != len(numbers))
 
 
 if __name__ == "__main__":

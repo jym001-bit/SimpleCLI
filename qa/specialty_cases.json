@@ -1,0 +1,458 @@
+[
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.ReactMessageSequenceTest",
+    "method": "noToolCallFinishesInOneTurn"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.ReactMessageSequenceTest",
+    "method": "toolCallRoundTripKeepsCallIdAndBoundary"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.ReactMessageSequenceTest",
+    "method": "policyRejectionFlowsBackByCallId"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.ReactMessageSequenceTest",
+    "method": "modelIoFailureLeavesNoAssistantMessage"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.ReactMessageSequenceTest",
+    "method": "cancellationDuringModelTurnDropsTheResponse"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.ReactMessageSequenceTest",
+    "method": "budgetExhaustionRunsOneToolFreeFinalization"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "hugeUsageCannotWrapAroundAndDisableTokenLimit"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "initiallyWithinBudget"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "tokenBudgetExceededAfterAccumulation"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "stagnationDetectedAfterRepeatedToolCalls"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "stagnationResetsWhenToolCallsDiffer"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "keyOrderAlternationStillCountsAsStagnation"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "distinctParameterValuesAreProgressNotStagnation"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "batchCallOrderStillDistinguishesRounds"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "hardIterationLimitTriggersAfterEnoughIterations"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "stagnationTakesPrecedenceOverTokenBudget"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "invalidConstructorArgumentsRejected"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "describeExitContainsRelevantNumbers"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "defaultTokenBudgetIsUnlimited"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "defaultStagnationWindowLeavesRoomForRunawayReminder"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "defaultIterationLimitIsUnlimited"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "systemPropertyCanEnableHardIterationLimit"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetTest",
+    "method": "systemPropertyCanStillOverrideDynamicTokenBudget"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetFinalizationTest",
+    "method": "modelIoFailureStopsTheTurnWithAnExplicitFailure"
+  },
+  {
+    "group": "react",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.agent.AgentBudgetFinalizationTest",
+    "method": "explicitIterationLimitUsesOneToolFreeFinalizationCall"
+  },
+  {
+    "group": "react",
+    "module": "simple-agent-core",
+    "class": "com.simplecli.core.AgentExecutionKernelTest",
+    "method": "modelTurnAccountsProviderUsageOnce"
+  },
+  {
+    "group": "react",
+    "module": "simple-agent-core",
+    "class": "com.simplecli.core.AgentExecutionKernelTest",
+    "method": "cancellationBeforeRequestDoesNotCallModel"
+  },
+  {
+    "group": "react",
+    "module": "simple-agent-core",
+    "class": "com.simplecli.core.AgentExecutionKernelTest",
+    "method": "cancellationDuringRequestStillAccountsBilledUsageAndPreventsPolicyProcessing"
+  },
+  {
+    "group": "react",
+    "module": "simple-agent-core",
+    "class": "com.simplecli.core.AgentExecutionKernelTest",
+    "method": "providerFailurePropagatesToPolicyOwnedErrorHandling"
+  },
+  {
+    "group": "react",
+    "module": "simple-agent-core",
+    "class": "com.simplecli.core.AgentExecutionKernelTest",
+    "method": "cancelledHttpFailureReturnsCancellationWithoutInventingUsage"
+  },
+  {
+    "group": "react",
+    "module": "simple-agent-core",
+    "class": "com.simplecli.core.AgentExecutionKernelTest",
+    "method": "finalizationAlwaysUsesNoToolsAndAccountsUsageExactlyOnceEvenDuringCancellation"
+  },
+  {
+    "group": "react",
+    "module": "simple-agent-core",
+    "class": "com.simplecli.core.AgentExecutionKernelTest",
+    "method": "iterationAdmissionOwnsBudgetCheckAndCounterTransition"
+  },
+  {
+    "group": "react",
+    "module": "simple-agent-core",
+    "class": "com.simplecli.core.AgentExecutionKernelTest",
+    "method": "iterationAdmissionStopsBeforeIncrementWhenCancelled"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "summarySizeGuidanceNeverTruncatesAnOtherwiseValidResponse"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "doesNothingWhenBelowTrigger"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "compactNowIgnoresTriggerAndKeepsRecentTurns"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "doesNothingWhenUserTurnsTooFew"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "compactsOldRoundsAndKeepsRecentTurns"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "preservesToolCallPairAtSplitBoundary"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "emptySummaryAbortsCompaction"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "summaryThatIsLongerThanOriginalKeepsHistoryIntact"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "llmFailureDoesNotCorruptHistory"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "longSummaryInputCoversEarlyMiddleAndRecentMessages"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "exactSummaryInputLimitKeepsAllCharacters"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "longHistorySummarizesEveryChunkBeforeMerging"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "rejectsUnstructuredSummaryWithoutChangingHistory"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "truncatedSummaryResponseIsNotCommitted"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "summaryResponseWithToolCallsIsNotCommitted"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "largeToolResultsAreTruncatedInSummaryInputButUserTextIsKept"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryCompactorTest",
+    "method": "toolResultTruncationDoesNotSplitSurrogatePair"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryDualSummaryTest",
+    "method": "normalCompactionOnlyGeneratesHistorySummaryAndKeepsRecentMessagesVerbatim"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryDualSummaryTest",
+    "method": "splitTurnGeneratesHistoryAndCurrentTaskPrefixSummariesSeparately"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryDualSummaryTest",
+    "method": "turnWithoutEarlierHistoryOnlyGeneratesCurrentTaskPrefixSummary"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryDualSummaryTest",
+    "method": "previousSummaryIsMergedIncrementallyInsteadOfNested"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryDualSummaryTest",
+    "method": "summaryFailureRestoresOriginalHistory"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryDualSummaryTest",
+    "method": "emptySummaryResponseRestoresOriginalHistory"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryDualSummaryTest",
+    "method": "summaryThatDoesNotReduceTokensIsRejectedAndHistoryIsUnchanged"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryDualSummaryTest",
+    "method": "cancellationDuringSummaryCallLeavesHistoryUnchanged"
+  },
+  {
+    "group": "context",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.memory.ConversationHistoryDualSummaryTest",
+    "method": "repeatedCompactionsReuseOneSummaryWithoutDuplicateInjection"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "branchIsolationAndConversationSwitchViews"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "toolProtocolPairingAndFinalReasoningAreNormalized"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "failedTurnDoesNotPublishAndNextTurnRebasesWithStrictCheckpoint"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "clearDoesNotResurrectAndNewTurnStartsNewRoot"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "legacyLogImportsAsSingleReadOnlyRootWithoutGitBinding"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "tailCorruptionRecoversButMiddleBadLineFails"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "manualCompactionIdleNodeInheritsSnapshotWithoutRecapturing"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "crossRestartResumeUsesFixedBoundAndS3CanReachSourceBranches"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "missingSourceKeepsLocalDescendantsAndDetachedView"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "duplicateNodeIdsAndCyclesAreRejectedWithoutBreakingHealthyBranch"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "ambiguousShortIdAndCrossProjectOrNonCliSourcesAreRejected"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "cancelledAndBudgetExhaustedTurnsDoNotPublishNodes"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.history.SessionTreeProjectionTest",
+    "method": "disabledLedgerStillAllowsOrdinaryChat"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.snapshot.SessionTreeAcceptanceTest",
+    "method": "t02MultiToolImageAndInjectedSkillPairWithoutReplay"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.snapshot.SessionTreeAcceptanceTest",
+    "method": "t03AutoCompactionAndOverflowRecoveryStayIsolatedFromManualCompactionBranch"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.snapshot.SessionTreeAcceptanceTest",
+    "method": "t07ExternalSourceGuardPersistsAcrossCompactionAndBranchSwitch"
+  },
+  {
+    "group": "tree",
+    "module": "simple-coding-agent",
+    "class": "com.simplecli.snapshot.SessionTreeAcceptanceTest",
+    "method": "t15LargeTreeMetricsLinearGrowthAndDeepReplay"
+  }
+]

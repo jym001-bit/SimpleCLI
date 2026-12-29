@@ -28,17 +28,21 @@
 | 分组 | 数量 | 验收内容 |
 |---|---:|---|
 | core | 22 | Java 非交互入口、文件读写、顺序、错误恢复、预算、超时、文件边界、服务繁忙重试、输出中断 |
-| coding | 9 | 6 个参考补丁回放，以及空改动、越界改动、错误实现三个反例 |
+| coding | 23 | 20 个参考补丁回放，以及空改动、越界改动、错误实现三个反例 |
 | judge | 4 | 调用顺序颠倒、同轮假恢复、缺失反馈、目标文件错误 |
 | pipeline | 5 | Java 批量执行器正反对照、无效样本统计、基线变化、写入审批拒绝 |
 
-单次完整执行共 40 项。测试统计以 Pytest 用例为单位，内部 Maven 的 JUnit 断言单列。反例通过表示框架发现了错误。
+| react | 33 | 6 项 ReAct 消息协议、17 项预算、2 项终止、8 项执行内核 |
+| context | 26 | 历史压缩与双摘要，保留工具调用配对、失败回滚、上下文不增长 |
+| tree | 17 | 会话分支、历史重建、损坏日志、恢复、上下文与工作区联动 |
+
+单次完整执行共 130 项（54 项 Python 用例，其中包含 20 个参考补丁回放，76 项独立 JUnit 专项通过 Python 桥接）。测试统计以 Pytest 用例为单位，内部 Maven 的 JUnit 断言单列。反例通过表示框架发现了错误。
 
 ## 代码入口和证据
 
 - qa/conftest.py 建立临时工作区、独立用户目录和本机随机端口。模型服务用 SSE 流式返回工具调用。Java 实际执行工具，后续请求携带工具反馈。
 - qa/files.yaml 管理文件边界数据。qa/judge.py 检查失败与成功的工具调用 ID、轮次及反馈。工具顺序仅在题目明确要求时用于验收。
-- qa/coding.py 复用 evals/tasks/tasks.json 中 t04～t09 的字符串计算器、折扣、购物车、订单历史、库存和价格解析任务。测试在工作区外应用参考补丁，模拟模型按步骤返回读取和写入指令。独立验收核对允许修改的文件、源码变化及测试变更。t05～t07 加载隐藏 JUnit 测试，其余使用任务指定的现有回归测试。检查 Maven 返回码、测试报告存在性、指定测试实际执行且无失败或跳过。
+- qa/coding.py 复用 evals/tasks/tasks.json 中 t04～t23 的 20 道题（包含原 6 道和新增 14 道）。测试在工作区外应用参考补丁，模拟模型按步骤返回读取和写入指令。独立验收核对允许修改的文件、源码变化及测试变更。t05～t07 与 t10～t23 加载隐藏 JUnit 测试，其余使用任务指定的现有回归测试。检查 Maven 返回码、测试报告存在性、指定测试实际执行且无失败或跳过。
 - qa/test_pipeline.py 通过真实 EvalRunnerMain 执行同一库存题的正确修改和空提交，验证 Java 批量执行器与统计入口。qa/model_batch.py 的真实模型执行沿用 Java 原有题目验收规则。Python 的独立回放检查只用于 coding 组。
 - .github/workflows/agent-qa.yml 对 Ubuntu 与 Windows 分别执行一键入口，失败也收集报告。每次提交前可用相同命令在本地验证。
 
@@ -62,8 +66,17 @@
 
     target/qa-env/Scripts/python.exe qa/model_batch.py --provider deepseek --model deepseek-flash --tasks t08 --budget 12 --runs 1
 
-真实运行需在专用隔离环境中设置所选供应商的 DEEPSEEK_API_KEY 或 OPENCODE_GO_API_KEY，并显式追加 --execute。任务继承原题的自动审批策略，可写文件和执行命令。临时工作目录只隔离测试数据。首次建议使用 t08 单题。可选 t04 t05 t06 t07 t08 t09。预算限制每题每轮逻辑模型请求，供应商层的 HTTP 重试可能另计。
+真实运行需在专用隔离环境中设置所选供应商的 DEEPSEEK_API_KEY 或 OPENCODE_GO_API_KEY，并显式追加 --execute。任务继承原题的自动审批策略，可写文件和执行命令。临时工作目录只隔离测试数据。首次建议使用 t08 单题。可选 t04 至 t23。预算限制每题每轮逻辑模型请求，供应商层的 HTTP 重试可能另计。
 
 每批输出在 target/qa-model/时间戳。manifest.json 记录配置模型、任务指纹和 JAR 指纹，result.json 与 CSV 记录结果，progress 文件保留中断时已完成的样本。metrics.json 按有效运行计算通过率，单列缺失与无效，零有效样本的通过率为 null。总 Token 是已有记录的输入加输出。保留首次结果，关闭任务级自动重试。该目录含模型回答与工具日志，仅供本地分析。
 
 离线测试的模型动作是预设的。要评价模型能否自主修复缺陷，应单独查看实际模型批次的结果和运行轨迹。
+
+## 专项套件与 20 题真实评测
+
+    target/qa-env/Scripts/python.exe qa/run.py --suite react
+    target/qa-env/Scripts/python.exe qa/run.py --suite context
+    target/qa-env/Scripts/python.exe qa/run.py --suite tree
+    target/qa-env/Scripts/python.exe qa/live_six.py target/qa-model/glm-20-01 --dataset expanded
+
+qa/specialty_cases.json 是 76 项原生专项清单。test_native.py 一次启动 Maven，读取本轮生成的 Surefire XML，将每条 Java 断言映射到一个 Pytest 结果。原生报告和 Maven 日志保存在报告目录 native-junit 中。真实模型命令默认预览，全量每题最多 12 次逻辑请求，共 240 次，需在服务器明确追加 --execute，且提供所选供应商的环境变量。原六题历史仍用 --dataset six（默认）；不同题集使用不同目录。真实模型通过率与 130 项离线通过率分开。
