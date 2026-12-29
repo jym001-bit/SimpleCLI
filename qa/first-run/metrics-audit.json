@@ -1,0 +1,66 @@
+{
+  "planned": 20,
+  "recorded": 20,
+  "missing": 0,
+  "invalid": 1,
+  "valid": 19,
+  "passed": 16,
+  "failed": 3,
+  "valid_pass_rate": 0.8421052631578947,
+  "planned_success_fraction": 0.8,
+  "record_coverage": 1.0,
+  "valid_coverage": 0.95,
+  "total_requests": 126,
+  "total_tool_calls": 149,
+  "tool_failure_events": 2,
+  "tool_failure_rate": 0.013422818791946308,
+  "by_task_type": {
+    "add-param": {
+      "planned": 1,
+      "valid": 1,
+      "passed": 1,
+      "invalid": 0,
+      "missing": 0,
+      "valid_pass_rate": 1.0
+    },
+    "debug": {
+      "planned": 9,
+      "valid": 9,
+      "passed": 9,
+      "invalid": 0,
+      "missing": 0,
+      "valid_pass_rate": 1.0
+    },
+    "feature": {
+      "planned": 9,
+      "valid": 8,
+      "passed": 5,
+      "invalid": 1,
+      "missing": 0,
+      "valid_pass_rate": 0.625
+    },
+    "fix-test": {
+      "planned": 1,
+      "valid": 1,
+      "passed": 1,
+      "invalid": 0,
+      "missing": 0,
+      "valid_pass_rate": 1.0
+    }
+  },
+  "total_input_tokens": 743910,
+  "total_output_tokens": 19116,
+  "valid_median_seconds": 52.817910294,
+  "valid_p95_seconds_nearest_rank": 106.63676695,
+  "budget_exhausted_valid": 1,
+  "trace_complete_rows": 20,
+  "warnings": [],
+  "identity": {
+    "provider": "freellmapi",
+    "model": "auto/glm-5.3-flash",
+    "commit": "ba349222ca8bd00d25767be7ed9c7e732ab706d1",
+    "jar_sha256": "3059e8ebd88d9a2ef58753d0ff53ce4dededa8a6b53fa5534abb35aec4807a93",
+    "requests_per_task": 12,
+    "runs_per_task": 1
+  }
+}

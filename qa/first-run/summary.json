@@ -1,0 +1,14 @@
+{
+  "planned": 20,
+  "completed_runs": 20,
+  "missing": 0,
+  "invalid": 1,
+  "valid": 19,
+  "passed": 16,
+  "failed": 3,
+  "pass_rate": 0.8421052631578947,
+  "median_seconds": 52.817910294,
+  "requests": 126,
+  "tokens": 763026,
+  "tools": 149
+}
