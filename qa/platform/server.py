@@ -38,12 +38,16 @@ def fingerprint(path):
 def offline_result(path):
     data = read(path)
     cases = data["cases"]
+    flaky = data.get(
+        "flaky", sum(c.get("status") == "flaky" for c in cases.values())
+    )
     return {
         "cases": cases,
         "counts": data["counts"],
         "planned": len(cases),
-        "valid": sum(c["status"] in ("passed", "failure") for c in cases.values()),
-        "passed": data["counts"].get("passed", 0),
+        "valid": sum(c["status"] in ("passed", "failure", "flaky") for c in cases.values()),
+        "passed": data["counts"].get("passed", 0) + data["counts"].get("flaky", 0),
+        "flaky": flaky,
     }
 
 
@@ -101,7 +105,8 @@ class Store:
             CREATE TABLE IF NOT EXISTS reviews(run_id TEXT NOT NULL, case_id TEXT NOT NULL,
               category TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL,
               PRIMARY KEY(run_id,case_id));
-            CREATE TABLE IF NOT EXISTS baselines(group_key TEXT PRIMARY KEY, run_id TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS baselines(
+              group_key TEXT PRIMARY KEY, run_id TEXT NOT NULL, flaky INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS schedules(
               id TEXT PRIMARY KEY, suite TEXT NOT NULL UNIQUE, interval_minutes INTEGER NOT NULL,
               enabled INTEGER NOT NULL, next_due INTEGER NOT NULL, last_state TEXT, last_run_id TEXT);
@@ -110,6 +115,9 @@ class Store:
               message TEXT NOT NULL, acknowledged_at TEXT);
 
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(baselines)")}
+            if "flaky" not in columns:
+                db.execute("ALTER TABLE baselines ADD COLUMN flaky INTEGER NOT NULL DEFAULT 0")
             interrupted = db.execute("SELECT id FROM runs WHERE status='running'").fetchall()
             db.execute("UPDATE runs SET status='interrupted',ended=? WHERE status='running'", (now(),))
             for row in interrupted:
@@ -171,13 +179,18 @@ class Store:
             out["result"] = json.loads(out["result"] or "{}")
             out["events"] = [dict(r) for r in db.execute("SELECT at,message FROM events WHERE run_id=? ORDER BY id", (run_id,))]
             out["reviews"] = {r["case_id"]: dict(r) for r in db.execute("SELECT * FROM reviews WHERE run_id=?", (run_id,))}
-            base = db.execute("SELECT r.id,r.name,r.result FROM baselines b JOIN runs r ON r.id=b.run_id WHERE b.group_key=?",
+            base = db.execute("SELECT r.id,r.name,r.result,b.flaky FROM baselines b JOIN runs r ON r.id=b.run_id WHERE b.group_key=?",
                               (self.group(out),)).fetchone()
+        current = out["result"].get("cases", {})
+        current_flaky = out["result"].get("flaky")
+        if current_flaky is None:
+            current_flaky = sum(c.get("status") == "flaky" for c in current.values())
+        out["result"]["flaky"] = current_flaky
         out["baseline"] = None
         if base:
             previous = json.loads(base["result"])["cases"]
-            current = out["result"].get("cases", {})
-            out["baseline"] = {"id": base["id"], "name": base["name"], "changes": [
+            out["baseline"] = {"id": base["id"], "name": base["name"],
+                               "flaky": base["flaky"], "current_flaky": current_flaky, "changes": [
                 {"case": k, "before": previous.get(k, {}).get("status"), "after": current.get(k, {}).get("status")}
                 for k in sorted(previous.keys() | current.keys())
                 if previous.get(k, {}).get("status") != current.get(k, {}).get("status")
@@ -197,8 +210,10 @@ class Store:
         row = self.detail(run_id)
         if not row["result"].get("cases") or row["status"] not in ("passed", "failed"):
             raise ValueError("仅已完成的有结果批次可设为基线")
+        flaky = row["result"].get("flaky", 0)
         with self.connect() as db:
-            db.execute("INSERT OR REPLACE INTO baselines VALUES(?,?)", (self.group(row), run_id))
+            db.execute("INSERT OR REPLACE INTO baselines(group_key,run_id,flaky) VALUES(?,?,?)",
+                       (self.group(row), run_id, int(flaky)))
             self.event(db, run_id, "已设为同类型基线")
 
     def review(self, run_id, case_id, category, note):

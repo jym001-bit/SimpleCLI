@@ -12,7 +12,7 @@ spec.loader.exec_module(console)
 
 def result(status="passed"):
     return {"cases": {"case-a": {"status": status}}, "planned": 1, "valid": 1,
-            "passed": int(status == "passed"), "counts": {status: 1}}
+            "passed": int(status == "passed"), "counts": {status: 1}, "flaky": 0}
 
 
 def test_fifo_and_persistence(tmp_path):
@@ -64,3 +64,18 @@ def test_offline_report(tmp_path):
                                 "cases":{"a":{"status":"passed"},"b":{"status":"failure"}}}))
     data = console.offline_result(path)
     assert data["planned"] == 2 and data["valid"] == 2 and data["passed"] == 1
+
+
+def test_offline_flaky_count_and_baseline(tmp_path):
+    summary = tmp_path / "summary.json"
+    summary.write_text(json.dumps({
+        "suite": "all", "counts": {"passed": 1, "flaky": 1}, "flaky": 1,
+        "cases": {"a": {"status": "passed"}, "b": {"status": "flaky"}}}))
+    data = console.offline_result(summary)
+    assert data["flaky"] == 1 and data["passed"] == 2 and data["valid"] == 2
+    store = console.Store(tmp_path / "db")
+    base = store.create("base", "offline", "all", result=data, source="base")
+    store.baseline(base)
+    row = store.detail(base)
+    assert row["baseline"]["flaky"] == 1
+    assert row["baseline"]["current_flaky"] == 1

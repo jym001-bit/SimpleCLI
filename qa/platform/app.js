@@ -1,9 +1,9 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? "—").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const labels = {passed:"通过",failed:"未通过",failure:"失败",error:"异常",queued:"排队",running:"运行中",interrupted:"中断",cancelled:"已取消",invalid:"无效",missing:"缺失",skipped:"跳过"};
+const labels = {passed:"通过",failed:"未通过",failure:"失败",error:"异常",flaky:"Flaky（重跑通过）",queued:"排队",running:"运行中",interrupted:"中断",cancelled:"已取消",invalid:"无效",missing:"缺失",skipped:"跳过"};
 let runs=[], selected=null, current=null, chosen=null, view="overview", liveEnabled=false, busy=false;
-const pill = s => '<span class="pill '+ (s==="passed"?"pass": ["failed","failure","error","invalid"].includes(s)?"fail": ["queued","running"].includes(s)?"wait":"")+'">'+esc(labels[s]||s)+'</span>';
+const pill = s => '<span class="pill '+ (s==="passed"?"pass": ["failed","failure","error","invalid"].includes(s)?"fail": ["queued","running","flaky"].includes(s)?"wait":"")+'">'+esc(labels[s]||s)+'</span>';
 async function api(path, data) {
  const r=await fetch(path,data===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json","X-QA-Request":"console"},body:JSON.stringify(data)});
  const result=await r.json(); if(!r.ok)throw Error(result.error||r.status); return result;
@@ -29,10 +29,10 @@ function detail(){
  let r=current,m=r.result;
  $("detail").hidden=false;$("logs").hidden=false;$("comparison").hidden=false;
  $("runname").textContent=r.name;$("runmeta").textContent=r.id+" · "+(labels[r.status]||r.status)+" · "+(r.version||r.jar||"版本未知");
- $("detailmetrics").textContent="计划 "+(m.planned??"—")+"　有效 "+(m.valid??"—")+"　通过 "+(m.passed??"—")+"　有效通过率 "+(m.valid?(m.passed/m.valid*100).toFixed(1)+"%":"—")+"　请求 "+(m.requests??"—")+"　Token "+(m.tokens??"—");
+ $("detailmetrics").textContent="计划 "+(m.planned??"—")+"　有效 "+(m.valid??"—")+"　通过 "+(m.passed??"—")+"　Flaky "+(m.flaky??0)+"　有效通过率 "+(m.valid?(m.passed/m.valid*100).toFixed(1)+"%":"—")+"　请求 "+(m.requests??"—")+"　Token "+(m.tokens??"—");
  $("download").hidden=r.kind!=="offline"||!!r.source||!["passed","failed"].includes(r.status);$("cancel").hidden=r.status!=="queued";$("baseline").disabled=!m.cases||!["passed","failed"].includes(r.status);
  $("caserows").innerHTML=Object.entries(m.cases||{}).map(([id,c])=>'<tr data-case="'+esc(id)+'"><td title="'+esc(c.task||id)+'">'+esc(c.task||id)+'</td><td>'+pill(c.status)+'</td><td>'+esc(c.reason)+'</td><td>'+esc(c.requests)+' / '+esc(c.tools)+'</td><td>'+esc(c.functional===undefined?"—":c.functional?c.checks+" 项通过":"失败")+'</td><td>'+esc(r.reviews[id]?.category||"待确认")+'</td></tr>').join("")||'<tr><td colspan="6">等待执行结果</td></tr>';
- $("changes").innerHTML=r.baseline?'<b>'+esc(r.baseline.name)+'</b><p>'+r.baseline.changes.length+' 项状态变化</p>'+r.baseline.changes.map(c=>'<p>'+esc(c.case)+'　'+esc(labels[c.before]||c.before)+' → '+esc(labels[c.after]||c.after)+'</p>').join(""):"还没有基线，请选择已完成批次并设为基线。";
+ $("changes").innerHTML=r.baseline?'<b>'+esc(r.baseline.name)+'</b><p>Flaky 数量：基线 '+esc(r.baseline.flaky??0)+' → 当前 '+esc(r.baseline.current_flaky??0)+'</p><p>'+r.baseline.changes.length+' 项状态变化</p>'+r.baseline.changes.map(c=>'<p>'+esc(c.case)+'　'+esc(labels[c.before]||c.before)+' → '+esc(labels[c.after]||c.after)+'</p>').join(""):"还没有基线，请选择已完成批次并设为基线。";
  $("logtext").textContent=r.events.map(e=>e.at+"  "+e.message).join("\n")+(r.log?"\n\n"+r.log:"");
 }
 const planState={waiting:"等待",paused:"暂停",queued:"已入队",skipped:"重叠跳过"};
@@ -64,7 +64,7 @@ async function action(name,data={}){try{await api("/api/runs/"+selected+"/"+name
 $("save").onclick=()=>action("review",{case:chosen,category:$("category").value,note:$("note").value});
 $("baseline").onclick=()=>action("baseline");$("cancel").onclick=()=>action("cancel");$("export").onclick=()=>{let url=URL.createObjectURL(new Blob([JSON.stringify(current,null,2)],{type:"application/json"}));let a=document.createElement("a");a.href=url;a.download=selected+".json";a.click();URL.revokeObjectURL(url);};
 $("download").onclick=()=>{window.location.href="/api/runs/"+selected+"/artifact/report.html";};$("filter").onchange=overview;$("refresh").onclick=refresh;
-function form(){let live=$("kind").value==="live";$("suite").innerHTML=(live?[["glm-20","GLM-5.3-Flash"],["deepseek-20","DeepSeek Flash"]]:[["all","全部 130 项"],["react","ReAct 与预算（33）"],["context","上下文压缩（26）"],["tree","对话树（17）"],["core","核心行为"],["coding","编程验收"],["judge","判分器"],["pipeline","执行流程"]]).map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join("");$("confirmrow").hidden=!live;$("confirm").checked=false;$("launchhint").textContent=live?"使用服务器已配置的密钥，实际消耗额度。":"使用本地模拟服务，执行真实工具和业务测试。";$("submit").disabled=live&&!liveEnabled;}
+function form(){let live=$("kind").value==="live";$("suite").innerHTML=(live?[["glm-20","GLM-5.3-Flash"],["deepseek-20","DeepSeek Flash"]]:[["all","全部 148 项"],["react","ReAct 与预算（33）"],["context","上下文压缩（26）"],["tree","对话树（17）"],["core","核心行为"],["coding","编程验收"],["judge","判分器"],["pipeline","执行流程"]]).map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join("");$("confirmrow").hidden=!live;$("confirm").checked=false;$("launchhint").textContent=live?"使用服务器已配置的密钥，实际消耗额度。":"使用本地模拟服务，执行真实工具和业务测试。";$("submit").disabled=live&&!liveEnabled;}
 $("new").onclick=()=>{$("kind").value="offline";form();$("launch").showModal();};$("kind").onchange=form;
 $("submit").onclick=async e=>{e.preventDefault();try{let r=await api("/api/runs",{kind:$("kind").value,suite:$("suite").value,confirm:$("confirm").checked});$("launch").close();selected=r.id;chosen=null;$("caseinfo").hidden=true;view="runs";await refresh();}catch(e){showError(e);$("launch").close();}};
 refresh();setInterval(refresh,2500);

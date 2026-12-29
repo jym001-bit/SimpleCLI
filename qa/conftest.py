@@ -5,8 +5,9 @@ import json
 import os
 import subprocess
 import threading
+import time
 from enum import Enum
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import allure
@@ -22,35 +23,161 @@ JAR = Path(
 
 
 class Fault(Enum):
+    """Script steps understood by the mock SSE server.
+
+    ``SIMPLECLI_MOCK_FAULT`` (or the ``agent`` fixture parameter / ``execute(fault=...)``)
+    forces one of these modes for every request instead of reading the script.
+    """
+
     BUSY = "busy"
     DISCONNECT = "disconnect"
+    MALFORMED_JSON = "malformed_json"
+    MALFORMED_AFTER_CONTENT = "malformed_after_content"
+    MALFORMED_AFTER_TOOL = "malformed_after_tool"
+    DISCONNECT_TOOL = "disconnect_tool"
+    EMPTY_STREAM = "empty_stream"
+    DONE_ONLY = "done_only"
+    TIMEOUT = "timeout"
+    HTTP_500 = "http_500"
+    HTTP_429 = "http_429"
+
+
+# Fault modes whose retry/recovery behavior is already covered by the legacy core tests.
+LEGACY_FAULTS = {Fault.BUSY, Fault.DISCONNECT}
+FORCED_FAULTS = {fault.value for fault in Fault}
+
+
+class RawArgs(str):
+    """Pre-serialized tool arguments, used to vary JSON key order in mock responses."""
 
 
 class ModelEndpoint(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def sse_headers(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.close_connection = True
+        self.end_headers()
+
+    def send_json_error(self, code, message, headers=None):
+        body = json.dumps(
+            {"error": {"message": message, "type": "mock_error", "code": code}}
+        ).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.close_connection = True
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def frame(self, delta, finish_reason=None):
+        payload = {"choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}]}
+        return f"data: {json.dumps(payload)}\n\n".encode()
+
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         index = len(self.server.history)
         self.server.history.append(request["messages"])
-        if index >= len(self.server.script):
-            self.send_error(400, "Unexpected extra model call")
-            return
-        step = self.server.script[index]
+        forced = getattr(self.server, "fault_mode", None)
+        if forced:
+            if forced not in FORCED_FAULTS:
+                self.send_error(400, "Unknown mock fault mode")
+                return
+            step = Fault(forced)
+        else:
+            if index >= len(self.server.script):
+                self.send_error(400, "Unexpected extra model call")
+                return
+            step = self.server.script[index]
+        try:
+            self.respond(step, index)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            pass
+
+    def respond(self, step, index):
         if step is Fault.BUSY:
             self.send_error(503, "temporarily unavailable")
             return
+        if step is Fault.HTTP_500:
+            self.send_json_error(500, "mock upstream server error")
+            return
+        if step is Fault.HTTP_429:
+            self.send_json_error(
+                429, "mock rate limit", {"Retry-After": self.server.retry_after}
+            )
+            return
+        if step is Fault.TIMEOUT:
+            time.sleep(self.server.delay_seconds)
+            self.close_connection = True
+            return
+        if step is Fault.EMPTY_STREAM:
+            self.sse_headers()
+            return
+        if step is Fault.DONE_ONLY:
+            self.sse_headers()
+            self.wfile.write(b"data: [DONE]\n\n")
+            return
         if step is Fault.DISCONNECT:
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
-            self.end_headers()
-            partial = {
-                "choices": [
-                    {"index": 0, "delta": {"role": "assistant", "content": "partial"}}
-                ]
-            }
-            self.wfile.write(f"data: {json.dumps(partial)}\n\n".encode())
+            self.sse_headers()
+            self.wfile.write(
+                self.frame({"role": "assistant", "content": "partial"})
+            )
+            return
+        if step is Fault.DISCONNECT_TOOL:
+            self.sse_headers()
+            self.wfile.write(
+                self.frame(
+                    {
+                        "role": "assistant",
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": f"call_{index}_0",
+                                "type": "function",
+                                "function": {
+                                    "name": "read_file",
+                                    "arguments": '{"path":"alph',
+                                },
+                            }
+                        ],
+                    }
+                )
+            )
+            return
+        if step is Fault.MALFORMED_JSON:
+            self.sse_headers()
+            self.wfile.write(b'data: {"choices": [{"delta": {"content": "half"\n\n')
+            return
+        if step is Fault.MALFORMED_AFTER_CONTENT:
+            self.sse_headers()
+            self.wfile.write(self.frame({"role": "assistant", "content": "partial"}))
+            self.wfile.write(b'data: {"choices": [{"delta": {"content": "half"\n\n')
+            return
+        if step is Fault.MALFORMED_AFTER_TOOL:
+            self.sse_headers()
+            self.wfile.write(
+                self.frame(
+                    {
+                        "role": "assistant",
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": f"call_{index}_0",
+                                "type": "function",
+                                "function": {"name": "read_file", "arguments": "{"},
+                            }
+                        ],
+                    }
+                )
+            )
+            self.wfile.write(b'data: {"choices": [{"delta": {"content": "half"\n\n')
             return
         delta = {"role": "assistant"}
         if isinstance(step, str):
@@ -62,19 +189,18 @@ class ModelEndpoint(BaseHTTPRequestHandler):
                     "index": i,
                     "id": f"call_{index}_{i}",
                     "type": "function",
-                    "function": {"name": tool, "arguments": json.dumps(args)},
+                    "function": {
+                        "name": tool,
+                        "arguments": args if isinstance(args, RawArgs) else json.dumps(args),
+                    },
                 }
                 for i, (tool, args) in enumerate(step)
             ]
             reason = "tool_calls"
-        choice = {"index": 0, "delta": delta, "finish_reason": None}
-        end = {"index": 0, "delta": {}, "finish_reason": reason}
-        frames = [json.dumps({"choices": [item]}) for item in (choice, end)]
-        body = "".join(f"data: {frame}\n\n" for frame in frames) + "data: [DONE]\n\n"
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.end_headers()
-        self.wfile.write(body.encode())
+        self.sse_headers()
+        self.wfile.write(
+            self.frame(delta) + self.frame({}, reason) + b"data: [DONE]\n\n"
+        )
 
 
 def read(path):
@@ -105,9 +231,19 @@ class AgentRun:
         timeout=12,
         expected=(0, "completed"),
         approval="auto",
+        fault=None,
+        jvm_args=(),
+        delay=2.0,
+        retry_after="1",
     ):
         self.server.history = []
         self.server.script = script
+        if fault is not None:
+            self.server.fault_mode = (
+                fault.value if isinstance(fault, Fault) else fault
+            )
+        self.server.delay_seconds = delay
+        self.server.retry_after = str(retry_after)
         env = {
             k: v
             for k, v in os.environ.items()
@@ -125,6 +261,7 @@ class AgentRun:
         args = [
             "java",
             f"-Duser.home={self.base}",
+            *jvm_args,
             "-Dsimplecli.eval.telemetry.detail=true",
             "-cp",
             str(JAR),
@@ -179,7 +316,10 @@ class AgentRun:
             {"tool": event["tool"], "path": event.get("path"), "ok": event["success"]}
             for event in self.events
         ]
-        if not stub:
+        complex_faults = self.server.fault_mode is not None or any(
+            isinstance(step, Fault) and step not in LEGACY_FAULTS for step in script
+        )
+        if not stub and not complex_faults:
             assert len(self.server.history) == len(script)
             assert result["requests"] == len(script) - script.count(Fault.BUSY)
             if result["completed"]:
@@ -205,7 +345,15 @@ def jar_digest():
 
 @pytest.fixture
 def agent(tmp_path, request, jar_digest):
-    with HTTPServer(("127.0.0.1", 0), ModelEndpoint) as server:
+    with ThreadingHTTPServer(("127.0.0.1", 0), ModelEndpoint) as server:
+        mode = getattr(request, "param", None) or os.getenv("SIMPLECLI_MOCK_FAULT")
+        server.fault_mode = (
+            None
+            if mode in (None, "", "none")
+            else mode.value if isinstance(mode, Fault) else str(mode)
+        )
+        server.delay_seconds = 2.0
+        server.retry_after = "1"
         thread = threading.Thread(
             target=server.serve_forever, args=(0.05,), daemon=True
         )

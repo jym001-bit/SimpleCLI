@@ -19,7 +19,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -37,9 +37,19 @@ jobs:
       - name: Quality refinements and platform checks (Windows)
         if: runner.os == 'Windows'
         run: target/qa-env/Scripts/python.exe -m pytest qa/check_quality.py qa/check_live.py qa/platform/check_platform.py -q --basetemp target/qa-quality-tmp --junitxml=target/qa/quality-check.xml
+      - name: Maven tests with JaCoCo coverage
+        run: mvn -B -fn test -DskipTests=false -Dmaven.test.failure.ignore=true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: agent-offline-report-${{ matrix.os }}
           path: target/qa/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-qa-jacoco-${{ matrix.os }}
+          path: |
+            */target/site/jacoco/**
+            target/site/jacoco/**
           if-no-files-found: warn

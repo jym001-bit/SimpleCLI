@@ -35,8 +35,9 @@
 | react | 33 | 6 项 ReAct 消息协议、17 项预算、2 项终止、8 项执行内核 |
 | context | 26 | 历史压缩与双摘要，保留工具调用配对、失败回滚、上下文不增长 |
 | tree | 17 | 会话分支、历史重建、损坏日志、恢复、上下文与工作区联动 |
+| fault | 18 | LLM 依赖故障注入：畸形 JSON、SSE 中断、响应超时、工具调用循环、HTTP 500/429、空 SSE 流 |
 
-单次完整执行共 130 项（54 项 Python 用例，其中包含 20 个参考补丁回放，76 项独立 JUnit 专项通过 Python 桥接）。测试统计以 Pytest 用例为单位，内部 Maven 的 JUnit 断言单列。反例通过表示框架发现了错误。
+单次完整执行共 148 项（72 项 Python 用例，其中包含 20 个参考补丁回放和 18 项 LLM 故障注入，76 项独立 JUnit 专项通过 Python 桥接）。测试统计以 Pytest 用例为单位，内部 Maven 的 JUnit 断言单列。反例通过表示框架发现了错误。
 
 ## 代码入口和证据
 
@@ -44,7 +45,8 @@
 - qa/files.yaml 管理文件边界数据。qa/judge.py 检查失败与成功的工具调用 ID、轮次及反馈。工具顺序仅在题目明确要求时用于验收。
 - qa/coding.py 复用 evals/tasks/tasks.json 中 t04～t23 的 20 道题（包含原 6 道和新增 14 道）。测试在工作区外应用参考补丁，模拟模型按步骤返回读取和写入指令。独立验收核对允许修改的文件、源码变化及测试变更。t05～t07 与 t10～t23 加载隐藏 JUnit 测试，其余使用任务指定的现有回归测试。检查 Maven 返回码、测试报告存在性、指定测试实际执行且无失败或跳过。
 - qa/test_pipeline.py 通过真实 EvalRunnerMain 执行同一库存题的正确修改和空提交，验证 Java 批量执行器与统计入口。qa/model_batch.py 的真实模型执行沿用 Java 原有题目验收规则。Python 的独立回放检查只用于 coding 组。
-- .github/workflows/agent-qa.yml 对 Ubuntu 与 Windows 分别执行一键入口，失败也收集报告。每次提交前可用相同命令在本地验证。
+- qa/test_faultinjection.py 只使用 qa/conftest.py 的本机 Mock SSE 服务器注入 LLM 依赖故障，不调用真实模型。
+- .github/workflows/agent-qa.yml 对 Ubuntu 与 Windows 分别执行一键入口，失败也收集报告，并上传各模块 JaCoCo 覆盖率报告。
 
 ## 如何读报告
 
@@ -52,13 +54,65 @@
 
 | 文件 | 用途 |
 |---|---|
-| report.html | 可独立打开的 Pytest 测试报告 |
-| cases.jsonl | 每项执行后追加状态、阶段、错误摘要及已取得的证据，中断后可回查 |
-| summary.json | 汇总、逐项状态、JAR 指纹及对比变化。changes 的两项依次表示旧状态和新状态，null 表示该轮没有这道题 |
+| report.html | 可独立打开的 Pytest 测试报告，含 Flaky 列表区块 |
+| cases.jsonl | 每项执行后追加状态、阶段、错误摘要及已取得的证据，中断后可回查；重跑通过的失败用例 status 为 flaky |
+| summary.json | 汇总、逐项状态、JAR 指纹、flaky 计数及对比变化。changes 的两项依次表示旧状态和新状态，null 表示该轮没有这道题 |
 | junit.xml | CI 可读取的测试结果 |
+| reruns/ | Flaky 重跑各次的 junit.xml 与 cases.jsonl |
 | allure-results/ | Allure 原始数据。安装 Allure CLI 后执行 allure serve 加本目录路径 |
 
 看到红色先找失败层次。进程启动异常先查 JDK 与 JAR。Maven 没有 XML 报告先查依赖和编译。业务断言失败再查文件差异和 JUnit。模型请求预算为 2 时，前两次允许执行，第三次被拒应返回退出码 2 和 budget_exhausted。恰好第二次正常结束返回 0，第二次发生普通错误仍应归为 error。
+
+## Flaky 检测
+
+qa/run.py 在本轮首次执行结束后，对状态为 failure/error 的用例自动重跑，最多 2 次（使用 `--lf` 仅重跑失败用例）。首次重跑或第二次重跑通过时，该用例最终标记为 `flaky`；两次重跑仍失败则保持失败。`summary.json` 增加顶层 `flaky` 计数和 `counts.flaky`，`cases.jsonl` 中对应记录 `status` 改为 `flaky`（保留 `first_status` 与原诊断，并记录 `reruns` 次数），`report.html` 末尾追加“Flaky 列表（失败后重跑通过）”区块。恢复为 flaky 的用例不使整轮退出码变为非零，真实失败仍返回非零。
+
+平台侧 `qa/platform/server.py` 的 `baselines` 表新增 `flaky` 列（旧库启动时自动迁移），设为基线时记录该轮 flaky 数量；基线对比接口与页面在“基线差异”中展示基线 → 当前的 Flaky 数量变化。
+
+## LLM 依赖故障注入
+
+qa/conftest.py 的 Mock SSE 服务器支持 6 类故障脚本步骤（`Fault` 枚举），也可通过环境变量 `SIMPLECLI_MOCK_FAULT`（或 `agent` fixture 参数、`execute(fault=...)`）强制所有请求进入同一故障模式：
+
+- 畸形 JSON 响应：SSE `data:` 帧无法解析（包括首帧即畸形、正文增量后畸形、工具调用增量后畸形）
+- SSE 流中途断开：发送部分正文或部分工具调用增量后立即关闭连接
+- 响应超时：服务端延迟超过客户端读超时或 Headless 截止时间
+- 工具调用无限循环：连续返回相同工具调用（含参数键顺序变化），触发客户端停滞检测与无工具收尾
+- HTTP 500 / 429：500 重试耗尽或恢复；429 带 `Retry-After` 头并验证等待
+- 空 SSE 流：200 连接成功但无任何事件，或仅 `[DONE]`
+
+qa/test_faultinjection.py 为每种模式编写 3 个 pytest 用例（共 18 个），断言客户端报错清晰、不崩溃、不误执行工具，并按预期触发重试、退避和重复调用检测。
+
+    target/qa-env/Scripts/python.exe -m pytest qa/test_faultinjection.py -q
+
+## 代码覆盖率（JaCoCo）
+
+根 pom.xml 的 `jacoco-maven-plugin` 在 `initialize` 附加 agent、在 `test` 阶段输出报告，不绑定 `check` 门禁。项目默认 `skipTests=true`，本地统计需显式运行：
+
+    mvn test -DskipTests=false
+
+报告输出在各模块 `target/site/jacoco/index.html`，CI 的 `agent-qa.yml` 在测试步骤后上传 `agent-qa-jacoco-<os>` artifact。
+
+核心模块行覆盖率（2026-12-29 本地 Windows / JDK 23 执行 `mvn clean test -DskipTests=false -Dmaven.test.failure.ignore=true`，JaCoCo 0.8.13 生成报告）：
+
+| 模块 | 行覆盖率（覆盖/总行） | 分支覆盖率（覆盖/总分支） |
+|---|---:|---:|
+| simple-agent-core | 28.16%（78/277） | 15.31%（30/196） |
+| simple-coding-agent | 70.45%（21026/29846） | 58.16%（10934/18799） |
+| 两模块合计 | 70.06%（21104/30123） | 57.72%（10964/18995） |
+
+核心模块行覆盖率：simple-agent-core 28.16%，simple-coding-agent 70.45%。
+
+`simple-agent-core` 低于 40%，未覆盖的关键类（按未覆盖行数排序）：
+
+- `AgentExecutionKernel`：覆盖 32/101 行（31.7%，未覆盖 69 行），核心执行循环、输出投递监听、迭代准备与准入逻辑大多未覆盖
+- `AgentBudget`：覆盖 32/79 行（40.5%，未覆盖 47 行），预算扣减、停滞窗口与退出原因分支未覆盖
+- `ToolExecutionResult`：0/29 行（0%）
+- `ToolActionKeys`：0/20 行（0%），工具调用签名归一化未覆盖
+- `ContextRecoveryDecision`（0/4 行）及其内部类 `Action`（0/4 行）
+- `ContextRecoveryTrigger`：0/3 行（0%）
+- `ToolInvocation`：0/1 行（0%）
+
+其余模块（simple-ai 64.40%、simple-tui 63.97%、simple-eval 35.64%）的报告同样输出在各模块 `target/site/jacoco/`。本地测试包含既有失败与错误（`-Dmaven.test.failure.ignore=true` 不阻断报告生成），本任务只记录覆盖率，不新增针对低覆盖类的测试。
 
 ## 真实模型批量评测
 
@@ -79,7 +133,7 @@
     target/qa-env/Scripts/python.exe qa/run.py --suite tree
     target/qa-env/Scripts/python.exe qa/live_six.py target/qa-model/glm-20-01 --dataset expanded
 
-qa/specialty_cases.json 是 76 项原生专项清单。test_native.py 一次启动 Maven，读取本轮生成的 Surefire XML，将每条 Java 断言映射到一个 Pytest 结果。原生报告和 Maven 日志保存在报告目录 native-junit 中。真实模型命令默认预览，全量每题最多 12 次逻辑请求，共 240 次，需在服务器明确追加 --execute，且提供所选供应商的环境变量。原六题历史仍用 --dataset six（默认）；不同题集使用不同目录。真实模型通过率与 130 项离线通过率分开。
+qa/specialty_cases.json 是 76 项原生专项清单。test_native.py 一次启动 Maven，读取本轮生成的 Surefire XML，将每条 Java 断言映射到一个 Pytest 结果。原生报告和 Maven 日志保存在报告目录 native-junit 中。真实模型命令默认预览，全量每题最多 12 次逻辑请求，共 240 次，需在服务器明确追加 --execute，且提供所选供应商的环境变量。原六题历史仍用 --dataset six（默认）；不同题集使用不同目录。真实模型通过率与 148 项离线通过率分开。首轮 20 题真实评测的原始汇总（有效 19、通过 16，84.2%）保存在 `qa/first-run/`，作为冻结证据不随后续离线优化改动。
 
 ## 20题首轮之后的质量改进
 
