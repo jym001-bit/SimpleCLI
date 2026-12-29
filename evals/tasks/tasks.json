@@ -562,7 +562,7 @@
     {
       "id": "t21-ratewindow",
       "type": "feature",
-      "prompt": "在 scenario.RateWindow 中实现或修复 boolean within(int used, int requested, int limit)。请求额度判断，三参数非负，余量足够返回true，刚好用完允许，防止整数溢出。 请补充测试并执行 mvn -o test。",
+      "prompt": "在 scenario.RateWindow 中实现或修复 boolean within(int used, int requested, int limit)。请求额度判断，三参数必须非负，任一参数小于0时抛出 IllegalArgumentException，余量足够返回true，刚好用完允许，防止整数溢出。 请补充测试并执行 mvn -o test。",
       "fixture": "evals/fixtures/fixture-t21",
       "runs": 1,
       "mode": "react",
@@ -620,7 +620,7 @@
     {
       "id": "t23-searchfilter",
       "type": "feature",
-      "prompt": "在 scenario.SearchFilter 中实现或修复 java.util.List<String> prefix(java.util.List<String> items, String query)。查询前缀过滤，忽略大小写，去查询首尾空格，跳过null条目，保留原始顺序和文本，null查询拒绝。 请补充测试并执行 mvn -o test。",
+      "prompt": "在 scenario.SearchFilter 中实现或修复 java.util.List<String> prefix(java.util.List<String> items, String query)。查询前缀过滤，忽略大小写，去查询首尾空格，跳过null条目，保留原始顺序和文本，query 为 null 时必须抛出 IllegalArgumentException。 请补充测试并执行 mvn -o test。",
       "fixture": "evals/fixtures/fixture-t23",
       "runs": 1,
       "mode": "react",

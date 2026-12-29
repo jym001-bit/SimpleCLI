@@ -80,3 +80,11 @@
     target/qa-env/Scripts/python.exe qa/live_six.py target/qa-model/glm-20-01 --dataset expanded
 
 qa/specialty_cases.json 是 76 项原生专项清单。test_native.py 一次启动 Maven，读取本轮生成的 Surefire XML，将每条 Java 断言映射到一个 Pytest 结果。原生报告和 Maven 日志保存在报告目录 native-junit 中。真实模型命令默认预览，全量每题最多 12 次逻辑请求，共 240 次，需在服务器明确追加 --execute，且提供所选供应商的环境变量。原六题历史仍用 --dataset six（默认）；不同题集使用不同目录。真实模型通过率与 130 项离线通过率分开。
+
+## 20题首轮之后的质量改进
+
+详见 [质量优化规格](QUALITY-SPEC.md)。t21/t23 的任务提示明确异常类型，隐藏测试保持原约定；首轮真实结果仍保留，后续新批次使用新版本。默认 Bash 命令启用 pipefail；Windows 命令建议直接运行 Maven 并显式检查退出码。Headless 有限请求预算的最后两次请求附加临时收尾提示，原预算上限与分类不变。
+
+    target/qa-env/Scripts/python.exe -m pytest qa/check_quality.py qa/check_live.py qa/platform/check_platform.py -q --basetemp target/qa-quality-tmp
+
+控制台新增“调度与告警”。选择离线套件、间隔分钟，保存并启用，新计划从当前时间加间隔开始。相同套件正在等待或运行时跳过；停机期间不逐次补跑。服务需持续运行才能调度，暂停计划不会取消已经入队批次。失败、异常和重启中断会产生可确认告警，历史导入不报警。仅绑定本机、无外部消息发送；真实模型不得设置定时任务。

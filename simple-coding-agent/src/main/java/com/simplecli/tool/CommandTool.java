@@ -338,7 +338,9 @@ final class CommandTool {
         if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
             return List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command);
         }
-        return List.of("bash", "-c", command);
+        // A failing Maven/test command must not be masked by a successful tail/grep.
+        // Keep Bash's normal non-pipeline exit semantics; do not enable errexit.
+        return List.of("bash", "-o", "pipefail", "-c", command);
     }
 
     private void observeCommand(CommandObservation observation, CommandExecutionObserver.Phase phase,

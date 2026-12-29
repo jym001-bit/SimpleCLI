@@ -31,6 +31,12 @@ jobs:
         with:
           python-version: '3.13'
       - run: python qa/start.py
+      - name: Quality refinements and platform checks (Linux)
+        if: runner.os == 'Linux'
+        run: target/qa-env/bin/python -m pytest qa/check_quality.py qa/check_live.py qa/platform/check_platform.py -q --basetemp target/qa-quality-tmp --junitxml=target/qa/quality-check.xml
+      - name: Quality refinements and platform checks (Windows)
+        if: runner.os == 'Windows'
+        run: target/qa-env/Scripts/python.exe -m pytest qa/check_quality.py qa/check_live.py qa/platform/check_platform.py -q --basetemp target/qa-quality-tmp --junitxml=target/qa/quality-check.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -35,13 +35,27 @@ function detail(){
  $("changes").innerHTML=r.baseline?'<b>'+esc(r.baseline.name)+'</b><p>'+r.baseline.changes.length+' 项状态变化</p>'+r.baseline.changes.map(c=>'<p>'+esc(c.case)+'　'+esc(labels[c.before]||c.before)+' → '+esc(labels[c.after]||c.after)+'</p>').join(""):"还没有基线，请选择已完成批次并设为基线。";
  $("logtext").textContent=r.events.map(e=>e.at+"  "+e.message).join("\n")+(r.log?"\n\n"+r.log:"");
 }
+const planState={waiting:"等待",paused:"暂停",queued:"已入队",skipped:"重叠跳过"};
+function automation(data){
+ const active=data.schedules.filter(p=>p.enabled).length;
+ const unread=data.alerts.filter(a=>!a.acknowledged_at).length;
+ $("schedule-count").textContent=active+" 已启用";
+ $("alert-count").textContent=unread+" 未确认";
+ $("nav-alerts").textContent=unread?"("+unread+")":"";
+ $("schedule-rows").innerHTML=data.schedules.map(p=>'<tr><td><b>'+esc(p.suite)+'</b></td><td>'+esc(p.interval_minutes)+' 分钟</td><td>'+esc(p.enabled?new Date(p.next_due*1000).toLocaleString():"—")+'</td><td>'+esc(planState[p.last_state]||p.last_state)+'</td><td><button class="secondary" data-plan="'+esc(p.id)+'" data-enabled="'+(!p.enabled)+'">'+(p.enabled?"暂停":"启用")+'</button></td></tr>').join("")||'<tr><td colspan="5">暂无定时计划</td></tr>';
+ $("alert-rows").innerHTML=data.alerts.map(a=>'<div class="alert-row"><div><b>'+esc(a.name)+'</b> '+pill(a.status)+'<p>'+esc(a.message)+' · '+esc(a.at.replace("T"," ").slice(0,19))+'</p></div><div class="alert-actions"><button class="secondary" data-open="'+esc(a.run_id)+'">查看</button> '+(a.acknowledged_at?'<span class="badge">已确认</span>':'<button class="secondary" data-ack="'+esc(a.run_id)+'">确认</button>')+'</div></div>').join("")||'<p class="barfoot">暂无失败告警</p>';
+}
+async function automationAction(path,data){try{await api(path,data);automation(await api("/api/automation"));}catch(e){showError(e);}}
+$("schedule-form").onsubmit=e=>{e.preventDefault();automationAction("/api/schedules",{suite:$("schedule-suite").value,minutes:Number($("schedule-interval").value),enabled:true});};
+$("schedule-rows").onclick=e=>{const b=e.target.closest("[data-plan]");if(b)automationAction("/api/schedules/"+b.dataset.plan+"/toggle",{enabled:b.dataset.enabled==="true"});};
+$("alert-rows").onclick=e=>{const ack=e.target.closest("[data-ack]");const open=e.target.closest("[data-open]");if(ack)automationAction("/api/alerts/"+ack.dataset.ack+"/ack",{});if(open){selected=open.dataset.open;chosen=null;$("caseinfo").hidden=true;view="runs";refresh();}};
 async function refresh(){
  if(busy)return;busy=true;
- try{let data=await api("/api/runs");runs=data.runs;liveEnabled=data.live_enabled;$("mode").textContent=liveEnabled?"真实运行已启用":"离线执行模式";if(!selected&&runs.length)selected=runs[0].id;overview();if(selected){current=await api("/api/runs/"+selected);detail();}displayView();}
+ try{let data=await api("/api/runs");runs=data.runs;liveEnabled=data.live_enabled;$("mode").textContent=liveEnabled?"真实运行已启用":"离线执行模式";if(!selected&&runs.length)selected=runs[0].id;overview();automation(await api("/api/automation"));if(selected){current=await api("/api/runs/"+selected);detail();}displayView();}
  catch(e){showError(e);}finally{busy=false;}
 }
-const names={overview:"质量概览",runs:"执行记录",cases:"用例与归因",compare:"基线对比"};
-function displayView(){$("title").textContent=names[view];$("crumb").textContent=names[view];$("overview").hidden=view!=="overview";$("runs").hidden=!["overview","runs"].includes(view);$("detail").hidden=!current||view==="overview"||view==="compare";$("comparison").hidden=!current||view!=="compare";$("logs").hidden=!current||view!=="runs";document.querySelectorAll(".nav-btn").forEach(b=>b.classList.toggle("active",b.dataset.view===view));}
+const names={overview:"质量概览",runs:"执行记录",cases:"用例与归因",compare:"基线对比",automation:"调度与告警"};
+function displayView(){$("title").textContent=names[view];$("crumb").textContent=names[view];$("overview").hidden=view!=="overview";$("runs").hidden=!["overview","runs"].includes(view);$("automation").hidden=view!=="automation";$("detail").hidden=!current||!["runs","cases"].includes(view);$("comparison").hidden=!current||view!=="compare";$("logs").hidden=!current||view!=="runs";document.querySelectorAll(".nav-btn").forEach(b=>b.classList.toggle("active",b.dataset.view===view));}
 document.querySelectorAll(".nav-btn").forEach(b=>b.onclick=()=>{view=b.dataset.view;displayView();});
 $("runrows").onclick=e=>{let tr=e.target.closest("[data-id]");if(!tr)return;selected=tr.dataset.id;chosen=null;$("caseinfo").hidden=true;view="runs";refresh();};
 $("caserows").onclick=e=>{let tr=e.target.closest("[data-case]");if(!tr)return;chosen=tr.dataset.case;let c=current.result.cases[chosen], review=current.reviews[chosen];$("caseinfo").hidden=false;$("casetitle").textContent=c.task||chosen;$("category").value=review?.category||"待确认";$("note").value=review?.note||"";$("casejson").textContent=JSON.stringify(c,null,2);};

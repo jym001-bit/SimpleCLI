@@ -102,8 +102,19 @@ class Store:
               category TEXT NOT NULL, note TEXT NOT NULL, at TEXT NOT NULL,
               PRIMARY KEY(run_id,case_id));
             CREATE TABLE IF NOT EXISTS baselines(group_key TEXT PRIMARY KEY, run_id TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS schedules(
+              id TEXT PRIMARY KEY, suite TEXT NOT NULL UNIQUE, interval_minutes INTEGER NOT NULL,
+              enabled INTEGER NOT NULL, next_due INTEGER NOT NULL, last_state TEXT, last_run_id TEXT);
+            CREATE TABLE IF NOT EXISTS alerts(
+              run_id TEXT PRIMARY KEY, at TEXT NOT NULL, status TEXT NOT NULL,
+              message TEXT NOT NULL, acknowledged_at TEXT);
+
             """)
+            interrupted = db.execute("SELECT id FROM runs WHERE status='running'").fetchall()
             db.execute("UPDATE runs SET status='interrupted',ended=? WHERE status='running'", (now(),))
+            for row in interrupted:
+                self.event(db, row["id"], "服务重启，原执行状态中断")
+                self.alert(db, row["id"], "interrupted", "服务重启，原批次未正常结束")
 
     def connect(self):
         db = sqlite3.connect(self.root / "platform.sqlite3", timeout=15)
@@ -207,6 +218,75 @@ class Store:
                 raise ValueError("仅等待执行的任务可取消")
             self.event(db, run_id, "已取消等待任务")
 
+    def alert(self, db, run_id, status, message):
+        if status in ("failed", "error", "interrupted"):
+            db.execute("INSERT OR IGNORE INTO alerts(run_id,at,status,message) VALUES(?,?,?,?)",
+                       (run_id, now(), status, message))
+
+    def automation(self):
+        with self.connect() as db:
+            plans = [dict(r) for r in db.execute("SELECT * FROM schedules ORDER BY suite")]
+            alerts = [dict(r) for r in db.execute(
+                """SELECT a.*,r.name FROM alerts a JOIN runs r ON r.id=a.run_id
+                   ORDER BY a.acknowledged_at IS NOT NULL,a.at DESC,a.rowid DESC""")]
+        return {"schedules": plans, "alerts": alerts}
+
+    def save_schedule(self, suite, minutes, enabled, at=None):
+        if suite not in SUITES or type(minutes) is not int or not 1 <= minutes <= 10080 or type(enabled) is not bool:
+            raise ValueError("选择离线套件，间隔为 1–10080 分钟的整数")
+        at = int(time.time() if at is None else at)
+        with self.connect() as db:
+            db.execute("""INSERT INTO schedules(id,suite,interval_minutes,enabled,next_due,last_state)
+                       VALUES(?,?,?,?,?,?) ON CONFLICT(suite) DO UPDATE SET
+                       interval_minutes=excluded.interval_minutes,enabled=excluded.enabled,
+                       next_due=excluded.next_due,last_state=excluded.last_state""",
+                       (uuid.uuid4().hex[:12], suite, minutes, int(enabled),
+                        at + minutes * 60, "waiting" if enabled else "paused"))
+            return db.execute("SELECT id FROM schedules WHERE suite=?", (suite,)).fetchone()["id"]
+
+    def toggle_schedule(self, schedule_id, enabled, at=None):
+        if type(enabled) is not bool:
+            raise ValueError("启停状态必须为布尔值")
+        at = int(time.time() if at is None else at)
+        with self.connect() as db:
+            changed = db.execute("""UPDATE schedules SET enabled=?,next_due=?+interval_minutes*60,
+                                 last_state=? WHERE id=?""",
+                                 (int(enabled), at, "waiting" if enabled else "paused", schedule_id))
+            if not changed.rowcount:
+                raise ValueError("计划不存在")
+
+    def acknowledge(self, run_id):
+        with self.connect() as db:
+            changed = db.execute("UPDATE alerts SET acknowledged_at=COALESCE(acknowledged_at,?) WHERE run_id=?",
+                                 (now(), run_id))
+            if not changed.rowcount:
+                raise ValueError("告警不存在")
+
+    def tick(self, at=None):
+        """Coalesce missed periods; atomically enqueue once or skip an overlapping suite."""
+        at = int(time.time() if at is None else at)
+        created = []
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            due = db.execute("SELECT * FROM schedules WHERE enabled=1 AND next_due<=? ORDER BY next_due,id", (at,)).fetchall()
+            for plan in due:
+                active = db.execute("""SELECT id FROM runs WHERE kind='offline' AND suite=?
+                                    AND status IN ('queued','running') LIMIT 1""", (plan["suite"],)).fetchone()
+                next_due = at + plan["interval_minutes"] * 60
+                if active:
+                    db.execute("UPDATE schedules SET next_due=?,last_state='skipped' WHERE id=?",
+                               (next_due, plan["id"]))
+                    continue
+                rid = uuid.uuid4().hex[:12]
+                db.execute("""INSERT INTO runs(id,name,kind,suite,model,status,created)
+                           VALUES(?,?,?,?,?,?,?)""",
+                           (rid, "定时回归 · " + plan["suite"], "offline", plan["suite"], "", "queued", now()))
+                self.event(db, rid, "定时计划触发")
+                db.execute("UPDATE schedules SET next_due=?,last_state='queued',last_run_id=? WHERE id=?",
+                           (next_due, rid, plan["id"]))
+                created.append(rid)
+        return created
+
     def claim(self):
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -223,6 +303,15 @@ class Store:
                        (status, now(), json.dumps(result, ensure_ascii=False) if result else None,
                         code, version, jar, run_id))
             self.event(db, run_id, message)
+            self.alert(db, run_id, status, "执行未通过，退出码 " + str(code))
+
+def scheduler(store):
+    while True:
+        try:
+            store.tick()
+        except sqlite3.Error as exc:
+            print("Scheduler database error:", exc, file=sys.stderr, flush=True)
+        time.sleep(1)
 
 
 def worker(store, enable_live):
@@ -310,6 +399,8 @@ def handler(store, enable_live):
                 if path in ("/", "/app.js", "/style.css"):
                     file = STATIC / ({"/": "index.html", "/app.js": "app.js", "/style.css": "style.css"}[path])
                     self.send(200, file.read_bytes(), {"/": "text/html; charset=utf-8", "/app.js": "text/javascript; charset=utf-8", "/style.css": "text/css; charset=utf-8"}[path])
+                elif path == "/api/automation":
+                    self.send(200, store.automation())
                 elif path == "/api/runs":
                     self.send(200, {"runs": store.list(), "live_enabled": enable_live})
                 elif path.startswith("/api/runs/") and "/artifact/" in path:
@@ -341,6 +432,19 @@ def handler(store, enable_live):
                     raise ValueError("Invalid request size")
                 data = json.loads(self.rfile.read(size))
                 path = urlsplit(self.path).path
+                if path == "/api/schedules":
+                    rid = store.save_schedule(data["suite"], data["minutes"], data["enabled"])
+                    self.send(201, {"id": rid})
+                    return
+                parts = path.split("/")
+                if len(parts) == 5 and parts[1:3] == ["api", "schedules"] and parts[4] == "toggle":
+                    store.toggle_schedule(parts[3], data["enabled"])
+                    self.send(200, {"ok": True})
+                    return
+                if len(parts) == 5 and parts[1:3] == ["api", "alerts"] and parts[4] == "ack":
+                    store.acknowledge(parts[3])
+                    self.send(200, {"ok": True})
+                    return
                 if path == "/api/runs":
                     kind, suite = data.get("kind"), data.get("suite")
                     if kind == "offline" and suite in SUITES:
@@ -384,6 +488,7 @@ def main():
     import_history(store, args.evidence, args.reports)
     server.RequestHandlerClass = handler(store, args.enable_live)
     threading.Thread(target=worker, args=(store, args.enable_live), daemon=True).start()
+    threading.Thread(target=scheduler, args=(store,), daemon=True).start()
     print(f"SimpleCLI QA Console http://127.0.0.1:{args.port}", flush=True)
     server.serve_forever()
 

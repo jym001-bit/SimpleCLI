@@ -3,6 +3,7 @@ package com.simplecli.eval.headless;
 import com.simplecli.llm.LlmClient;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -28,22 +29,41 @@ final class CountingLlmClient implements LlmClient {
 
     @Override
     public ChatResponse chat(List<Message> messages, List<Tool> tools) throws IOException {
-        beforeRequest();
-        return record(delegate.chat(messages, tools));
+        return record(delegate.chat(withBudgetHint(messages, beforeRequest()), tools));
     }
 
     @Override
     public ChatResponse chat(List<Message> messages, List<Tool> tools, StreamListener listener) throws IOException {
-        beforeRequest();
-        return record(delegate.chat(messages, tools, listener));
+        return record(delegate.chat(withBudgetHint(messages, beforeRequest()), tools, listener));
     }
 
-    private synchronized void beforeRequest() {
+    private synchronized int beforeRequest() {
         if (maxRequests > 0 && requests >= maxRequests) {
             requestDenied = true;
             throw new BudgetExceededException("请求预算已耗尽: 上限 " + maxRequests);
         }
         requests++;
+        return maxRequests > 0 ? maxRequests - requests + 1 : Integer.MAX_VALUE;
+    }
+
+    /** Add a transient system hint; never change the conversation or grant another request. */
+    private List<Message> withBudgetHint(List<Message> messages, int remainingIncludingCurrent) {
+        if (remainingIncludingCurrent > 2 || messages == null || messages.isEmpty()) {
+            return messages;
+        }
+        String hint = "\n\n[评测请求预算] 含当前请求仅剩 " + remainingIncludingCurrent
+                + " 次逻辑模型请求。"
+                + (remainingIncludingCurrent == 1
+                ? "这是最后一次请求。优先根据已有证据完成答复，避免发起需要后续模型请求的工具调用；未完成或未验证请明确说明。"
+                : "优先完成必要修改与验证，避免重复查询，留出最后一次请求用于收尾。");
+        List<Message> copy = new ArrayList<>(messages);
+        Message first = copy.get(0);
+        if ("system".equals(first.role()) && !first.hasContentParts()) {
+            copy.set(0, Message.system((first.content() == null ? "" : first.content()) + hint));
+        } else {
+            copy.add(0, Message.system(hint));
+        }
+        return List.copyOf(copy);
     }
 
     synchronized boolean requestDenied() {
