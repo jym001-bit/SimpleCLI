@@ -1,5 +1,7 @@
 """Fault injection for LLM dependencies using the local mock SSE server only."""
 
+import pytest
+
 from conftest import Fault, RawArgs, read
 
 
@@ -128,10 +130,11 @@ def test_timeout_first_attempt_recovers_on_retry(agent):
     assert result["elapsedSeconds"] >= 1.0
 
 
+@pytest.mark.parametrize("agent", [Fault.TOOL_LOOP], indirect=True)
 def test_repeated_tool_calls_stop_at_default_stagnation_window(agent):
     result = agent.execute(
         "Repeated read loop",
-        [[read("alpha.txt")]] * 5 + ["收尾完成"],
+        [],
         budget=7,
         expected=None,
     )

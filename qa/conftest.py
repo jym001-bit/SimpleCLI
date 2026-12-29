@@ -38,6 +38,7 @@ class Fault(Enum):
     EMPTY_STREAM = "empty_stream"
     DONE_ONLY = "done_only"
     TIMEOUT = "timeout"
+    TOOL_LOOP = "tool_loop"
     HTTP_500 = "http_500"
     HTTP_429 = "http_429"
 
@@ -96,6 +97,10 @@ class ModelEndpoint(BaseHTTPRequestHandler):
                 self.send_error(400, "Unexpected extra model call")
                 return
             step = self.server.script[index]
+        if step is Fault.TOOL_LOOP:
+            # Keep returning the same action while tools are offered. Only a
+            # tool-free finalization request can end the simulated loop.
+            step = [read("alpha.txt")] if request.get("tools") else "收尾完成"
         try:
             self.respond(step, index)
         except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
