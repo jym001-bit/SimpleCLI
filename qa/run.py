@@ -66,7 +66,8 @@ def compare(previous, cases):
 
 
 def run_once(suite, previous):
-    report = ROOT / "target" / "qa" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    report_root = Path(os.getenv("SIMPLECLI_QA_OUTPUT", ROOT / "target" / "qa"))
+    report = report_root / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     report.mkdir(parents=True)
     print("Report:", report, flush=True)
     xml = report / "junit.xml"
