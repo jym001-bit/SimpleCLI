@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import statistics
 import subprocess
 from datetime import datetime
@@ -32,9 +33,16 @@ def summarize(rows, planned):
     }
 
 
-def launch(directory, numbers, provider, model, runs, budget, env, jar):
+def launch(directory, numbers, provider, model, runs, budget, env, jar, *, keep_temp=False):
     directory.mkdir(parents=True, exist_ok=False)
     tasks = [dict(CODING[n], maxRequests=budget, runs=runs) for n in numbers]
+    # Always start from source, even if Maven has warmed up the fixture.
+    for task in tasks:
+        clean = directory / "fixtures" / task["id"]
+        shutil.copytree(
+            ROOT / task["fixture"], clean, ignore=shutil.ignore_patterns(".git", "target")
+        )
+        task["fixture"] = str(clean.resolve())
     digest = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
     ).strip()
@@ -83,6 +91,8 @@ def launch(directory, numbers, provider, model, runs, budget, env, jar):
         "--progress",
         "--telemetry-detail",
     ]
+    if keep_temp:
+        cmd.append("--keep-temp")
     result = subprocess.run(cmd, check=False, cwd=ROOT, env=env)
     if not output.exists():
         raise RuntimeError(f"Missing runner result, see {directory}")
@@ -95,6 +105,29 @@ def launch(directory, numbers, provider, model, runs, budget, env, jar):
     return result.returncode or int(metrics["missing"] != 0), rows
 
 
+def runtime_env(key):
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if k.upper()
+        in {
+            "JAVA_HOME",
+            "PATH",
+            "HOME",
+            "USERPROFILE",
+            "LANG",
+            "TMP",
+            "TEMP",
+            "SYSTEMDRIVE",
+            "PATHEXT",
+            "COMSPEC",
+            "SYSTEMROOT",
+            "WINDIR",
+            key,
+        }
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tasks", nargs="+", choices=sorted(CODING), default=["t08"])
@@ -102,7 +135,7 @@ def main():
     parser.add_argument("--budget", type=int, default=12)
     parser.add_argument("--model", required=True)
     parser.add_argument(
-        "--provider", choices=["deepseek", "opencode-go"], required=True
+        "--provider", choices=["deepseek", "opencode-go", "glm"], required=True
     )
     parser.add_argument(
         "--execute",
@@ -128,23 +161,7 @@ def main():
         ROOT / "target" / "qa-model" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     )
     print("Local results:", directory, flush=True)
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k.upper()
-        in {
-            "JAVA_HOME",
-            "PATH",
-            "HOME",
-            "USERPROFILE",
-            "LANG",
-            "TMP",
-            "TEMP",
-            "SYSTEMROOT",
-            "WINDIR",
-            key,
-        }
-    }
+    env = runtime_env(key)
     jar = Path(
         os.getenv("SIMPLECLI_EVAL_JAR", ROOT / "target/simplecli-eval-1.0-SNAPSHOT.jar")
     ).resolve()
